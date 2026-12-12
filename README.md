@@ -94,13 +94,6 @@ Full runbook and monthly cost breakdown: [`context/documents/09-cost-and-hosting
 - **Direct-to-cloud uploads** — presigned URLs; files never touch the API server
 - **Content gated per enrollment + paid month** — token-authenticated Bunny embed (DRM) + watermark, server-signed Zoom live join
 
-## AI-assisted development
-
-I build this project with AI coding agents under written rules (`CLAUDE.md` and
-`context/documents/04-ai-workflow-rules.md`). The owner decisions (roles, payment channels, hosting on
-one VPS) are recorded in `context/documents/`; the agent drafts code against them, and CI checks every
-change: lint, tests, migration drift, tenant integrity and a build.
-
 ## Docs
 
 Full system design and conventions live in [`context/documents/`](./context/documents/). Start with `01-project-overview.md`. For where the product stands against the full requirement list see [`15-requirements-traceability.md`](./context/documents/15-requirements-traceability.md); the multi-tenancy plan is [`14-multi-tenancy-readiness.md`](./context/documents/14-multi-tenancy-readiness.md); local offline setup and provider drivers are in [`16-local-development.md`](./context/documents/16-local-development.md); the payment-channel and `HYBRID` design is in [`docs/superpowers/specs/2026-11-19-payment-channels-and-hybrid-enrollment-design.md`](./docs/superpowers/specs/2026-11-19-payment-channels-and-hybrid-enrollment-design.md).
