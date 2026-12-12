@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/DimathJayasinghe/LMS/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/DimathJayasinghe/LMS/actions/workflows/ci.yml)
 
-Learning Management System for Sri Lankan tuition institutes (A/L and similar classes). Deployed for **one organization first** (~1,200 students, several teachers across multiple subjects) and being made **multi-tenant ready** so more institutes can be onboarded later. Built to run **cheaply on one small VPS** — no Kubernetes, no auto-scaling.
+Learning Management System for Sri Lankan tuition institutes (A/L and similar classes). Built for **one organization first** (several teachers across multiple subjects) and being made **multi-tenant ready** so more institutes can be onboarded later. Still in development and not hosted yet. Built to run **cheaply on one small VPS** — no Kubernetes, no auto-scaling.
 
 ## Features
 
@@ -76,9 +76,9 @@ cd backend && npm install && npx prisma generate && npm run dev
 cd frontend && npm install && npm run dev
 ```
 
-## Deploy (production)
+## Deploy
 
-One small VPS + Docker Compose:
+The planned setup is one small VPS + Docker Compose:
 
 ```bash
 git pull && docker compose up -d --build
@@ -100,4 +100,4 @@ Full system design and conventions live in [`context/documents/`](./context/docu
 
 ## License
 
-Private — All rights reserved.
+All rights reserved.
