@@ -100,4 +100,4 @@ Full system design and conventions live in [`context/documents/`](./context/docu
 
 ## License
 
-Private — All rights reserved.
+All rights reserved.
