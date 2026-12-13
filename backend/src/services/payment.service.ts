@@ -1,4 +1,5 @@
 import { ClassType, NotificationType, PaymentAdjustmentType, PaymentMethod, PaymentStatus, Prisma, Role } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { env } from '@/config/env';
 import { logger } from '@/config/logger';
@@ -507,7 +508,7 @@ export const getFinancialReport = async (
 		throw new AppError('FORBIDDEN', 403, 'You do not have permission to view financial reports.');
 	}
 	const { organizationId, timezone } = await organizationClockForUser(actor.userId);
-	month ??= getCurrentPaymentMonth(new Date(), timezone);
+	month ??= getCurrentPaymentMonth(await getNow(organizationId), timezone);
 	const trendMonths = monthsEndingAt(month, 12);
 	const teacherId = actor.role === Role.TEACHER ? actor.userId : query.teacherId;
 	const courseId = query.courseId;
@@ -712,7 +713,8 @@ export const collectEntrancePayment = async (
 	}
 
 	if (!enrollment.organization) throw new AppError('ORGANIZATION_NOT_FOUND', 404, 'Organization not found.');
-	if (input.paymentMonth > getCurrentPaymentMonth(new Date(), enrollment.organization.timezone)) {
+	const now = await getNow(enrollment.organizationId ?? undefined);
+	if (input.paymentMonth > getCurrentPaymentMonth(now, enrollment.organization.timezone)) {
 		throw new AppError('FUTURE_MONTH', 400, 'Cannot collect a payment for a future month.');
 	}
 
@@ -742,7 +744,7 @@ export const collectEntrancePayment = async (
 		method: PaymentMethod.ENTRANCE,
 		amount: resolvedAmount,
 		collectedById,
-		collectedAt: new Date(),
+		collectedAt: now,
 		collectedAtInstituteId: input.collectedAtInstituteId ?? null,
 		collectedViaBarcode: input.collectedViaBarcode ?? null,
 		note: 'Collected at entrance',

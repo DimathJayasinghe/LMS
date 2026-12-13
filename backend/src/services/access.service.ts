@@ -8,6 +8,7 @@
 // marker-group membership is deliberately not an exam-access grant.
 
 import { PaymentStatus, Role } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import type { AuthenticatedUser } from '@/types/auth.types';
@@ -48,7 +49,7 @@ export const assertStudentContentAccess = async (
   }
 
   if (opts.requirePaid) {
-    const coverage = await isStudentCovered({ userId: actor.userId, courseId, now: new Date() });
+    const coverage = await isStudentCovered({ userId: actor.userId, courseId, now: await getNow() });
     if (!coverage.covered) {
       throw new AppError('PAYMENT_REQUIRED', 402, `Please pay the ${coverage.month} fee for this course to access its content.`);
     }

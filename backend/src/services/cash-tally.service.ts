@@ -1,4 +1,5 @@
 import { Prisma, Role } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { AUDIT_ACTION } from '@/utils/constants';
@@ -36,7 +37,7 @@ export const closeCashDay = async (actor: AuthenticatedUser, input: CloseCashDay
   const setting = createSettingsReader(organizationId);
   if (!(await setting('tally.enabled'))) throw new AppError('TALLY_DISABLED', 409, 'The end-of-day cash count is turned off.');
 
-  const today = colomboDayOf(new Date(), timezone);
+  const today = colomboDayOf(await getNow(organizationId), timezone);
   const day = input.day ?? today;
   if (day > today) throw new AppError('DAY_IN_FUTURE', 400, 'That day has not started yet.');
   const instituteId = input.instituteId ?? null;

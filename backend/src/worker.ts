@@ -5,6 +5,7 @@ import { initSentry, captureException } from '@/config/sentry';
 import { processSmsJob } from '@/jobs/sms.job';
 import { scheduleWeeklyTimetableGeneration } from '@/jobs/notification.queue';
 import { generateSessions } from '@/services/timetable.service';
+import { getNow } from '@/services/clock.service';
 import { createSettingsReader } from '@/services/settings.service';
 import type { SmsJobData } from '@/types/job.types';
 import {
@@ -29,7 +30,7 @@ const smsWorker = new Worker<SmsJobData>(
 const timetableWorker = new Worker(
 	JOB_QUEUE_TIMETABLE,
 	async () => {
-		const from = new Date();
+		const from = await getNow();
 		const days = await createSettingsReader(DEFAULT_ORGANIZATION_ID)('timetable.generateAheadDays');
 		const to = new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
 		const result = await generateSessions(from, to);

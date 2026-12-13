@@ -1,4 +1,5 @@
 import { ClassType, Prisma, Role } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { COLOMBO_UTC_OFFSET_MIN } from '@/utils/constants';
@@ -272,7 +273,7 @@ export const listUpcomingSessions = async (query: ListUpcomingSessionsQuery, act
 // join credentials for a live class and gating them behind
 // enrolled+paid is a hard invariant (see CLAUDE.md "Content protection").
 export const listPublicUpcoming = async (query: PublicUpcomingQuery) => {
-  const now = new Date();
+  const now = await getNow();
   const to = new Date(now.getTime() + (query.days ?? 14) * 24 * 60 * 60 * 1000);
 
   return prisma.classSession.findMany({

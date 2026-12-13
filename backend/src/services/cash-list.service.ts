@@ -1,4 +1,5 @@
 import { Role } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { buildCashRows, type CashRow } from '@/utils/cash-rows';
@@ -40,7 +41,7 @@ export const listCashDays = async (actor: AuthenticatedUser, query: CashQueryInp
   const collectorId = actor.role === Role.ADMIN ? actor.userId : query.collectorId;
 
   const { organizationId, timezone } = await organizationClockForUser(actor.userId);
-  const to = query.to ?? colomboDayOf(new Date(), timezone);
+  const to = query.to ?? colomboDayOf(await getNow(organizationId), timezone);
   const from = query.from ?? shiftDay(to, -DEFAULT_RANGE_DAYS);
   if (from > to) throw new AppError('INVALID_RANGE', 400, 'The start day is after the end day.');
   if (daysBetween(from, to) > CASH_MAX_RANGE_DAYS) throw new AppError('RANGE_TOO_LARGE', 400, `Choose at most ${CASH_MAX_RANGE_DAYS + 1} days.`);

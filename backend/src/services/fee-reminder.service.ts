@@ -1,4 +1,5 @@
 import { NotificationType } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { AUDIT_ACTION } from '@/utils/constants';
@@ -36,7 +37,7 @@ const courseLabel = (rows: OutstandingRow[]): string => {
 export const sendFeeReminders = async (input: SendFeeRemindersInput, actor: AuthenticatedUser, context: AuditContext): Promise<ReminderResult> => {
   assertCanReadOutstanding(actor);
   const { organizationId, timezone } = await organizationClockForUser(actor.userId);
-  const now = new Date();
+  const now = await getNow(organizationId);
   const currentMonth = billingMonthOf(now, timezone);
   assertMonthStarted(input.month, currentMonth);
 

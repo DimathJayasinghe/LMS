@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationType, Role } from '@prisma/client';
 
 const m = vi.hoisted(() => ({
-  enrollmentFindMany: vi.fn(), groupBy: vi.fn(), clock: vi.fn(), describe: vi.fn(), dispatch: vi.fn(), audit: vi.fn(), lock: vi.fn(),
+  enrollmentFindMany: vi.fn(), groupBy: vi.fn(), clock: vi.fn(), now: vi.fn(), describe: vi.fn(), dispatch: vi.fn(), audit: vi.fn(), lock: vi.fn(),
   order: [] as string[], settings: {} as Record<string, unknown>,
 }));
 
@@ -14,6 +14,7 @@ vi.mock('@/config/database', () => ({
 }));
 vi.mock('@/services/settings.service', () => ({ createSettingsReader: () => async (key: string) => m.settings[key] }));
 vi.mock('@/services/organization-clock.service', () => ({ organizationClockForUser: m.clock }));
+vi.mock('@/services/clock.service', () => ({ getNow: m.now }));
 vi.mock('@/services/outstanding-rows.service', () => ({ describeOutstanding: m.describe, outstandingEnrollmentSelect: { id: true } }));
 vi.mock('@/services/notification.service', () => ({ dispatch: m.dispatch }));
 vi.mock('@/services/audit.service', () => ({ logInTransaction: m.audit }));
@@ -38,6 +39,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   m.order.length = 0;
   m.clock.mockResolvedValue({ organizationId: 'org', timezone: 'Asia/Colombo' });
+  m.now.mockImplementation(async () => new Date());
   m.settings = { 'fees.reminderFromDay': 11, 'fees.reminderMaxPerStudentPerMonth': 1 };
   m.enrollmentFindMany.mockResolvedValue([]);
   m.describe.mockResolvedValue([]);
@@ -53,6 +55,14 @@ const withRows = (rows: ReturnType<typeof row>[], found: string[] = rows.map((r)
   m.enrollmentFindMany.mockImplementation(async (args: { where: { AND?: unknown } }) => (args.where.AND ? rows.map((r) => ({ id: r.enrollmentId })) : found.map((id) => ({ id }))));
   m.describe.mockResolvedValue(rows);
 };
+
+describe('the clock', () => {
+  it('decides what day it is, not the machine: the test clock on the 5th holds reminders back on the 20th', async () => {
+    m.now.mockResolvedValue(new Date('2026-11-05T06:00:00Z'));
+    await expect(sendFeeReminders({ month: '2026-11', courseId: 'c1' }, desk, ctx)).rejects.toMatchObject({ code: 'REMINDER_TOO_EARLY' });
+    expect(m.now).toHaveBeenCalledWith('org');
+  });
+});
 
 describe('who may send', () => {
   it.each([Role.ADMIN, Role.SUPER_ADMIN])('lets %s send', async (role) => {

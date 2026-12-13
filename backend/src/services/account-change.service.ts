@@ -1,4 +1,5 @@
 import { Role, type Prisma } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
 import { AppError } from '@/utils/app-error';
@@ -64,6 +65,7 @@ const changeAccount = async (id: string, change: AccountChange, input: AccountCh
     setting('identity.handoverLookaheadDays'), setting('identity.staffDeactivate.requireHandover'), setting('handover.defaultEffectiveMonth'),
   ]);
 
+  const now = await getNow(organizationId);
   return prisma.$transaction(async (tx) => {
     await withAdvisoryLock(tx, 'owner', organizationId, 'owner');
     const user = await tx.user.findUnique({ where: { id } });
@@ -81,7 +83,7 @@ const changeAccount = async (id: string, change: AccountChange, input: AccountCh
     // Leaving a teaching or marking role needs somebody to take over, decided in this same transaction as the change.
     const leaves = change.kind === 'role' || !change.isActive;
     const moves = leaves && (user.role === Role.TEACHER || user.role === Role.MARKER)
-      ? await applyHandover(tx, { id, organizationId }, { handover: input.handover, handoverAllTo: input.handoverAllTo }, { lookaheadDays, now: new Date(), required, refuseOpenMarking: true })
+      ? await applyHandover(tx, { id, organizationId }, { handover: input.handover, handoverAllTo: input.handoverAllTo }, { lookaheadDays, now, required, refuseOpenMarking: true })
       : [];
 
     // A role change or deactivation ends every session at once: the version bump kills access tokens on their next request, the delete kills refresh tokens.

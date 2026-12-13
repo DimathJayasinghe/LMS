@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Prisma, Role } from '@prisma/client';
 
-const { adjustmentCreate, paymentAggregate, paymentCount, paymentFindUnique, paymentUpdate, paymentCreate, enrollmentFindUnique, dispatch, getCurrentPaymentMonth, transaction, userFindUnique, paymentGroupBy, queryRaw } = vi.hoisted(() => ({
+const { getNow, adjustmentCreate, paymentAggregate, paymentCount, paymentFindUnique, paymentUpdate, paymentCreate, enrollmentFindUnique, dispatch, getCurrentPaymentMonth, transaction, userFindUnique, paymentGroupBy, queryRaw } = vi.hoisted(() => ({
+	getNow: vi.fn(),
 	adjustmentCreate: vi.fn(),
 	paymentAggregate: vi.fn(),
 	paymentCount: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock('@/config/database', () => ({
 
 vi.mock('@/services/notification.service', () => ({ dispatch }));
 vi.mock('@/services/access.service', () => ({ getCurrentPaymentMonth }));
+vi.mock('@/services/clock.service', () => ({ getNow }));
 vi.mock('@/services/outstanding.service', () => ({ countOutstanding: vi.fn().mockResolvedValue({ count: 0, expected: '0.00' }) }));
 
 import { getPaymentsSummary, getFinancialReport, overridePayment, collectEntrancePayment } from './payment.service';
@@ -55,6 +57,8 @@ beforeEach(() => {
 	enrollmentFindUnique.mockReset();
 	dispatch.mockReset();
 	getCurrentPaymentMonth.mockReturnValue('2026-07');
+	getNow.mockReset();
+	getNow.mockImplementation(async () => new Date());
 	transaction.mockReset();
 	transaction.mockImplementation(async (callback) => callback(transactionClient));
 	userFindUnique.mockReset();
@@ -197,6 +201,20 @@ describe('collectEntrancePayment', () => {
 		paymentCreate.mockResolvedValueOnce(created);
 		await collectEntrancePayment('admin-1', { enrollmentId: 'e1', paymentMonth: '2026-07' });
 		expect(getCurrentPaymentMonth).toHaveBeenCalledWith(expect.any(Date), 'Asia/Colombo');
+	});
+
+	it('judges the month by the clock and stamps the collection with it, so the cash day matches', async () => {
+		const moment = new Date('2026-12-11T06:00:00Z');
+		getNow.mockResolvedValue(moment);
+		enrollmentFindUnique.mockResolvedValueOnce({ ...activeEnrollment, organizationId: 'org-1' });
+		paymentFindUnique.mockResolvedValueOnce(null);
+		paymentCreate.mockResolvedValueOnce(created);
+
+		await collectEntrancePayment('admin-1', { enrollmentId: 'e1', paymentMonth: '2026-07' });
+
+		expect(getNow).toHaveBeenCalledWith('org-1');
+		expect(getCurrentPaymentMonth).toHaveBeenCalledWith(moment, 'Asia/Colombo');
+		expect(paymentCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ collectedAt: moment }) }));
 	});
 
 	it('creates a new SUCCESS/ENTRANCE payment when none exists, defaulting the amount to monthlyFee', async () => {
