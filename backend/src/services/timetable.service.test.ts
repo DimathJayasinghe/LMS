@@ -110,6 +110,14 @@ describe('conflict-aware slot authoring', () => {
 		expect(timetableSlotCreate).not.toHaveBeenCalled();
 	});
 
+	it('rejects same-course overlaps across modes', async () => {
+		timetableSlotFindMany.mockResolvedValue([{
+			startTime: '10:30', durationMinutes: 60, courseId: 'course-1', instituteId: null,
+			classType: 'ONLINE', course: { teacherId: 'teacher-1' },
+		}]);
+		await expect(createSlot({ courseId: 'course-1', dayOfWeek: 1, startTime: '10:00', durationMinutes: 60, classType: 'PHYSICAL' }, teacher)).rejects.toMatchObject({ code: 'TIMETABLE_CONFLICT', statusCode: 409 });
+	});
+
 	it('allows adjacent slots and never persists a recurring Zoom link', async () => {
 		timetableSlotFindMany.mockResolvedValue([{
 			startTime: '11:00', durationMinutes: 60, courseId: 'course-2', instituteId: null,
@@ -149,6 +157,19 @@ describe('session preview, generation, and upcoming access', () => {
 		const data = classSessionCreate.mock.calls[0]![0].data;
 		expect(data).not.toHaveProperty('zoomLink');
 		expect(data.timetableSlotId).toBe('slot-1');
+	});
+
+	it('skips the slots of a class whose teacher left, for the weekly job and for the preview alike', async () => {
+		timetableSlotFindMany.mockResolvedValue([]);
+		const from = new Date('2026-08-24T00:00:00.000Z');
+		const to = new Date('2026-08-24T23:59:59.000Z');
+
+		await generateSessions(from, to);
+		await previewGeneration(from, to, { userId: 'owner-1', role: Role.SUPER_ADMIN });
+
+		for (const call of timetableSlotFindMany.mock.calls) {
+			expect(call[0].where).toMatchObject({ isActive: true, course: { teacher: { deletedAt: null, role: Role.TEACHER } } });
+		}
 	});
 
 	it('returns only enrolled upcoming sessions to a student and exposes only scheduled state', async () => {

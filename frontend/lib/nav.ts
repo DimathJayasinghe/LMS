@@ -7,10 +7,12 @@ import {
   ClipboardList,
   CreditCard,
   FileText,
+  Gauge,
   LineChart,
   LayoutDashboard,
   Library,
   ScanLine,
+  Settings,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -72,6 +74,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Administration",
     items: [
+      { label: "Console", href: "/admin/console", icon: Gauge, roles: ["SUPER_ADMIN"] },
       {
         label: "Users",
         href: "/admin/users",
@@ -102,6 +105,7 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: ClipboardList,
         roles: ["SUPER_ADMIN"],
       },
+      { label: "Access rules and fees", href: "/admin/settings", icon: Settings, roles: ["SUPER_ADMIN"] },
       {
         label: "Notification settings",
         href: "/admin/notification-settings",

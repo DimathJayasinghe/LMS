@@ -14,7 +14,7 @@ All endpoints require the standard `access_token` HTTP-only cookie (except where
 
 ## Content gate (2026-07-09)
 
-- **`GET /:id/stream`** — a student must be **enrolled AND have paid the current month** before a token-authenticated Bunny embed is issued (`403 NOT_ENROLLED` / `402 PAYMENT_REQUIRED`). Privileged roles bypass. Additionally rate-limited (30/min/IP).
+- **`GET /:id/stream`** — a student must be **enrolled AND be covered for the current organization billing month, including configured grace** before a token-authenticated Bunny embed is issued (`403 NOT_ENROLLED` / `402 PAYMENT_REQUIRED`). Privileged roles bypass. Additionally rate-limited (30/min/IP).
 - **`GET /class/:classId`** (list) — requires an **active enrollment** for students.
 - **Manage videos** (create/update/delete) — `SUPER_ADMIN` or the course's **`TEACHER`** (older tables say `ADMIN`).
 
@@ -22,6 +22,8 @@ All endpoints require the standard `access_token` HTTP-only cookie (except where
 
 Teachers upload the recording file **straight from the browser to Bunny.net** — it never passes through our
 server (architecture §5.6, same principle as R2 presigned uploads). This is a two-step, webhook-confirmed flow:
+
+Production boot requires `BUNNY_READ_ONLY_API_KEY` for webhook verification and `BUNNY_TOKEN_KEY` for playback, along with the other Bunny configuration. The legacy `BUNNY_WEBHOOK_SECRET` is unused.
 
 1. **`POST /uploads`** (TEACHER/SUPER_ADMIN) — creates the Bunny video entry + a `VideoRecording` row with
    `status: UPLOADING`, and returns a signed **TUS** (resumable upload) authorization. Use with
@@ -87,9 +89,9 @@ and manual attachment require an `Idempotency-Key`.
 | `POST` | `/` | `TEACHER`, `SUPER_ADMIN` | Attach an already-on-Bunny video to an owned class session (legacy manual flow). |
 | `PATCH` | `/:id` | `TEACHER`, `SUPER_ADMIN` | Update owned video title or duration metadata. |
 | `DELETE` | `/:id` | `TEACHER`, `SUPER_ADMIN` | Remove an owned video DB record (Bunny asset untouched). |
-| `GET` | `/class/:classId` | Any authenticated | List videos for a course (paginated); students see only `READY`. |
-| `GET` | `/:id` | Any authenticated | Get single video metadata. |
-| `GET` | `/:id/stream` | Any authenticated | Get token-authenticated signed embed URL (+ watermark). `409 VIDEO_NOT_READY` if not yet processed. |
+| `GET` | `/class/:classId` | `STUDENT` (enrolled), `TEACHER` (own course), `SUPER_ADMIN` | List videos for a course (paginated); students see only `READY` and never the provider video id. |
+| `GET` | `/:id` | `STUDENT` (enrolled), `TEACHER` (own course), `SUPER_ADMIN` | Get single video metadata (no provider video id for students). |
+| `GET` | `/:id/stream` | `STUDENT` (enrolled and paid), `TEACHER` (own course), `SUPER_ADMIN` | Get token-authenticated signed embed URL (+ watermark). `409 VIDEO_NOT_READY` if not yet processed. Teacher and owner opens are audited (`RECORDING_STREAM_STAFF`). |
 
 ---
 
@@ -208,7 +210,7 @@ Lists all video recordings attached to sessions belonging to a specific course. 
 
 A `TEACHER` caller gets `403 FORBIDDEN_COURSE` if the video's course isn't one they teach.
 
-**Roles:** Any authenticated user
+**Roles:** `STUDENT` (enrolled), `TEACHER` (own course), `SUPER_ADMIN`. Front-desk (`ADMIN`) and `MARKER` accounts get `403 FORBIDDEN_ROLE` before any lookup. Students are checked for enrollment (`403 NOT_ENROLLED`); the response omits `bunnyVideoId` for students.
 
 **Path Parameter:** `classId` — UUID of the Course
 
@@ -240,6 +242,9 @@ Results are ordered by class session date (newest first).
 | Status | Code | Cause |
 |--------|------|-------|
 | 401 | — | Not authenticated |
+| 403 | `FORBIDDEN_ROLE` | Front desk (`ADMIN`) or `MARKER` account |
+| 403 | `FORBIDDEN_COURSE` | `TEACHER` who does not teach the course |
+| 403 | `NOT_ENROLLED` | Student without an active enrollment |
 | 404 | `CLASS_NOT_FOUND` | Course does not exist |
 
 ---
@@ -250,7 +255,7 @@ Fetches metadata for a single video recording. Does **not** generate a stream UR
 
 A `TEACHER` caller gets `403 FORBIDDEN_COURSE` if the video's course isn't one they teach.
 
-**Roles:** Any authenticated user
+**Roles:** `STUDENT` (enrolled), `TEACHER` (own course), `SUPER_ADMIN`; `ADMIN` and `MARKER` get `403 FORBIDDEN_ROLE` (checked before the video is looked up, so a refused role learns nothing about which ids exist). Enrollment only, no payment check; `bunnyVideoId` is omitted for students, and a recording that is not `READY` returns `404` to a student.
 
 **Success (200)**
 
@@ -266,7 +271,10 @@ A `TEACHER` caller gets `403 FORBIDDEN_COURSE` if the video's course isn't one t
 | Status | Code | Cause |
 |--------|------|-------|
 | 401 | — | Not authenticated |
-| 404 | `VIDEO_NOT_FOUND` | Video does not exist |
+| 403 | `FORBIDDEN_ROLE` | Front desk (`ADMIN`) or `MARKER` account |
+| 403 | `FORBIDDEN_COURSE` | `TEACHER` who does not teach the course |
+| 403 | `NOT_ENROLLED` | Student without an active enrollment |
+| 404 | `VIDEO_NOT_FOUND` | Video does not exist, or (for a student) is not ready |
 
 ---
 
@@ -279,7 +287,7 @@ per-student watermark client-side.
 
 A `TEACHER` caller gets `403 FORBIDDEN_COURSE` if the video's course isn't one they teach.
 
-**Roles:** Any authenticated user (student path runs the enrolled+paid gate)
+**Roles:** `STUDENT` (enrolled, then current-month paid: `403 NOT_ENROLLED` before `402 PAYMENT_REQUIRED`), `TEACHER` (own course), `SUPER_ADMIN`. `ADMIN` and `MARKER` get `403 FORBIDDEN_ROLE`. A teacher or owner open writes an audit row. The signed URL is token-authenticated with a 4-hour TTL and is **not** IP-bound.
 
 **Security model**
 
@@ -327,6 +335,10 @@ This is an HDCP triggering issue with their hardware — the DRM is working as i
 | Status | Code | Cause |
 |--------|------|-------|
 | 401 | — | Not authenticated |
+| 403 | `FORBIDDEN_ROLE` | Front desk (`ADMIN`) or `MARKER` account |
+| 403 | `FORBIDDEN_COURSE` | `TEACHER` who does not teach the course |
+| 403 | `NOT_ENROLLED` | Student without an active enrollment |
+| 402 | `PAYMENT_REQUIRED` | Student is not covered for the current billing month |
 | 404 | `VIDEO_NOT_FOUND` | Video does not exist |
 
 ---

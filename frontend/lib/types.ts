@@ -41,6 +41,7 @@ export interface FieldError {
 export interface User {
   id: string;
   indexNumber: number;
+  organization?: { id: string; name: string; timezone: string } | null;
   email: string;
   name: string;
   role: Role;
@@ -59,6 +60,8 @@ export interface User {
   /** Cooldown anchors for self email/password changes (see profile.endpoints.md). */
   emailChangedAt?: string | null;
   passwordChangedAt?: string | null;
+  /** Set by a staff-assisted reset: only the change-password screen works until the user chooses a new password. */
+  mustChangePassword?: boolean;
   deletedAt?: string | null;
   createdAt: string;
 }
@@ -110,6 +113,12 @@ export interface AcademicStaff {
   id: string;
   name: string;
   role: "TEACHER" | "MARKER";
+}
+
+/** One teacher who left and the active classes they still own (`GET /users/orphaned-classes`). */
+export interface OrphanedClassGroup {
+  teacher: { id: string; name: string; role: Role; deactivated: boolean };
+  courses: { id: string; name: string; year: number }[];
 }
 
 export interface SubjectTeacherAssignment {
@@ -197,6 +206,8 @@ export interface ClassSession {
   durationMinutes: number;
   zoomMeetingId?: string | null;
   liveScheduled: boolean;
+  /** True when at least one READY recording exists (all roles; students and the teacher can open it). */
+  hasRecording: boolean;
   courseId: string;
   deletedAt?: string | null;
   createdAt: string;
@@ -297,6 +308,13 @@ export interface McqPayload {
   questions: McqQuestion[];
 }
 
+/** A student's own audience of a scoped exam: where and how they sit it. The server derives it from the roster. */
+export interface MyAudience {
+  label: string;
+  deliveryMode: "ONLINE" | "PHYSICAL";
+  instituteName: string | null;
+}
+
 /** Exam list item (see exams.endpoints.md). Times are ISO UTC strings. */
 export interface Exam {
   id: string;
@@ -309,6 +327,10 @@ export interface Exam {
   allowTypedAnswers: boolean;
   allowPdfUpload: boolean;
   courseId: string;
+  /** Set for a scoped exam (one with audiences); null for a course-wide exam. */
+  paperRevisionId?: string | null;
+  /** Students only; null for a course-wide exam. */
+  myAudience?: MyAudience | null;
   deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -322,6 +344,8 @@ export interface Exam {
 export interface ExamDetail extends Exam {
   paperPdfUrl: string | null;
   mcqPayload: McqPayload | null;
+  /** Student only: how early the browser sends typed answers before the end. */
+  sitting?: { autoSubmitLeadSeconds: number };
 }
 
 export interface ExamMarkerAssignment {
@@ -424,7 +448,8 @@ export type VideoStatus = "UPLOADING" | "READY" | "FAILED";
 export interface VideoRecording {
   id: string;
   title: string;
-  bunnyVideoId: string;
+  /** Provider video id field: sent only to the owning teacher and the owner (a student's signed embed URL contains it, by design). */
+  bunnyVideoId?: string;
   durationSeconds?: number | null;
   status: VideoStatus;
   classSessionId: string;
@@ -435,9 +460,10 @@ export interface VideoRecording {
 }
 
 /**
- * Signed stream payload (GET /videos/:id/stream). `streamUrl` is IP-bound to
- * the requesting client, so this MUST be fetched from the browser — never from
- * a Server Component (the token would bind to the Next server's IP).
+ * Signed stream payload (GET /videos/:id/stream). The embed URL is
+ * token-authenticated with a 4-hour TTL and is NOT bound to the viewer's IP; it
+ * is still fetched from the browser (per-viewer watermark, short-lived token),
+ * not from a Server Component.
  */
 export interface StreamData {
   videoId: string;
@@ -495,7 +521,7 @@ export interface LiveClassToken {
 // ── Payments & attendance ────────────────────────────────────────────────────
 export type PaymentMethod = "ONLINE" | "ENTRANCE" | "BULK" | "MANUAL";
 export type PaymentStatus = "PENDING" | "SUCCESS" | "FAILED" | "REFUNDED";
-export type AttendanceSource = "QR" | "BARCODE" | "ZOOM_WEBHOOK" | "MANUAL";
+export type AttendanceSource = "QR" | "BARCODE" | "ZOOM_WEBHOOK" | "MANUAL" | "VIDEO";
 export type PaymentAdjustmentType = "OVERRIDE" | "REFUND";
 
 /** A payment row (see payments.endpoints.md). Matches the service's `paymentSelect`. */
@@ -540,6 +566,91 @@ export interface PaymentSummary {
   refundedCount: number;
 }
 
+/** One row of GET /payments/outstanding: an active enrollment with no paid row for the month. */
+export interface OutstandingRow {
+  enrollmentId: string;
+  studentId: string;
+  studentName: string;
+  indexNumber: number;
+  /** The student's own mobile (a guardian number replaces it later). */
+  phone: string | null;
+  courseId: string;
+  courseName: string;
+  classType: EnrollmentMode;
+  monthsOwed: number;
+  /** Fee for the requested month, "N.NN". */
+  amount: string;
+  /** Fee for every owed month in the arrears window, "N.NN". */
+  totalOwed: string;
+  inGrace: boolean;
+  /** Last grace day of the current month ("YYYY-MM-DD"), null for past months or when grace is off. */
+  graceUntil: string | null;
+}
+
+export type ReminderSkipReason = "NOT_OWING" | "IN_GRACE" | "REMINDER_LIMIT_REACHED";
+
+/** POST /payments/outstanding/reminders — one reminder per student, plus the enrollments left out and why. */
+export interface ReminderResult {
+  sent: number;
+  skipped: { enrollmentId: string; reason: ReminderSkipReason }[];
+}
+
+/** A stored end-of-day count, with the checks the screen shows (GET /payments/cash). */
+export interface CashTallyView {
+  id: string;
+  countedAmount: string;
+  systemAmount: string;
+  /** Counted minus system, "N.NN"; negative means the clerk is short. */
+  variance: string;
+  paymentCount: number;
+  note: string | null;
+  closedAt: string;
+  /** The difference is beyond the owner's threshold. */
+  flagged: boolean;
+  /** Cash was taken, refunded or changed after the count. */
+  staleSinceClose: boolean;
+  reconciledAt: string | null;
+  reconciledByName: string | null;
+}
+
+/** One collector's cash for one Colombo day at one branch, with the count for it when there is one. */
+export interface CashRow {
+  day: string;
+  collectorId: string;
+  collectorName: string;
+  instituteId: string | null;
+  instituteName: string | null;
+  amount: string;
+  paymentCount: number;
+  tally: CashTallyView | null;
+}
+
+/** GET /payments/cash and /payments/cash-tally. */
+export interface CashList extends ApiList<CashRow> {
+  from: string;
+  to: string;
+  /** False when the owner turned the end-of-day count off. */
+  tallyEnabled: boolean;
+}
+
+/** One student in GET /classes/:id/roster: no contact details, amounts or ID numbers by design. */
+export interface RosterRow {
+  studentId: string;
+  name: string;
+  indexNumber: number;
+  classType: "ONLINE" | "PHYSICAL";
+  enrolledAt: string;
+  /** Absent when the owner turned the paid state off for teachers. */
+  feeState?: "PAID" | "NOT_PAID";
+  /** Sessions attended out of the last held sessions (up to the owner's window). */
+  attendedLastN: { attended: number; sessions: number };
+}
+
+export interface RosterList extends ApiList<RosterRow> {
+  page: number;
+  pageSize: number;
+}
+
 export interface PaymentAdjustment {
   id: string;
   type: PaymentAdjustmentType;
@@ -572,13 +683,38 @@ export interface FinancialReport {
   outstanding: { count: number; expected: string };
 }
 
-/** POST /payments/bulk-upload result envelope. */
+/** POST /payments/bulk-upload result. `applied` is true only when the payments were saved; a check (`dryRun`) or a file with any refused row saves nothing. */
 export interface BulkUploadResult {
+  dryRun: boolean;
+  applied: boolean;
   total: number;
+  /** Rows that become new payments (or would, in a check). */
   created: number;
+  /** Rows that turn an unpaid or failed payment into a paid one. */
   updated: number;
-  skipped: number;
   errors: { row: number; message: string }[];
+}
+
+/** GET /users/lookup: the little a desk needs to pick a student. No contact details or identity numbers. */
+export interface StudentLookupRow {
+  id: string;
+  name: string;
+  indexNumber: number;
+  profileImage: string | null;
+}
+
+/** What the entrance scan reports about the scanned student (POST /attendance/scan, `data.context`). */
+export type ScanWarning = "NOT_ENROLLED" | "MODE_MISMATCH" | "FEE_IN_GRACE" | "FEE_UNPAID";
+
+export interface ScanContext {
+  enrollmentState: "ENROLLED" | "NOT_ENROLLED" | "MODE_MISMATCH";
+  /** A payment covers the current billing month (strictly paid, not merely inside grace). */
+  paidThisMonth: boolean;
+  covered: "PAID" | "GRACE" | "UNPAID";
+  month: string;
+  graceUntil: string | null;
+  warnings: ScanWarning[];
+  student: { name: string; indexNumber: number; profileImage: string | null };
 }
 
 /** An attendance record (see attendance.endpoints.md). Relations included on query reads. */
@@ -595,8 +731,10 @@ export interface AttendanceRecord {
   user?: {
     id: string;
     name: string;
-    email: string;
+    /** Roster and scan reads only; per-student history omits it. */
+    email?: string;
     indexNumber: number;
+    /** Roster and scan reads only; per-student history omits it. */
     barcode?: string | null;
   };
   classSession?: {
@@ -606,6 +744,9 @@ export interface AttendanceRecord {
     courseId: string;
   };
 }
+
+/** POST /attendance/scan responds with the record and what the door needs to know. */
+export type ScanAttendanceRecord = AttendanceRecord & { context: ScanContext };
 
 export interface AttendanceReconciliation {
   sessionId: string;
@@ -664,7 +805,7 @@ export interface AuditLogEntry {
 }
 
 // ── Notifications (see notification.endpoints.md) ────────────────────────────
-export type NotificationType = "RESULTS_PUBLISHED" | "PAYMENT_CONFIRMED" | "PAYMENT_OVERRIDDEN";
+export type NotificationType = "RESULTS_PUBLISHED" | "PAYMENT_CONFIRMED" | "PAYMENT_OVERRIDDEN" | "FEE_DUE";
 export type NotificationChannel = "IN_APP" | "SMS";
 
 export interface NotificationEntry {
@@ -717,4 +858,148 @@ export interface PublicUpcomingSession {
     name: string;
     subject: { name: string };
   };
+}
+
+// ─── Hall marks (paper exams sat in the hall) ─────────────────
+
+export type HallMarkRowStatus =
+  | "OK"
+  | "WILL_CHANGE"
+  | "UNKNOWN_INDEX"
+  | "NOT_ELIGIBLE"
+  | "NOT_ASSIGNED"
+  | "DUPLICATE_IN_BATCH"
+  | "OUT_OF_RANGE"
+  | "ONLINE_SUBMISSION_EXISTS"
+  | "MARKS_SET_BY_TEACHER";
+
+export interface HallMarkRow {
+  line: number;
+  indexNumber: number;
+  marks: number;
+  status: HallMarkRowStatus;
+  before?: number | null;
+  after?: number;
+  /** Present for teachers and the owner only. */
+  name?: string;
+}
+
+export interface HallMarksResult {
+  dryRun: boolean;
+  applied: boolean;
+  counts: { total: number; changed: number; unchanged: number; rejected: number };
+  rows: HallMarkRow[];
+}
+
+/** What each payment method brought in for a month (the owner console and the financial report). */
+export interface MethodTotal {
+  method: "ONLINE" | "ENTRANCE" | "BULK" | "MANUAL";
+  collected: string;
+  paidCount: number;
+}
+
+/** GET /console/cash. */
+export interface ConsoleCash {
+  date: string;
+  tallyEnabled: boolean;
+  collectedTotal: string;
+  paymentCount: number;
+  rows: CashRow[];
+  /** Counts that differ beyond the owner's threshold and are not reconciled: today's, and older days. */
+  flagged: CashRow[];
+  /** `from`..`to` is the window the waiting days were counted over. */
+  unreconciled: { count: number; rows: CashRow[]; from: string; to: string };
+  /** Fees for the billing month of `date`, by method, net of refunds. */
+  month: { month: string; byMethod: MethodTotal[] };
+}
+
+export interface ConsoleOwingCourse {
+  courseId: string;
+  name: string;
+  count: number;
+  expected: string;
+}
+
+/** GET /console/owing. */
+export interface ConsoleOwing {
+  month: string;
+  students: number;
+  amount: string;
+  courses: ConsoleOwingCourse[];
+  otherCourses: number;
+}
+
+export interface ConsoleMarkingExam {
+  examId: string;
+  title: string;
+  courseName: string;
+  type: ExamType;
+  endedAt: string;
+  submitted: number;
+  graded: number;
+  ungraded: number;
+  /** Uploads started but never completed. */
+  incomplete: number;
+  /** Finished submissions entered from the hall. */
+  hall: number;
+}
+
+/** GET /console/marking: ended, unpublished exams, newest first. */
+export interface ConsoleMarking {
+  lookbackDays: number;
+  /** Every exam waiting, not only those listed. */
+  total: number;
+  exams: ConsoleMarkingExam[];
+}
+
+export interface ConsoleAttendanceSession {
+  sessionId: string;
+  title: string;
+  courseName: string;
+  startsAt: string;
+  durationMinutes: number;
+  classType: ClassType;
+  instituteName: string | null;
+  scanned: number;
+  enrolled: number;
+}
+
+/** GET /console/attendance-today. */
+export interface ConsoleAttendance {
+  date: string;
+  sessions: ConsoleAttendanceSession[];
+  /** Scans from `from` to `to` that broke the enrollment or payment rule. */
+  flagged: { from: string; to: string; withoutEnrollment: number; onlineOnly: number; unpaid: number };
+}
+
+export interface ConsoleSetupClass {
+  courseId: string;
+  name: string;
+  year: number;
+  teacherName: string;
+}
+
+export interface ConsoleSetupList {
+  count: number;
+  rows: ConsoleSetupClass[];
+}
+
+/** GET /console/setup. */
+export interface ConsoleSetup {
+  orphanedClasses: ConsoleSetupList;
+  oldBatches: ConsoleSetupList;
+  studentsWithoutPhone: number;
+}
+
+export interface ConsoleSmsCounts {
+  sent: number;
+  failed: number;
+  pending: number;
+}
+
+/** GET /console/sms: numbers arrive masked and message text is never sent. */
+export interface ConsoleSms {
+  week: ConsoleSmsCounts & { from: string };
+  month: ConsoleSmsCounts & { month: string };
+  failures: { id: string; at: string; phone: string; reason: string | null }[];
 }

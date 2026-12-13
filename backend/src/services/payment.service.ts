@@ -1,9 +1,10 @@
 import { ClassType, NotificationType, PaymentAdjustmentType, PaymentMethod, PaymentStatus, Prisma, Role } from '@prisma/client';
-import { readSheet, type SheetData } from 'read-excel-file/node';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { env } from '@/config/env';
 import { logger } from '@/config/logger';
 import { AppError } from '@/utils/app-error';
+import { hasPrismaCode } from '@/utils/prisma-error';
 import * as NotificationService from '@/services/notification.service';
 import {
 	PAYHERE_CHECKOUT_PATH,
@@ -22,9 +23,10 @@ import {
 	isPayhereSignatureValid,
 } from '@/utils/payhere';
 import { getCurrentPaymentMonth } from '@/services/access.service';
+import { countOutstanding } from '@/services/outstanding.service';
+import { organizationClockForUser } from '@/services/organization-clock.service';
+import { monthsEndingAt } from '@/utils/org-time';
 import {
-	bulkPaymentRowSchema,
-	type BulkPaymentRow,
 	type CollectEntrancePaymentInput,
 	type InitiatePaymentInput,
 	type ListMyPaymentsQuery,
@@ -110,14 +112,6 @@ interface PayhereCheckoutResult {
 	checkoutUrl: string;
 	payload: PayhereCheckoutPayload;
 	payment: PaymentSummary;
-}
-
-interface BulkUploadResult {
-	total: number;
-	created: number;
-	updated: number;
-	skipped: number;
-	errors: Array<{ row: number; message: string }>;
 }
 
 const paymentSelect = {
@@ -494,20 +488,9 @@ export interface FinancialReport {
 	byCourse: { courseId: string; name: string; year: number | null; collected: string; paidCount: number }[];
 	byTeacher: { teacherId: string; name: string; collected: string; paidCount: number }[];
 	byMethod: { method: PaymentMethod; collected: string; paidCount: number }[];
-	/** Active enrollments with no SUCCESS payment this month. */
+	/** Active enrollments of active courses, students not deactivated, with no SUCCESS payment this month. */
 	outstanding: { count: number; expected: string };
 }
-
-/** The N `YYYY-MM` labels ending at (and including) `month`, oldest first. */
-const monthsEndingAt = (month: string, n: number): string[] => {
-	const [y, m] = month.split('-').map(Number) as [number, number];
-	const labels: string[] = [];
-	for (let i = n - 1; i >= 0; i -= 1) {
-		const d = new Date(Date.UTC(y, m - 1 - i, 1));
-		labels.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
-	}
-	return labels;
-};
 
 const money = (v: unknown): string => new Prisma.Decimal((v as Prisma.Decimal | number | string) ?? 0).toFixed(2);
 
@@ -517,13 +500,15 @@ const money = (v: unknown): string => new Prisma.Decimal((v as Prisma.Decimal | 
  * Only aggregate values are returned—never individual student payment records.
  */
 export const getFinancialReport = async (
-	month: string,
+	month: string | undefined,
 	query: FinancialReportQuery,
 	actor: AuthenticatedUser,
 ): Promise<FinancialReport> => {
 	if (actor.role !== Role.SUPER_ADMIN && actor.role !== Role.TEACHER) {
 		throw new AppError('FORBIDDEN', 403, 'You do not have permission to view financial reports.');
 	}
+	const { organizationId, timezone } = await organizationClockForUser(actor.userId);
+	month ??= getCurrentPaymentMonth(await getNow(organizationId), timezone);
 	const trendMonths = monthsEndingAt(month, 12);
 	const teacherId = actor.role === Role.TEACHER ? actor.userId : query.teacherId;
 	const courseId = query.courseId;
@@ -540,7 +525,7 @@ export const getFinancialReport = async (
 		${courseId ? Prisma.sql`AND c.id = ${courseId}` : Prisma.empty}
 	`;
 
-	const [trendRows, byCourseRows, byTeacherRows, methodRows, outstandingRows] = await Promise.all([
+	const [trendRows, byCourseRows, byTeacherRows, methodRows, outstanding] = await Promise.all([
 		prisma.payment.groupBy({
 			by: ['paymentMonth'],
 			where: { status: PaymentStatus.SUCCESS, paymentMonth: { in: trendMonths }, ...paymentScope },
@@ -574,17 +559,7 @@ export const getFinancialReport = async (
 			_sum: { amount: true, refundedAmount: true },
 			_count: { _all: true },
 		}),
-		prisma.$queryRaw<Array<{ cnt: bigint; expected: unknown }>>`
-			SELECT COUNT(*) AS cnt, COALESCE(SUM(c."monthlyFee"), 0) AS expected
-			FROM "Enrollment" e
-			JOIN "Course" c ON c.id = e."courseId"
-			WHERE e."isActive" = true
-			${sqlScope}
-			AND NOT EXISTS (
-				SELECT 1 FROM "Payment" p
-				WHERE p."enrollmentId" = e.id AND p."paymentMonth" = ${month} AND p.status = 'SUCCESS'
-			)
-		`,
+		countOutstanding({ organizationId, timezone, month, courseWhere }),
 	]);
 
 	const trendMap = new Map(trendRows.map((r) => [r.paymentMonth, r]));
@@ -614,9 +589,6 @@ export const getFinancialReport = async (
 		collected: new Prisma.Decimal(r._sum.amount ?? 0).minus(r._sum.refundedAmount ?? 0).toFixed(2),
 		paidCount: r._count._all,
 	}));
-
-	const out = outstandingRows[0];
-	const outstanding = { count: Number(out?.cnt ?? 0), expected: money(out?.expected) };
 
 	return { month, trend, byCourse, byTeacher, byMethod, outstanding };
 };
@@ -720,13 +692,16 @@ export const overridePayment = async (
 	return updated;
 };
 
+const alreadyPaid = (): AppError =>
+	new AppError('ALREADY_PAID', 409, 'This month is already paid. Refresh to see the current record.');
+
 export const collectEntrancePayment = async (
 	collectedById: string,
 	input: CollectEntrancePaymentInput,
 ): Promise<PaymentSummary> => {
 	const enrollment = await prisma.enrollment.findUnique({
 		where: { id: input.enrollmentId },
-		include: { course: true },
+		include: { course: true, organization: { select: { timezone: true } } },
 	});
 
 	if (!enrollment) {
@@ -737,7 +712,9 @@ export const collectEntrancePayment = async (
 		throw new AppError('ENROLLMENT_NOT_ACTIVE', 400, 'This enrollment is not active.');
 	}
 
-	if (input.paymentMonth > getCurrentPaymentMonth()) {
+	if (!enrollment.organization) throw new AppError('ORGANIZATION_NOT_FOUND', 404, 'Organization not found.');
+	const now = await getNow(enrollment.organizationId ?? undefined);
+	if (input.paymentMonth > getCurrentPaymentMonth(now, enrollment.organization.timezone)) {
 		throw new AppError('FUTURE_MONTH', 400, 'Cannot collect a payment for a future month.');
 	}
 
@@ -758,27 +735,38 @@ export const collectEntrancePayment = async (
 	if (existing?.status === PaymentStatus.REFUNDED) {
 		throw new AppError('PAYMENT_REFUNDED_IMMUTABLE', 409, 'This payment was fully refunded and cannot be overwritten.');
 	}
+	// A paid row is never re-collected: replacing the amount or collector would silently change a closed day's cash.
+	// Correcting a paid month is the owner's override, which keeps its own audit trail.
+	if (existing?.status === PaymentStatus.SUCCESS) throw alreadyPaid();
 
 	const fields = {
 		status: PaymentStatus.SUCCESS,
 		method: PaymentMethod.ENTRANCE,
 		amount: resolvedAmount,
 		collectedById,
+		collectedAt: now,
 		collectedAtInstituteId: input.collectedAtInstituteId ?? null,
 		collectedViaBarcode: input.collectedViaBarcode ?? null,
 		note: 'Collected at entrance',
 	};
 
-	const payment = existing
-		? await prisma.payment.update({
-				where: { id: existing.id },
-				data: fields,
-				select: paymentSelect,
-			})
-		: await prisma.payment.create({
-				data: { enrollmentId: input.enrollmentId, paymentMonth: input.paymentMonth, ...fields },
-				select: paymentSelect,
-			});
+	// Both writes are conditional so two desks racing for the same month cannot both succeed.
+	let payment: PaymentSummary;
+	try {
+		payment = existing
+			? await prisma.payment.update({
+					where: { id: existing.id, status: { in: [PaymentStatus.PENDING, PaymentStatus.FAILED] } },
+					data: fields,
+					select: paymentSelect,
+				})
+			: await prisma.payment.create({
+					data: { enrollmentId: input.enrollmentId, paymentMonth: input.paymentMonth, ...fields },
+					select: paymentSelect,
+				});
+	} catch (error) {
+		if (hasPrismaCode(error, 'P2002') || hasPrismaCode(error, 'P2025')) throw alreadyPaid();
+		throw error;
+	}
 
 	void NotificationService.dispatch({
 		type: NotificationType.PAYMENT_CONFIRMED,
@@ -791,233 +779,4 @@ export const collectEntrancePayment = async (
 	});
 
 	return payment;
-};
-
-const normalizeHeader = (header: string): string => {
-	return header.toLowerCase().replace(/[\s_-]/g, '');
-};
-
-const normalizePaymentMonth = (raw: unknown): string | null => {
-	if (typeof raw === 'string') {
-		const trimmed = raw.trim();
-		if (/^\d{4}-\d{2}$/.test(trimmed)) {
-			return trimmed;
-		}
-		if (/^\d{6}$/.test(trimmed)) {
-			return `${trimmed.slice(0, 4)}-${trimmed.slice(4)}`;
-		}
-	}
-
-	if (typeof raw === 'number' && Number.isFinite(raw)) {
-		const asString = raw.toString();
-		if (asString.length === 6) {
-			return `${asString.slice(0, 4)}-${asString.slice(4)}`;
-		}
-	}
-
-	return null;
-};
-
-const normalizeBulkRow = (raw: Record<string, unknown>): BulkPaymentRow | null => {
-	const resolveValue = (value: unknown): unknown => {
-		if (value === null || value === undefined) {
-			return undefined;
-		}
-		if (typeof value === 'string' && value.trim() === '') {
-			return undefined;
-		}
-		return value;
-	};
-
-	const normalized: Record<string, unknown> = {};
-	Object.entries(raw).forEach(([key, value]) => {
-		if (!key) {
-			return;
-		}
-		normalized[normalizeHeader(key)] = resolveValue(value);
-	});
-
-	const paymentMonth = normalizePaymentMonth(
-		normalized.paymentmonth ?? normalized.month ?? normalized.payment,
-	);
-
-	const classTypeRaw = normalized.classtype ?? normalized.classtypeid ?? normalized.classtypecode;
-	const classType = typeof classTypeRaw === 'string'
-		? classTypeRaw.trim().toUpperCase()
-		: undefined;
-
-	const toTrimmedString = (value: unknown): string | undefined => {
-		if (value === null || value === undefined) return undefined;
-		return String(value).trim() || undefined;
-	};
-
-	const payload = {
-		enrollmentId: toTrimmedString(normalized.enrollmentid),
-		indexNumber: normalized.indexnumber ?? normalized.studentindex ?? normalized.index,
-		courseId: toTrimmedString(normalized.courseid),
-		classType: classType as ClassType | undefined,
-		paymentMonth: paymentMonth ?? '',
-		amount: normalized.amount ?? normalized.paidamount ?? normalized.paid,
-		note: toTrimmedString(normalized.note) ?? toTrimmedString(normalized.remarks),
-	};
-
-	const parsed = bulkPaymentRowSchema.safeParse(payload);
-	return parsed.success ? parsed.data : null;
-};
-
-const resolveEnrollmentForBulkRow = async (
-	row: BulkPaymentRow,
-): Promise<Prisma.EnrollmentGetPayload<{ include: { course: true; user: true } }>> => {
-	if (row.enrollmentId) {
-		const enrollment = await prisma.enrollment.findUnique({
-			where: { id: row.enrollmentId },
-			include: { course: true, user: true },
-		});
-		if (!enrollment) {
-			throw new AppError('ENROLLMENT_NOT_FOUND', 404, 'Enrollment not found.');
-		}
-		return enrollment;
-	}
-
-	const user = await prisma.user.findUnique({
-		where: { indexNumber: row.indexNumber! },
-	});
-
-	if (!user) {
-		throw new AppError('USER_NOT_FOUND', 404, 'User not found.');
-	}
-
-	const enrollment = await prisma.enrollment.findFirst({
-		where: {
-			userId: user.id,
-			courseId: row.courseId!,
-			classType: row.classType!,
-		},
-		include: { course: true, user: true },
-	});
-
-	if (!enrollment) {
-		throw new AppError('ENROLLMENT_NOT_FOUND', 404, 'Enrollment not found.');
-	}
-
-	return enrollment;
-};
-
-export const bulkUploadPayments = async (
-	file: Express.Multer.File,
-): Promise<BulkUploadResult> => {
-	if (!file.originalname.toLowerCase().endsWith('.xlsx') || file.buffer.subarray(0, 2).toString() !== 'PK') {
-		throw new AppError(
-			'BULK_UPLOAD_INVALID_FILE',
-			400,
-			'Upload a valid .xlsx workbook. Legacy .xls files are not accepted.',
-		);
-	}
-
-	let workbookRows: SheetData;
-	try {
-		workbookRows = await readSheet(file.buffer);
-	} catch {
-		throw new AppError('BULK_UPLOAD_INVALID_FILE', 400, 'The uploaded .xlsx workbook could not be read.');
-	}
-
-	const [headerRow, ...dataRows] = workbookRows;
-	if (!headerRow) {
-		throw new AppError('BULK_UPLOAD_EMPTY', 400, 'No worksheet rows found in upload.');
-	}
-	const headers = headerRow.map((value) => String(value ?? '').trim());
-	const rows = dataRows
-		.filter((row) => row.some((value) => value !== null && String(value).trim() !== ''))
-		.map((row) => Object.fromEntries(
-			headers.map((header, index) => [header, row[index] ?? '']),
-		) as Record<string, unknown>);
-
-	if (!rows.length) {
-		throw new AppError('BULK_UPLOAD_EMPTY', 400, 'No rows found in upload.');
-	}
-	if (rows.length > 5000) {
-		throw new AppError('BULK_UPLOAD_TOO_MANY_ROWS', 400, 'A bulk upload may contain at most 5,000 rows.');
-	}
-
-	const result: BulkUploadResult = {
-		total: rows.length,
-		created: 0,
-		updated: 0,
-		skipped: 0,
-		errors: [],
-	};
-
-	let rowIndex = 1;
-	for (const row of rows) {
-		rowIndex += 1;
-		const normalized = normalizeBulkRow(row);
-		if (!normalized) {
-			result.errors.push({ row: rowIndex, message: 'Invalid row format.' });
-			continue;
-		}
-
-		try {
-			const enrollment = await resolveEnrollmentForBulkRow(normalized);
-			const amount = normalized.amount ?? Number(enrollment.course.monthlyFee);
-
-			const existing = await prisma.payment.findUnique({
-				where: {
-					enrollmentId_paymentMonth: {
-						enrollmentId: enrollment.id,
-						paymentMonth: normalized.paymentMonth,
-					},
-				},
-			});
-
-			if (existing?.status === PaymentStatus.SUCCESS && existing.payhereId) {
-				result.skipped += 1;
-				continue;
-			}
-			if (existing?.status === PaymentStatus.REFUNDED) {
-				throw new AppError('PAYMENT_REFUNDED_IMMUTABLE', 409, 'Fully refunded payment cannot be overwritten.');
-			}
-
-			if (existing) {
-				await prisma.payment.update({
-					where: { id: existing.id },
-					data: {
-						amount,
-						status: PaymentStatus.SUCCESS,
-						method: PaymentMethod.BULK,
-						note: normalized.note ?? existing.note,
-					},
-				});
-				result.updated += 1;
-				continue;
-			}
-
-			await prisma.payment.create({
-				data: {
-					enrollmentId: enrollment.id,
-					paymentMonth: normalized.paymentMonth,
-					amount,
-					status: PaymentStatus.SUCCESS,
-					method: PaymentMethod.BULK,
-					note: normalized.note ?? 'Bulk upload',
-				},
-			});
-			result.created += 1;
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Unknown error';
-			result.errors.push({ row: rowIndex, message });
-		}
-	}
-
-	logger.info(
-		{
-			total: result.total,
-			created: result.created,
-			updated: result.updated,
-			skipped: result.skipped,
-			errors: result.errors.length,
-		},
-		'Payment bulk upload processed',
-	);
-
-	return result;
 };

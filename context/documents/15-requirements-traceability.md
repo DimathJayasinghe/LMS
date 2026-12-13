@@ -40,6 +40,8 @@ Related documents: [01 overview](./01-project-overview.md), [13 roadmap](./13-pr
 | R-USR-07 | Platform operator for a future SaaS | Planned | ADR 14 §8–9; `PLATFORM_ADMIN` name reserved |
 | R-USR-08 | Fine-grained RBAC | Partial | Role plus resource and target guards (`assertCourseAccess`, `assertCanManagePrivilegedTarget`); the unused `Permission` model is removed in Wave 1b Task 7 (D-IDENTITY-4); owner-set caps live in their own tables |
 | R-USR-09 | One teacher account working at several organizations | Deferred | ADR 14 §9: accounts are per organization. Teachers across several **branches** of one organization already work |
+| R-USR-10 | Role and status changes are restricted and a leaving teacher's classes are handed over | Done | Decision matrix in `account-change-policy.ts` (front desk: status of students only; owner: status of anyone, role among teacher, front desk and marker, with a reason and the owner's own password); `handover.service.ts` moves classes, sessions, exams and marking to a working teacher in the same transaction; `GET /users/orphaned-classes` and `POST /users/:id/handover` for classes left behind (D-IDENTITY-5, D-IDENTITY-6; F-32, F-82, F-107, F-119) |
+| R-USR-11 | Walk-in students are registered at the front desk, and public sign-up is hardened | Done | `POST /users/students` (card, one-time password, possible-duplicate warning with a reason to override, guardian consent for minors) and `POST /auth/register` (date of birth and a Sri Lankan mobile required, guardian for minors, no NIC, caps per address and per mobile number, closable by the owner); shared by `student-account.service.ts` (D-IDENTITY-12; F-33). Expand-only columns `User.dateOfBirth`, `guardianName`, `guardianMobile`, `guardianConsentAt` until the Wave 2 guardian model (T21) |
 
 ### 1.2 Students and classes
 
@@ -49,20 +51,21 @@ Related documents: [01 overview](./01-project-overview.md), [13 roadmap](./13-pr
 | R-STU-02 | Unique student ID as QR/barcode, printable ID card | Partial | `User.barcode` auto-issued and shown as a QR in the app; no printable card layout |
 | R-STU-03 | Class setup: subject, teacher, fee, timetable, branch | Done | `Subject → Course`, `TimetableSlot`, `Institute` |
 | R-STU-04 | Class capacity and teaching medium | Planned | D-STRUCTURE-3, Wave 2c T11. Audit 2026-11-19: F-92. |
-| R-STU-05 | Enrol/unenrol; transfer between classes or branches | Partial | Enrol/cancel/reactivate exist; mode change is specified in the HYBRID design; no transfer workflow |
+| R-STU-05 | Enrol/unenrol; transfer between classes or branches | Partial | Enrol/cancel/reactivate exist; the front desk enrols a student from Collect payment or the class page (F-11, #114); one active enrollment per course (F-65 interim); mode change is specified in the HYBRID design; no transfer workflow |
 | R-STU-06 | Physical, online and hybrid attendance of one student | Planned | Sessions support all three; **enrollment** gains `HYBRID` per the payment/enrollment spec §4 |
 | R-STU-07 | Free-card, half-fee, scholarship, sibling discounts | Planned | D-MONEY-3 concessions, Wave 2b T10 |
 | R-STU-08 | Bulk student import from Excel/CSV | Gap | Bulk Excel upload exists for payments only; exam rosters are replaced through the exam-audience API, not imported |
 | R-STU-09 | Several children per guardian | Planned | With R-USR-02 |
+| R-STU-10 | A teacher sees who is in their class, who has paid this month and who attends | Done | `GET /classes/:id/roster` and the Students section of the class page (F-83, #116): name, index number, mode, enrolment date, a paid or not paid mark and attendance over the last sessions; no contact details or amounts; the paid mark is switchable with `roster.showPaidState` |
 
 ### 1.3 Attendance
 
 | ID | Requirement | Status | Evidence / where tracked |
 |---|---|---|---|
-| R-ATT-01 | QR/barcode scan at the entrance, institute-aware | Partial | `AttendanceSource.QR/BARCODE`; `attendance.endpoints.md`. Audit 2026-11-19: scan resolves LMS QR and institute barcode but checks no enrollment, mode, payment or time window and is not branch-aware in the UI; ambiguous code resolution and a static QR (F-07, F-08, F-12, F-37, F-43) |
+| R-ATT-01 | QR/barcode scan at the entrance, institute-aware | Partial | `AttendanceSource.QR/BARCODE`; `attendance.endpoints.md`. Audit 2026-11-19: scan resolves the LMS QR and institute barcodes through one resolver that refuses a code held by several students (F-07, fixed in Wave 0) but checks no enrollment, mode, payment or time window, is not branch-aware in the UI, and the QR is static (F-08, F-12, F-37, F-43) |
 | R-ATT-02 | NFC tap | Gap | Not planned |
 | R-ATT-03 | Online attendance from live join or video watch | Partial | Zoom webhook + reconciliation; `2026-07-12-video-watch-attendance-design.md`. Audit 2026-11-19: by code, the webhook matches by email, which the Meeting SDK join very likely does not supply (Zoom-side behaviour not observed), and the video flag is client-asserted (F-14, F-24, F-40, F-54) |
-| R-ATT-04 | Hybrid sessions record from either source without duplicates | Done | `@@unique([userId, classSessionId])` |
+| R-ATT-04 | Hybrid sessions record from either source without duplicates | Done | `@@unique([userId, classSessionId])`; the entrance scan also reports and snapshots enrollment and fee state (F-12, #115) |
 | R-ATT-05 | Absent alerts to guardians by SMS | Gap | SMS infrastructure exists; needs R-USR-02 |
 | R-ATT-06 | Attendance reports by student, class, month | Partial | Teacher/admin reports exist; per-student history and month rollups not verified |
 | R-ATT-07 | Excused absence, dispute and correction | Planned | Gap analysis Phase F |
@@ -76,11 +79,11 @@ Related documents: [01 overview](./01-project-overview.md), [13 roadmap](./13-pr
 | R-PAY-02 | Platform payment (card/wallet) | Done | PayHere onsite checkout; webhook-verified |
 | R-PAY-03 | Front desk / physical institute cash with receipt | Done | `ENTRANCE` method; `PaymentReceipt` UI |
 | R-PAY-04 | **Bank transfer with slip upload and staff approval** | Planned | Payment channels spec §3 (`PaymentSlip`, `BANK_TRANSFER`) |
-| R-PAY-05 | Excel reconciliation | Done | `BULK` method |
+| R-PAY-05 | Excel reconciliation | Done | `BULK` method; owner only, checked first (`?dryRun=true`), all or nothing, per-row audit (F-58, #113) |
 | R-PAY-06 | Other local wallets (LankaQR, FriMi, Genie) | Gap | Only via whatever PayHere exposes |
-| R-PAY-07 | Content locks when unpaid, with a configurable grace period | Partial | Hard gate in `access.service.ts`; simple grace (`fees.graceDays`=10, Colombo month) in Wave 1 Task 1; full coverage function and `AccessException` in Wave 2b T6 (D-MONEY-1) |
+| R-PAY-07 | Content locks when unpaid, with a configurable grace period | Partial | The `access.service.ts` coverage gate uses the organization billing month and configurable grace (`fees.graceDays`=10); full coverage function and `AccessException` in Wave 2b T6 (D-MONEY-1) |
 | R-PAY-08 | Refunds and adjustments with an audit trail | Done | `PaymentAdjustment` immutable ledger; provider-executed refunds planned |
-| R-PAY-09 | Defaulter list and automatic reminders | Planned | D-OPS-1 who-owes and manual reminders, Wave 1 Task 5 |
+| R-PAY-09 | Defaulter list and automatic reminders | Partial | Who-owes list, owner CSV export and manual fee reminders are built (D-OPS-1, F-10, F-78, #111, unreleased); automatic reminders (`fees.autoReminderEnabled`), the guardian number and the branch filter are planned |
 | R-PAY-10 | Teacher/institute revenue share or commission | Planned | D-MONEY-8, Wave 2f T31. Audit 2026-11-19: F-91. |
 | R-PAY-11 | Advance payment, multi-month, installments | Planned | Phase G; explicitly out of the slip spec |
 | R-PAY-12 | Per-mode fees (online / physical / hybrid) | Planned | Decided 2026-11-20 (D-MONEY-2): effective-dated `CourseFee`; `onlineFee` and `hybridFee` nullable and fall back to `monthlyFee`; Wave 2b T4 |
@@ -121,11 +124,13 @@ Related documents: [01 overview](./01-project-overview.md), [13 roadmap](./13-pr
 | R-EXM-03 | Server-timed exams | Done | 02 §5.3 |
 | R-EXM-04 | Anti-cheat (shuffle, tab-switch detection) | Planned | Roadmap P2 "Academic integrity" |
 | R-EXM-05 | Reusable question bank by unit/difficulty/past paper | Planned | Roadmap P1 |
-| R-EXM-06 | Marking workflow, marker groups | Done / Partial (audit F-67: the owning teacher cannot enter marks) | Exact assignment done; groups E1 done; scoped allocations with preview/confirm/history (E2, #85) done; physical-result entry next |
-| R-EXM-07 | Physical-paper marks entered by staff | Planned | Tracker 2026-09-06: Phase E must add the staff API. Audit F-13: `INCLASS` exams are offered in the UI today with no entry path, so this is a live dead end, not only a future feature |
+| R-EXM-06 | Marking workflow, marker groups | Done | Assigned markers, owning teachers and owners enter marks; scoped allocations with preview/confirm/history (E2, #85) done; physical-result entry next |
+| R-EXM-07 | Physical-paper marks entered by staff | Done (#109, unreleased: `PUT /exams/:id/hall-marks`, dry run then save, all rows or none; marks are whole numbers, decimals need a column change) | Tracker 2026-09-06: Phase E must add the staff API. Audit F-13: `INCLASS` exams are offered in the UI today with no entry path, so this is a live dead end, not only a future feature |
 | R-EXM-08 | Rankings and percentiles | Planned | Roadmap P1 "Gradebook" |
 | R-EXM-09 | Student progress charts and weak-topic analysis | Planned | Roadmap P2 "Learning analytics" |
 | R-EXM-10 | Shared or separate exam instances per audience | Partial | Exam papers, revisions, audiences and participants are merged on `dev`; the design and delivery plan are in `docs/superpowers/specs/2026-09-06-customizable-exam-marking-design.md` and the matching plan; scoped allocations are merged, physical-result entry and the guided workflow remain |
+| R-EXM-11 | A student sits a scoped exam without choosing an audience, retries an upload that failed, and sees only exams they are listed for | Done | `startSubmission` derives the audience from the participant row and resumes an unfinished PDF upload; `GET /exams` and `/exams/:id` add `myAudience` and hide an exam from a student who is not on its roster; the upload grace is `exams.uploadGraceSeconds` (F-17, F-22, F-69 student half, #117) |
+| R-EXM-12 | A student's typed answers survive a reload, the browser warns before leaving with unsent work, and typed answers go in shortly before the end | Done | Typed parts and the answer method are saved on the device under a key for that student and exam, restored after a reload, kept in step across tabs and cleared at sign-out; the page counts on server time and sends `exams.autoSubmitLeadSeconds` before the end (F-86, #118); a PDF is sent automatically only if a file is already chosen, and nothing is sent when nothing is typed |
 
 ### 1.8 Communication
 
@@ -156,9 +161,10 @@ Related documents: [01 overview](./01-project-overview.md), [13 roadmap](./13-pr
 |---|---|---|---|
 | R-RPT-01 | Financial reports, scoped by role | Done | Admin reports; teacher own-class aggregates |
 | R-RPT-02 | Per-student attendance, fees, marks trend | Partial | Pieces exist; no combined student profile |
-| R-RPT-03 | Daily collection report for the counter | Planned | D-OPS-1 cash tally, Wave 1 Task 6 |
+| R-RPT-03 | Daily collection report for the counter | Done | Payments, Cash: cash by Colombo day, collector and branch, the clerk's end-of-day count, difference and stale marker, owner reconcile (D-OPS-1, F-77, #112, unreleased); no printable slip yet |
 | R-RPT-04 | Export to Excel/PDF | Planned | Phase G settlement/export |
 | R-RPT-05 | Owner dashboard on mobile | Partial | Responsive web; role dashboards tracked in issue #81 |
+| R-RPT-06 | Owner console: a read-only overview of what needs the owner today | Done | `/admin/console` (owner only, `GET /console/cash` and `/console/owing`): cash today by collector and branch, counts that differ, days waiting for reconcile, the month by method, who owes in total and by class; `GET /console/marking`, `/console/attendance-today`, `/console/setup` and `/console/sms`: exams waiting for marks, today's classes with scans against enrollment, scans that broke the enrollment or payment rule, classes whose teacher is deactivated, old batches, students without a phone, and SMS delivery with masked failures (F-127, parts 1 and 2 in #119 and #120, unreleased; the audited view-as mode is deferred) |
 
 ### 1.11 Platform and non-functional
 
@@ -216,8 +222,8 @@ decision stands.
 | 9 | Hard payment lock | Gap analysis flags it as unfair without exceptions | Decided 2026-11-20 (D-MONEY-1): grace in Wave 1; `AccessException` in Wave 2b T6 (default grace 10 days) |
 | 10 | "Super admin can do everything" | Global oversight, not impersonation (gap analysis §2) | Keep |
 | 11 | PHYSICAL-only students and online content | Today the gate ignores `classType` | **Resolved 2026-11-19:** physical-only students lose live/recording access unless `HYBRID` or the session opts in (`onlineForPhysical`); payment/enrollment spec §4.4 |
-| 12 | Which month's fee unlocks which content | Gate = current UTC month `SUCCESS` payment (access.service.ts); doc 02 silent on past months | **Decided 2026-11-20 (D-MONEY-1, D-ACCESS-1, D-ACCESS-9):** one covered-student function, current billing month in Asia/Colombo plus a configurable grace for students who paid last month, per-course gate, one recording window rule. See [19](./19-owner-decisions-2026-11-20.md) |
-| 13 | Who may mark an exam | Markers mark; teachers only publish and correct | **Decided 2026-11-20 (D-EXAMS-1):** the owning teacher and the owner may enter marks on their own exams; markers keep their assigned scope |
+| 12 | Which month's fee unlocks which content | Gate = current organization billing month or configured grace with a previous-month `SUCCESS` payment | **Decided 2026-11-20 (D-MONEY-1, D-ACCESS-1, D-ACCESS-9):** one covered-student function, current billing month in Asia/Colombo plus a configurable grace for students who paid last month, per-course gate, one recording window rule. See [19](./19-owner-decisions-2026-11-20.md) |
+| 13 | Who may mark an exam | Assigned markers, owning teachers and owners mark | **Decided 2026-11-20 (D-EXAMS-1):** the owning teacher and the owner may enter marks on their own exams; markers keep their assigned scope |
 | 14 | Branch dimension | Institute = branch (ADR 14), but `Course`, `Enrollment` and `ClassSession` carry no branch | **Decided 2026-11-20 (D-STRUCTURE-1):** each branch runs its own course with its own roster and fee; branch recorded on sessions and scans |
 | 15 | Exams and payment | Exams gated by enrollment only | **Decided 2026-11-20 (D-ACCESS-2):** exam sitting follows the same coverage function, with a per-course owner toggle |
 | 16 | Teacher and owner authority | Money adjustments and refunds are owner-only; teachers publish and correct; the owner has no read-only console | **Decided 2026-11-20 (D-MONEY-9, D-EXAMS-5, D-OPS-1):** teacher money caps ship at zero (requests go to an owner queue), configurable per teacher; late-work policy as in D-EXAMS-5; owner console is read-only (F-127) |

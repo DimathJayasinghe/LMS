@@ -37,11 +37,11 @@ content is one coarse rule applied differently depending on the route.
 | T4 No branch dimension | A course, enrollment and session carry no branch; one class per branch at a time; scanner not branch-aware | F-52, F-53, F-37 |
 | T5 Identity and attendance integrity | Scan identity resolution, QR integrity, Zoom webhook hardening, SDK joins that very likely cannot match students, attendance reads that are not scoped | F-07, F-08, F-09, F-14, F-54 |
 | T6 Money edges | Bulk upload is an unaudited front-desk money edit; cash and PayHere can double-settle; chargebacks ignored; no free/half card or proration | F-58, F-61, F-63, F-64 |
-| T7 Exams cannot be run end to end | Teacher cannot mark; hall (`INCLASS`) marks have no entry path; scoped exams cannot be sat; non-MCQ work is not autosaved | F-13, F-17, F-22, F-67, F-86 |
+| T7 Exams cannot be run end to end | Teacher cannot mark; hall (`INCLASS`) marks have no entry path; scoped exams cannot be sat (fixed in #117); non-MCQ work is not autosaved (fixed in #118) | F-13, F-17, F-22, F-67, F-86 |
 | T8 Communication | Three SMS events, all to the student's own phone; none for absence, fee due or timetable change | F-25, F-76, F-72 |
 | T9 Documentation drift | Doc 01 contradicts itself and the code; CLAUDE.md and doc 15 overstated the content gate and the attendance channels | F-14, F-26, F-34, F-66 |
 | T10 Commercial and lifecycle model | No teacher settlement, class medium or capacity, drop and transfer lifecycle, non-monthly products, assistant role, substitutes, year rollover, minors' consent and retention | F-91 to F-102 |
-| T11 Scheduling, offboarding and oversight hygiene | Timetable-generated classes cannot go live, front desk not tied to a branch, offboarding without hand-over, no SMS log, thin security audit | F-104, F-105, F-107, F-118, F-120, F-121 |
+| T11 Scheduling, offboarding and oversight hygiene | Timetable-generated classes could not go live (fixed in #107), front desk not tied to a branch, offboarding without hand-over, no SMS log, thin security audit | F-104, F-105, F-107, F-118, F-120, F-121 |
 
 **Most urgent single item:** F-01: browser sessions end about 15 minutes after login (verified in code; the logout itself has not been replayed, so reproduce it before fixing). Users are sent to login mid-exam and mid-queue. The fix needs a server-side renewal path, not only a cookie change (effort M); mechanics are in the private audit notes.
 
@@ -52,8 +52,9 @@ Roles: `SUPER_ADMIN` (the owner; one organization), `TEACHER`, `ADMIN` (front de
 
 Enforcement has three layers, and the gaps are always between them:
 
-1. **Authentication** — `verifyToken` verifies the JWT cookie only and sets `{userId, role}`. There is **no
-   database lookup**, so a deactivation or role change lags up to 15 minutes (F-15, `live`).
+1. **Authentication** — `verifyToken` verifies the JWT cookie, then reads the user's `tokenVersion`,
+   `deletedAt`, role and `mustChangePassword` by primary key, so a deactivation, role change or password
+   change takes effect on the next request (F-15, fixed in #108, unreleased).
 2. **Role gate** — `requireRole(...)` checks the *caller's* role only. **29 authenticated routes have no
    `requireRole`** and rely entirely on service scoping (class, session, module, material, video, attendance
    by student, timetable, notifications, stream, subjects, institutes).
@@ -62,10 +63,10 @@ Enforcement has three layers, and the gaps are always between them:
 
 | Role | Scope as implemented | Where it leaks or is thin |
 |---|---|---|
-| `SUPER_ADMIN` | Whole organization; sole holder of refund, override, role change, audit log, institutes, subjects, notification settings | Owner invariants missing: can mint more owners, demote the last, deactivate self (F-31). Seed script resets the owner password on every start (F-28) |
-| `TEACHER` | Own courses via `assertCourseAccess` on writes and, since 2026-07-15, most reads; own exams and income | Attendance read scoping gap (F-09). No roster of own students (F-83). Cannot mark own exam (F-67) |
-| `ADMIN` (front desk) | Organization-wide, **not scoped to a branch**; scan, manual attendance, collect entrance fee, bulk upload, enroll, user status/barcode (never on `SUPER_ADMIN`/peer `ADMIN` targets, `live`) | Recording access scoping gap (F-04). Bulk upload is an unaudited money edit (F-58). Can deactivate any teacher or marker (F-32). Sees NIC, phone and address in name search |
-| `MARKER` | Assigned exams or audiences only for list, get and grade | Recording and attendance read scoping gaps (F-04, F-09). Sees full student identity on every script (F-74) |
+| `SUPER_ADMIN` | Whole organization; sole holder of refund, override, role change, audit log, institutes, subjects, notification settings | Owner invariants missing: can mint more owners, demote the last, deactivate self (F-31). Seed script resets the owner password on every start (F-28). Both fixed in #102 (unreleased); owner cap in #108 and step-up for role change and staff deactivation in #121 (unreleased) |
+| `TEACHER` | Own courses via `assertCourseAccess` on writes and, since 2026-07-15, most reads; own exams and income | Roster of own students since #116 (F-83, unreleased), with a paid mark and recent attendance but no contact details or amounts. Can enter marks on own exams since #105 (F-67, unreleased). Attendance reads limited to own courses (F-09 fixed in Wave 0) |
+| `ADMIN` (front desk) | Organization-wide, **not scoped to a branch**; scan, manual attendance, collect entrance fee, enroll, student status and barcode (never on staff, `SUPER_ADMIN` or peer `ADMIN` targets, `live`) | Bulk upload moved to the owner in #113 (F-58). Activates and deactivates students only, never staff, and changes no role since #121 (F-32, unreleased). Sees NIC, phone and address in name search |
+| `MARKER` | Assigned exams or audiences only for list, get and grade | Sees full student identity on every script (F-74). Refused on recording and attendance reads (F-04, F-09 fixed in Wave 0) |
 | `STUDENT` | Own enrollments, payments, submissions; content gate = active enrollment + current-month `SUCCESS` payment | Gate ignores `classType` today (planned fix, §5); recording read scoping (F-06); not applied to exams (F-23) |
 
 ## 3. Capability matrix (today, from the route matrix)
@@ -79,21 +80,23 @@ Enforcement has three layers, and the gaps are always between them:
 | Timetable slots, generate sessions | ✔ | ✔ own course | ✔ | – | read |
 | Schedule Zoom, host live class | ✔ | ✔ own | – | – | join (paid) |
 | Upload recording, materials | ✔ | ✔ own | – | – | – |
-| Play recording | ✔ | ✔ own | scope gap (F-04) | scope gap (F-04) | ✔ if enrolled + current month paid |
-| Enroll a student | ✔ | – | ✔ API, **no UI (F-11)** | – | self |
-| Collect fee at entrance, bulk upload | ✔ | – | ✔ | – | – |
+| Play recording | ✔ | ✔ own | – (refused, F-04 fixed) | – (refused, F-04 fixed) | ✔ if enrolled + current month paid |
+| Enroll a student | ✔ | – | ✔ (F-11, #114) | – | self |
+| Collect fee at entrance | ✔ | – | ✔ | – | – |
+| Bulk payment upload (checked first, all or nothing) | ✔ | – | – (F-58, #113) | – | – |
 | Override or refund a payment | ✔ | – | – | – | – |
-| Who owes this month | no view (F-10) | – | – | – | – |
+| Who owes this month | ✔ list, CSV export, reminders (F-10, #111) | – | ✔ list and reminders, no CSV (#111) | – | – |
+| End-of-day cash count | ✔ every collector, reconcile (F-77, #112) | – | ✔ own cash and own count only (#112) | – | – |
 | Scan or mark attendance | ✔ | read own course | ✔ | – | own QR; video flag (F-24) |
 | Create exam, assign markers | ✔ | ✔ own | – | – | – |
-| Enter marks | – | **– (F-67)** | – | ✔ assigned | – |
-| Enter hall (`INCLASS`) marks | – | – | – | – | no path for anyone (F-13) |
+| Enter marks | ✔ (#105) | ✔ own course (F-67, #105) | – | ✔ assigned | – |
+| Enter hall (`INCLASS`) marks | ✔ (#109) | ✔ own course (#109) | – | ✔ assigned (#109) | – |
 | Publish results, post-publish correction | ✔ | ✔ own | – | – | read own |
-| Roster of enrolled students | ✔ | **– (F-83)** | ✔ | – | – |
-| Create staff account | **no flow (F-21)** | – | – | – | – |
+| Roster of enrolled students | ✔ | ✔ own class, no contact details or amounts (F-83, #116) | ✔ | – | – |
+| Create staff account | ✔ (F-21, #110) | – | – | – | – |
+| Reset a password | ✔ any non-owner account, with password step-up for staff targets (F-03, #108) | – | ✔ student accounts only (F-03, #108) | – | – |
 
 This table is the current state. The proposed extra authority for the teacher and the owner is in §12.
-| Reset a password | **nobody (F-03)** | – | – | – | – |
 
 ## 4. Journeys: as designed against as built
 
@@ -101,31 +104,31 @@ This table is the current state. The proposed extra authority for the teacher an
 attendance → upload recording → set monthly test → marker marks → publish → see income.
 *Breaks:* rescheduling or disabling a slot leaves ghost or duplicate sessions (F-48, F-49); students are not
 notified of session changes (F-51); no holiday or Poya calendar (F-50); no roster or "who has not paid"
-(F-83; only the exam-configuration eligible-students list exists); cannot mark own exam (F-67); hall marks cannot be entered (F-13); income history follows the *current*
-teacher after reassignment (F-79); the owner cannot cleanly offboard a teacher who owns a course (F-82).
+(F-83, fixed in #116: a Students section on the class page); cannot mark own exam (F-67, fixed in #105); income history follows the *current*
+teacher after reassignment (F-79); the owner could not cleanly offboard a teacher who owns a course (F-82, fixed in #121, unreleased).
 
 **Student: join and learn.** Register → account setup → enroll → pay → watch or join live → attend → sit exam
 → results. *Breaks:* session dies at 15 minutes (F-01); the setup gate demands NIC photos from minors who
 mostly have no NIC (F-19) and is enforced by the browser only (F-29); enroll hides branch and mode meaning;
 a `PENDING` PayHere payment looks unpaid with the Pay button showing again (F-85); recordings look playable
 until tapped (F-88); on the 1st of the month the whole library, including old recordings, locks until the new
-fee is paid (F-05); scoped exams cannot be sat from the UI (F-17); non-MCQ answers are not autosaved and the
-Submit button disables at 0:00 (F-86); a failed PDF upload leaves a dead submission that rejects the retry
-(F-22).
+fee is paid (F-05); scoped exams could not be sat from the UI (F-17, fixed in #117); non-MCQ answers were not autosaved and the
+Submit button disabled at 0:00 (F-86, fixed in #118: drafts are kept on the device and sent automatically shortly before the end); a failed PDF upload left a dead submission that rejected the retry
+(F-22, fixed in #117: the same row resumes while the window is open).
 
 **Front desk: the day at the counter.** Register or find a walk-in → enroll → take cash → scan in → chase
-unpaid → end-of-day tally. *Breaks:* no enroll UI (F-11; UI only, the API allows it and the student can self-enroll on a phone meanwhile), no bulk "who owes" list (F-10; one student's outstanding months can be checked at a time), scanner marks any active
-student present and shows nothing about enrollment, payment or mode (F-12), the scanner and cash desk resolve
-the same card with different rules (F-39), scan identity resolution needs hardening (F-07), the bulk Excel upload can set any month `SUCCESS` without a per-row trail (F-58),
-cash collection can silently overwrite an existing `SUCCESS` row (F-59), and there is no end-of-day cash tally
-(F-77).
+unpaid → end-of-day tally. *Breaks:* no enroll UI (F-11, fixed in #114: an Enrol in a class step in Collect payment and a panel on the class page, both through the minimal `GET /users/lookup`), no bulk "who owes" list (F-10, fixed in #111: Payments, Who owes, with reminders), scanner marked any active
+student present and showed nothing about enrollment, payment or mode (F-12, partly fixed in #115: the scan now shows the photo and the enrollment and fee state and records them; the Zoom path is unchanged), the scanner and cash desk resolve
+the same card with different rules (F-39), scan identity resolution was hardened in Wave 0 (F-07), the bulk Excel upload could set any month `SUCCESS` without a per-row trail (F-58, fixed in #113: owner only, checked first, all or nothing, audited per row),
+cash collection could silently overwrite an existing `SUCCESS` row (F-59, fixed in #112: it is now refused with `ALREADY_PAID`), and there was no end-of-day cash tally
+(F-77, fixed in #112: Payments, Cash).
 
 **Marker.** Sees only assigned scripts, which is right. *Breaks:* nav shows Dashboard, Classes, Timetable and
 Submissions; the Classes list says "Manage classes across the institution" and lists every course with its fee
 (a marker needs none of it); markers see student name, email and index on every script (F-74); the key to mark
 the MCQ part of a HYBRID exam is not visible to them (F-70).
 
-**Owner.** Has every power but no safe way to exercise some of them: no staff creation or invite (F-21),
+**Owner.** Has every power but no safe way to exercise some of them: no invite link for staff (staff creation exists since #110, F-21),
 no last-owner guard (F-31), deactivation lags (F-15), the audit trail is mutable and best-effort (F-81),
 and the dashboard is a link grid for every role instead of a "what needs my attention" view (F-20).
 
@@ -136,11 +139,11 @@ Today, per route:
 | Route family | Student rule | Staff rule |
 |---|---|---|
 | Live token | active enrollment **and** current-UTC-month `SUCCESS` payment on any enrollment of the course | host/owner path via `assertCourseAccess`; host credentials come from the shared owner Zoom account (F-56) |
-| Recording stream | same as live | not uniformly scoped across roles (F-04, `live`; detail kept in the private audit notes) |
-| Recording list/get | enrollment check on the list only; metadata reads need tightening (F-06, `live`) | – |
+| Recording stream | same as live | restricted to enrolled students, the owning teacher and the owner (F-04 fixed in Wave 0) |
+| Recording list/get | enrollment required for students on both; list and metadata omit the provider video id for students (F-06 fixed in Wave 0) | – |
 | Modules and materials | enrollment, payment for downloads | owner/teacher scope |
 | Exams | enrollment only (no payment) (F-23) | marker assigned only |
-| Attendance scan | none: enrollment, mode and payment are not checked (F-12) | – |
+| Attendance scan | warns and records enrollment, mode and fee state (F-12, #115); policies can refuse | – |
 
 **Target (as decided 2026-11-19, planned).** Access is the conjunction of: active enrollment; the delivery
 mode of that enrollment (`PHYSICAL`-only students get no live or recording unless `HYBRID` or
@@ -164,14 +167,14 @@ Used as a checklist. Statuses reflect the code on `dev` at 2026-11-19.
 | S1 | Monthly fee, mid-month joiner, free or half card | Partial | Full-month fee only; no proration, free or half card, or sibling discount (F-63, F-64) |
 | S2 | One course taught at several branches | Gap | Course, enrollment and session carry no branch; one class per branch at a time (F-52, F-53) |
 | S3 | Theory, revision and paper classes; mediums; batch year | Gap | `ClassType` is only `ONLINE`/`PHYSICAL`; year exists, medium and class kind do not |
-| S4 | Teacher sees own roster and own income only | Partial | Income scoped to self (good, but history rewrites, F-79); roster missing (F-83) |
-| S5 | Front-desk walk-in: register, enroll, cash, card, scan, chase unpaid | Partial | Cash and scan work; no enroll UI, no unpaid list, ambiguous scan resolution (F-11, F-10, F-07) |
+| S4 | Teacher sees own roster and own income only | Partial | Income scoped to self (good, but history rewrites, F-79); roster of own class since #116 (F-83) |
+| S5 | Front-desk walk-in: register, enroll, cash, card, scan, chase unpaid | Partial | Cash, scan, enrolling a walk-in (F-11, #114) and the unpaid list (F-10, #111) work; no search fallback beside the scanner for an ambiguous code (F-07 resolver fixed in Wave 0) |
 | S6 | Missed class then recording, with a grace period | Partial | Recording works; month-cliff, no grace (F-05) |
-| S7 | Zoom live, recording, automatic attendance | Partial | Live token works; automatic attendance very likely cannot match SDK guests (F-14; by code, Zoom-side behaviour not observed); webhook hardening needed (F-54) |
-| S8 | Monthly test, paper marking, hall-paper marks, ranking | Partial | MCQ auto-mark and publish work; teacher cannot mark; hall marks and ranking absent (F-67, F-13, F-73) |
+| S7 | Zoom live, recording, automatic attendance | Partial | Live token works; automatic attendance very likely cannot match SDK guests (F-14; by code, Zoom-side behaviour not observed); endpoint-validation handling hardened and route rate-limited (F-54, #101, staging verification pending) |
+| S8 | Monthly test, paper marking, hall-paper marks, ranking | Partial | MCQ auto-mark and publish work; teacher and owner can mark and enter hall marks since #105 and #109; ranking absent (F-73) |
 | S9 | Parent SMS | Gap | No guardian contact; three events, all to the student (F-25, F-76) |
-| S10 | Low-end phone, bank slip | Planned | Bank slip is in the spec; no upload retry for exam PDFs, shared rate limiter (F-22, F-02) |
-| S11 | Staff turnover and deactivation | Partial | Refresh blocked at once, access token lives up to 15 minutes; no handover check (F-15, F-32, F-82) |
+| S10 | Low-end phone, bank slip | Planned | Bank slip is in the spec; exam PDF upload retry since #117 (F-22), shared rate limiter (F-02) |
+| S11 | Staff turnover and deactivation | Done | Only the owner deactivates or re-roles staff, with a reason and their own password; a teacher's classes (and a marker's open marking) must be handed over in the same step; sessions end on the next request (F-15 in #108, F-32, F-82, F-107 and F-119 in #121, unreleased) |
 | S12 | Minors' data privacy | Gap | NIC photos mandatory, write-only, no retention policy; registration hardening (F-19, F-30, F-33) |
 | S13 | Teacher settlement, commission and concessions | Gap | No revenue share, statement or concession attribution; teacher income view is gross-only (F-91, F-79) |
 | S14 | Year-end rollover, repeaters and teacher substitution | Gap | No clone-to-new-year, batch end, substitute or make-up session (F-97, F-93, F-96) |
@@ -181,16 +184,16 @@ Used as a checklist. Statuses reflect the code on `dev` at 2026-11-19.
 The audit recommends ordering by **blast radius, then by how cheaply a fix removes a daily dead end.** Effort
 letters are S (hours), M (days), L (a week or more).
 
-- **Wave 0 — stop the bleeding (all S/M; confirmations settled in D-ACCESS-8 and D-ACCESS-4):** F-01 session
+- **Wave 0 — stop the bleeding (all S/M; confirmations settled in D-ACCESS-8 and D-ACCESS-4; progress: F-01 merged in #96, F-04 and F-06 in #97, F-09 in #98, F-55 fixed in #100, unreleased, F-07 in #99, F-28 and F-31 in #102, F-02 in #103; code complete 2026-11-21, status per finding in doc 18):** F-01 session
   lifetime; F-04 scope recording stream and metadata reads to enrolled students and the owning teacher; F-06
   enrollment check on recording metadata reads; F-09 scope attendance reads
-  to the course or the student; F-54 Zoom webhook hardening; F-55 production boot check for the keys actually
+  to the course or the student; F-54 Zoom endpoint-validation handling hardened and route rate-limited (#101, staging verification pending); F-55 production boot check for the keys actually
   used; F-02 keep SSR traffic out of the per-IP limiter; F-07 scan identity resolution; the owner-safety slice
   of F-28 and F-31 (seed no longer resets the owner, last-owner and self-demotion guards, D-IDENTITY-5).
-- **Wave 1 — give each role a working day (foundations first: settings registry, Colombo billing clock, advisory lock, simple `isStudentCovered`, F-15 per-request revocation; then identity safety F-03 F-21 F-29, attendance and scan policy F-12, teacher and money visibility):** F-11 enroll UI, F-10 "who owes" view, F-77 end-of-day cash tally, F-58 bulk-upload guard
-  and F-12 scanner context for the front desk; F-83 teacher roster; F-67 teacher marking and F-13 hall-mark
-  entry; F-17 scoped-exam sitting; F-22 and F-86 exam resilience; F-03 password reset and F-21 staff creation; F-104 timetable-generated classes
-  that can go live (a live-checked S fix); F-127 read-only owner console.
+- **Wave 1 — give each role a working day ([plan](../../docs/superpowers/plans/2026-11-20-wave-1-working-day-per-role.md); foundations first: settings registry, Colombo billing clock, advisory lock, simple `isStudentCovered`, F-15 per-request revocation; then identity safety F-03 F-21 F-29, attendance and scan policy F-12, teacher and money visibility):** F-11 enroll UI, F-10 "who owes" view, F-77 end-of-day cash tally, F-58 bulk-upload guard
+  and F-12 scanner context for the front desk (warning half done, #115); F-83 teacher roster (done, #116); F-67 teacher marking (done, #105) and F-13 hall-mark
+  entry (done, #109); F-17 scoped-exam sitting and F-22 upload retry (done, #117); F-86 answer autosave (done, #118); F-03 password reset (done, #108) and F-21 staff creation (done, #110); F-10 who owes with CSV and manual reminders and F-78 (done, #111); F-11 front-desk enrolment and the F-65 second-mode block (done, #114); F-104 timetable-generated classes
+  that can go live (a live-checked S fix; done in #107, unreleased); F-127 read-only owner console (part 1, the cash and who-owes panels, done in #119; part 2, the marking, attendance, setup and SMS panels, done in #120; the audited view-as mode is deferred).
 - **Wave 2 — make access coherent (decisions made, doc 19; sub-order 2a enrollment migration with HYBRID, 2b money core and single content gate, 2c structure, 2d bank slip, 2e identity and communication, 2f teacher money authority):** the single content gate with mode and
   payment rules (F-05, F-23, HYBRID), the branch dimension (F-52, F-53, F-37, F-105 residual: session branch), money and enrollment lifecycle (F-59 to F-65, F-91, F-93, F-94),
   guardian contact, minors and notification events (F-25, F-76, F-98); teacher requests for concessions, waivers, refunds and corrections, executed by the owner or capped (F-125, 2f); late work (F-126, 2e).
@@ -239,7 +242,7 @@ These changed what gets built and could not be settled from code. The product ow
 11. Carried over (settled: D-MONEY-2 per-mode fees, D-ACCESS-4 QR scheme, D-IDENTITY-13 export/restore, D-IDENTITY-3 languages): per-mode fees, the QR value scheme versus random tokens (F-08), a tenant export/restore
     tool, Sinhala and Tamil at launch.
 12. **Wave 0 confirmations (F-04, F-07).** May front-desk or marker accounts ever open recordings (for support or
-    marking)? The proposed default is no. And is scan identity required to be unique across both code kinds?
+    marking)? Decided no (D-ACCESS-8) and implemented in Wave 0 PR 2. And is scan identity required to be unique across both code kinds?
     The proposed default is yes.
 13. **Commercial model (F-91, F-92, F-93, F-94, F-95, F-96, F-97, F-99, F-101, F-102, F-110).** Teacher revenue share and
     who bears concessions, class medium and capacity, which fee products exist beyond the monthly fee, whether
@@ -301,7 +304,7 @@ not reopen, the 2026-11-19 decisions (HYBRID enrollment, three payment channels,
 
 | Role | Capability | Today | Proposed | Finding |
 |---|---|---|---|---|
-| Teacher | Roster of own class with paid or unpaid and attendance | none | read, without phone, NIC or amounts | F-83 |
+| Teacher | Roster of own class with paid or unpaid and attendance | read, without phone, NIC or amounts (#116) | as built | F-83 |
 | Teacher | Enter marks on own exam, hall (`INCLASS`) marks | marker only | owning teacher may enter and finalize | F-67, F-13 |
 | Teacher | Results: publish, correct after publish | publish once; correction needs a reason | add completeness check, unpublish and re-publish with a reason and a notification | F-71, F-126 |
 | Teacher | Late work: extension, late window, re-open | none | per-student extension and late flag on own exams, with a reason | F-126 |

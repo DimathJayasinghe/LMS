@@ -32,7 +32,7 @@ predecessor — do not install it.
 ## Content gate
 
 Same premium-content gate as recorded video (architecture §7.1): a **student must be enrolled AND have paid
-the current month** before a join token is issued (`403 NOT_ENROLLED` / `402 PAYMENT_REQUIRED`). Staff
+the current organization billing month or be covered by configured grace** before a join token is issued (`403 NOT_ENROLLED` / `402 PAYMENT_REQUIRED`). Staff
 (course's `TEACHER` or `SUPER_ADMIN`) get a **host** token instead, gated on course ownership, not payment.
 
 ## Anti-recording — what this actually achieves (read before assuming more)
@@ -70,7 +70,7 @@ noted in the frontend roadmap as a real future phase, not built now.
 ## `POST /schedule`
 
 **Request**: no body (uses the session's title/date/duration).
-Requires an `Idempotency-Key` UUID so a client retry cannot create two provider meetings.
+Requires an `Idempotency-Key` UUID so a client retry cannot create two provider meetings. `ONLINE` and null (in hall + live stream) sessions can be scheduled; `PHYSICAL` sessions cannot. A null-mode session without a meeting remains an in-hall session.
 
 **Success (201)**
 ```json
@@ -87,8 +87,9 @@ Requires an `Idempotency-Key` UUID so a client retry cannot create two provider 
 |---|---|---|
 | `CLASS_SESSION_NOT_FOUND` | 404 | Session doesn't exist or is deleted |
 | `FORBIDDEN_COURSE` | 403 | Teacher doesn't own this course |
-| `SESSION_NOT_ONLINE` | 400 | Session's `classType` isn't `ONLINE` |
+| `SESSION_NOT_ONLINE` | 400 | Session's `classType` is `PHYSICAL` |
 | `ALREADY_SCHEDULED` | 409 | `zoomMeetingId` already set |
+| `SESSION_CHANGED` | 409 | The session was set to hall only, or scheduled by another request, while the meeting was being created; the meeting is stored only on an unscheduled, non-hall-only session |
 | `ZOOM_NOT_CONFIGURED` | 503 | Server-to-Server OAuth env vars missing |
 | `ZOOM_AUTH_FAILED` / `ZOOM_CREATE_FAILED` | 502 | Zoom rejected the OAuth or create-meeting request |
 
@@ -127,7 +128,7 @@ traceability, so a spoofable client-supplied name would defeat it.
 | `LIVE_CLASS_NOT_SCHEDULED` | 404 | `POST /schedule` hasn't been called yet |
 | `TOKEN_RATE_LIMITED` | 429 | Same user requested a token for this session within the throttle window |
 | `NOT_ENROLLED` | 403 | Student not enrolled (participant path) |
-| `PAYMENT_REQUIRED` | 402 | Student hasn't paid the current month (participant path) |
+| `PAYMENT_REQUIRED` | 402 | Student is not covered for the current billing month (participant path) |
 | `FORBIDDEN_COURSE` | 403 | Teacher doesn't own this course (host path) |
 | `ZOOM_SDK_NOT_CONFIGURED` | 503 | Meeting SDK env vars missing |
 | `ZOOM_ZAK_FAILED` | 502 | Zoom rejected the ZAK request (host path only) |

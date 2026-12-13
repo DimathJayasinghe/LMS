@@ -5,20 +5,25 @@ import * as ProfileController from '@/controllers/profile.controller';
 import { verifyToken } from '@/middleware/auth.middleware';
 import { requireRole } from '@/middleware/role.middleware';
 import { validateBody, validateParams, validateQuery } from '@/middleware/validate.middleware';
-import { checkIdempotency } from '@/middleware/idempotency.middleware';
+import { checkIdempotency, checkOneTimeSecretIdempotency } from '@/middleware/idempotency.middleware';
 import {
     assignBarcodeSchema,
     academicStaffQuerySchema,
+    createStaffSchema,
     createStudentBarcodeSchema,
+    handoverOrphanedSchema,
     listUsersQuerySchema,
     nicUploadUrlSchema,
     nicConfirmSchema,
+    resetPasswordSchema,
     resolveBarcodeQuerySchema,
     studentBarcodeIdParamSchema,
+    studentLookupQuerySchema,
     updateRoleSchema,
     updateStatusSchema,
     userIdParamSchema,
 } from '@/schemas/user.schema';
+import { createStudentSchema } from '@/schemas/student-registration.schema';
 import {
     updateProfileSchema,
     avatarUploadUrlSchema,
@@ -132,6 +137,16 @@ userRoutes.delete(
     UserController.deleteMyInstituteBarcode,
 );
 
+// GET /api/users/lookup — Slim student search for the desk: id, name, index number, photo (Admin + Super Admin)
+// Registered before '/:id' so "lookup" isn't read as an id.
+userRoutes.get(
+    '/lookup',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN, Role.ADMIN),
+    validateQuery(studentLookupQuerySchema),
+    UserController.lookupStudents,
+);
+
 // GET /api/users/resolve-barcode — Resolve a scanned barcode to a student (Admin + Staff)
 userRoutes.get(
     '/resolve-barcode',
@@ -151,6 +166,15 @@ userRoutes.get(
     UserController.listAcademicStaff,
 );
 
+// GET /api/users/orphaned-classes — Active classes whose teacher left, grouped by teacher (Super Admin)
+// Registered before '/:id' so "orphaned-classes" isn't read as an id.
+userRoutes.get(
+    '/orphaned-classes',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN),
+    UserController.getOrphanedClasses,
+);
+
 // GET /api/users/:id — Get user by id (Admin + Staff)
 userRoutes.get(
     '/:id',
@@ -160,7 +184,7 @@ userRoutes.get(
     UserController.getUserById,
 );
 
-// PATCH /api/users/:id/role — Update role (Admin only)
+// PATCH /api/users/:id/role — Change a staff member's role, with a reason, the owner's password and a hand-over (Super Admin)
 userRoutes.patch(
     '/:id/role',
     verifyToken,
@@ -171,7 +195,7 @@ userRoutes.patch(
     UserController.updateRole,
 );
 
-// PATCH /api/users/:id/status — Activate/deactivate (Admin + Staff)
+// PATCH /api/users/:id/status — Activate/deactivate: the front desk for students only, the owner for any account (Admin + Super Admin)
 userRoutes.patch(
     '/:id/status',
     verifyToken,
@@ -180,6 +204,17 @@ userRoutes.patch(
     validateBody(updateStatusSchema),
     checkIdempotency,
     UserController.updateStatus,
+);
+
+// POST /api/users/:id/handover — Hand the classes of an account that already left to working teachers (Super Admin)
+userRoutes.post(
+    '/:id/handover',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN),
+    validateParams(userIdParamSchema),
+    validateBody(handoverOrphanedSchema),
+    checkIdempotency,
+    UserController.handOverOrphaned,
 );
 
 // PATCH /api/users/:id/barcode — Assign barcode (Admin + Staff)
@@ -191,4 +226,35 @@ userRoutes.patch(
     validateBody(assignBarcodeSchema),
     checkIdempotency,
     UserController.assignBarcode,
+);
+
+// POST /api/users/staff — Create a teacher, front-desk or marker account with a one-time password (Super Admin)
+userRoutes.post(
+    '/staff',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN),
+    validateBody(createStaffSchema),
+    checkOneTimeSecretIdempotency,
+    UserController.createStaff,
+);
+
+// POST /api/users/students — Register a walk-in student with a card and a one-time password (Admin + Super Admin)
+userRoutes.post(
+    '/students',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN, Role.ADMIN),
+    validateBody(createStudentSchema),
+    checkOneTimeSecretIdempotency,
+    UserController.createStudent,
+);
+
+// POST /api/users/:id/reset-password — Staff-assisted reset: one-time temporary password, shown once (Admin + Super Admin)
+userRoutes.post(
+    '/:id/reset-password',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN, Role.ADMIN),
+    validateParams(userIdParamSchema),
+    validateBody(resetPasswordSchema),
+    checkOneTimeSecretIdempotency,
+    UserController.resetPassword,
 );

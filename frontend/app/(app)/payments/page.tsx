@@ -1,18 +1,21 @@
+import { guard401, requireUser } from "@/lib/session";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { StudentPayments } from "./_components/StudentPayments";
 import { AdminPayments } from "./_components/AdminPayments";
-import { api } from "@/lib/api";
+import { api } from "@/lib/api-server";
 import { currentPaymentMonth } from "@/lib/payhere";
+import { dayInTimezone, summarizeCash, type CashSummary } from "@/lib/cash";
 import type {
   ApiList,
   ApiSuccess,
+  CashList,
   Enrollment,
+  Institute,
   Payment,
   PaymentStatus,
   PaymentSummary,
-  User,
 } from "@/lib/types";
 
 export const metadata = { title: "Payments · LMS" };
@@ -29,24 +32,20 @@ export default async function PaymentsPage({
   const cookie = (await cookies()).toString();
   const sp = await searchParams;
 
-  let viewer: User;
-  try {
-    viewer = (await api.get<ApiSuccess<User>>("/auth/me", { cookie })).data;
-  } catch {
-    redirect("/auth/login");
-  }
+  const viewer = await requireUser(cookie);
+  const timezone = viewer.organization?.timezone ?? "Asia/Colombo";
 
   // ── Student view ─────────────────────────────────────────
   if (viewer.role === "STUDENT") {
     const [enrollments, payments] = await Promise.all([
-      api
-        .get<ApiList<Enrollment>>("/enrollments/my", { cookie })
+      guard401(api
+        .get<ApiList<Enrollment>>("/enrollments/my", { cookie }))
         .then((r) => r.data)
-        .catch(() => [] as Enrollment[]),
-      api
-        .get<ApiList<Payment>>("/payments/my", { cookie })
+        .catch((error) => { unstable_rethrow(error); return [] as Enrollment[]; }),
+      guard401(api
+        .get<ApiList<Payment>>("/payments/my", { cookie }))
         .then((r) => r.data)
-        .catch(() => [] as Payment[]),
+        .catch((error) => { unstable_rethrow(error); return [] as Payment[]; }),
     ]);
 
     return (
@@ -55,7 +54,7 @@ export default async function PaymentsPage({
         <StudentPayments
           enrollments={enrollments.filter((e) => e.isActive)}
           payments={payments}
-          currentMonth={currentPaymentMonth()}
+          currentMonth={currentPaymentMonth(timezone)}
         />
       </div>
     );
@@ -68,25 +67,35 @@ export default async function PaymentsPage({
   const status = STATUSES.includes(sp.status as PaymentStatus)
     ? (sp.status as PaymentStatus)
     : undefined;
-  const month = MONTH_RE.test(sp.month ?? "") ? (sp.month as string) : currentPaymentMonth();
+  const month = MONTH_RE.test(sp.month ?? "") ? (sp.month as string) : currentPaymentMonth(timezone);
 
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
   if (status) query.set("status", status);
   query.set("paymentMonth", month);
 
-  const [list, summary] = await Promise.all([
-    api
-      .get<ApiList<Payment>>(`/payments?${query.toString()}`, { cookie })
-      .catch(() => ({ data: [] as Payment[], count: 0 }) as ApiList<Payment>),
-    api
-      .get<ApiSuccess<PaymentSummary>>(`/payments/summary?month=${month}`, { cookie })
+  // The desk's own cash for today, for the strip above the collect form. A failure only hides the strip.
+  const today = dayInTimezone(timezone);
+  const [list, summary, cash, institutes] = await Promise.all([
+    guard401(api
+      .get<ApiList<Payment>>(`/payments?${query.toString()}`, { cookie }))
+      .catch((error) => { unstable_rethrow(error); return ({ data: [] as Payment[], count: 0 }) as ApiList<Payment>; }),
+    guard401(api
+      .get<ApiSuccess<PaymentSummary>>(`/payments/summary?month=${month}`, { cookie }))
       .then((r) => r.data)
-      .catch(() => null),
+      .catch((error) => { unstable_rethrow(error); return null; }),
+    guard401(api
+      .get<CashList>(`/payments/cash?from=${today}&to=${today}&collectorId=${viewer.id}`, { cookie }))
+      .catch((error) => { unstable_rethrow(error); return null; }),
+    guard401(api
+      .get<ApiList<Institute>>("/institutes", { cookie }))
+      .then((r) => r.data)
+      .catch((error) => { unstable_rethrow(error); return [] as Institute[]; }),
   ]);
+  const todaysCash: CashSummary | null = cash?.tallyEnabled ? summarizeCash(cash.data) : null;
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Payments" description="Payment records, collection, and bulk upload." />
+      <PageHeader title="Payments" description={viewer.role === "SUPER_ADMIN" ? "Payment records, collection, and bulk upload." : "Payment records and collection."} />
       <AdminPayments
         payments={list.data}
         total={list.count ?? 0}
@@ -97,6 +106,10 @@ export default async function PaymentsPage({
         statuses={STATUSES}
         summary={summary}
         canOverride={viewer.role === "SUPER_ADMIN"}
+        canBulkUpload={viewer.role === "SUPER_ADMIN"}
+        timezone={timezone}
+        institutes={institutes.map((i) => ({ id: i.id, name: i.name }))}
+        todaysCash={todaysCash}
       />
     </div>
   );

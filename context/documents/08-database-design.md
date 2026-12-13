@@ -229,7 +229,10 @@ erDiagram
 | `PaymentMethod` | `ONLINE`, `ENTRANCE`, `BULK`, `MANUAL`; **`BANK_TRANSFER` planned** | Payment |
 | `PaymentSlipStatus` **(planned)** | `PENDING_UPLOAD`, `SUBMITTED`, `APPROVED`, `REJECTED`, `EXPIRED`, `SUPERSEDED` | PaymentSlip |
 | `SubmissionStatus` | `UPLOADING`, `COMPLETED` | Submission |
-| `AttendanceSource` | `QR`, `BARCODE`, `ZOOM_WEBHOOK`, `MANUAL` | Attendance |
+| `SubmissionSource` | `ONLINE`, `HALL` | Submission |
+| `AttendanceSource` | `QR`, `BARCODE`, `ZOOM_WEBHOOK`, `MANUAL`, `VIDEO` (value added; nothing writes it yet) | Attendance |
+| `AttendanceStatus` | `PRESENT`, `LATE`, `PARTIAL`, `EXCUSED` | Attendance |
+| `EnrollmentScanState` | `ENROLLED`, `NOT_ENROLLED`, `MODE_MISMATCH` | Attendance |
 | `SmsStatus` | `PENDING`, `SENT`, `FAILED` | SmsLog |
 | `ExamType` | `MCQ`, `WRITTEN`, `HYBRID`, `INCLASS` | Exam |
 
@@ -238,7 +241,7 @@ erDiagram
 - **`Role`** — `SUPER_ADMIN` is the owner of one organization (one per organization by default, up to two with `identity.maxOwners`; today there is one organization). `PLATFORM_ADMIN` is a reserved name for the future SaaS operator and is **not** in the enum; `TEACHER` (many) teaches courses; `ADMIN` (many) is front-desk staff; `MARKER` grades assigned exams; `STUDENT`. This replaces the legacy `ADMIN/STAFF` mapping in the current code (§12).
 - **`ClassType`** — `ONLINE` vs `PHYSICAL` today; **`HYBRID` is planned for enrollments** and means one enrollment, one fee, physical attendance plus online access. On `ClassSession` and `TimetableSlot`, `classType` is **nullable**: `null` means the session is for all cohorts (e.g. a physical class that is also streamed to online students); a session is never itself `HYBRID`. Eligibility rules are in the [payment channels and HYBRID design](../../docs/superpowers/specs/2026-11-19-payment-channels-and-hybrid-enrollment-design.md) §4.3.
 - **`PaymentMethod`** — how a payment was collected: `ONLINE` (PayHere, on the platform), `ENTRANCE` (paid in person at the front desk or a branch), `BULK` (Excel import), `MANUAL` (admin/owner adjustment), and planned `BANK_TRANSFER` (student uploads a slip; staff approve). Enables channel-based reporting.
-- **`AttendanceSource`** — `QR` (student shows their QR at the entrance, staff scans) or `BARCODE` (physical barcode card) — both are entrance scans; `ZOOM_WEBHOOK` (live-streamed class join); `MANUAL` (admin entry). A record existing = present; no record = absent.
+- **`AttendanceSource`** — `QR` (student shows their QR at the entrance, staff scans) or `BARCODE` (physical barcode card) — both are entrance scans; `ZOOM_WEBHOOK` (live-streamed class join); `MANUAL` (admin entry); `VIDEO` (a recording watched) exists as a value for the planned single attendance writer. A record existing = present unless voided; no record = absent. `AttendanceStatus` is `PRESENT` for every row today (`LATE` and `PARTIAL` and `EXCUSED` arrive with the scan window, live reconciliation and teacher marking).
 - **`ExamType`** — a coarse label for the paper: `MCQ` (only an MCQ section), `WRITTEN` (only structured/essay), `HYBRID` (a mixed paper: MCQ + structured/essay), `INCLASS` (pure paper exam with no LMS submission — marker enters marks). The exam's `allowTypedAnswers` / `allowPdfUpload` flags decide which submission channels students may use; the same paper serves both online and physical cohorts.
 
 ---
@@ -307,13 +310,14 @@ model RefreshToken {
   user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   expiresAt DateTime
   createdAt DateTime @default(now())
+  rotatedAt DateTime?                          // set when exchanged; a re-presentation within the grace window is tolerated
 
   @@index([userId])
   @@index([expiresAt])                         // cleanup: DELETE WHERE expiresAt < NOW()
 }
 ```
 
-Enables logout revocation, refresh-token family detection (reuse → revoke all), and a scheduled cleanup job.
+Enables logout revocation, refresh-token family detection (reuse beyond `REFRESH_REUSE_GRACE_SECONDS` → revoke all), and a scheduled cleanup job. Rotated rows older than the grace window are deleted opportunistically on the user's next refresh.
 
 ### 4.4 IdempotencyRecord
 
@@ -436,7 +440,7 @@ model Enrollment {
 ```
 
 - A student can enroll in **multiple courses** across subjects; each enrollment is paid independently.
-- **Access control**: a student sees a course's sessions/videos only via an **active enrollment**, with video access gated on the **current month being paid**. The gate does not currently look at `classType`.
+- **Access control**: a student sees a course's sessions/videos only via an **active enrollment**, with video access gated on the organization billing month being covered, including configured grace. The gate does not currently look at `classType`.
 - **Planned (HYBRID design §4.2):** add `HYBRID`; replace `@@unique([userId, courseId, classType])` with one **active** enrollment per `(userId, courseId)` (a nullable `activeKey` with a plain `@unique`, set only while `isActive`; Prisma cannot express partial unique indexes) so a student cannot be billed twice for one course; a mode change becomes an audited in-place update so existing payments stay linked. The migration merges existing duplicate active enrollments into one `HYBRID` row and refuses to run if a merge is ambiguous, including when both enrollments already have a payment for the same month (a double-billing case that needs a refund first).
 
 ### 4.8 Payment
@@ -457,6 +461,7 @@ model Payment {
 
   collectedById String?                        // staff who took an ENTRANCE/MANUAL payment
   collectedBy   User?         @relation("PaymentCollector", fields: [collectedById], references: [id], onDelete: SetNull)
+  collectedAt   DateTime?                      // when staff took the money (Wave 1, F-77); the end-of-day cash count groups by its Colombo day
 
   adjustments PaymentAdjustment[]
 
@@ -472,8 +477,10 @@ model Payment {
 ```
 
 - **`enrollmentId`, not `userId`** — payment is tied to a specific enrollment (student + course + mode).
-- **`method`** — records the channel. `ENTRANCE` payments are taken at the front desk; `collectedById` records which staff member took the cash. `ONLINE` = PayHere; `BULK` = Excel import; `MANUAL` = owner/admin adjustment.
+- **`method`** — records the channel. `ENTRANCE` payments are taken at the front desk; `collectedById` records which staff member took the cash. `ONLINE` = PayHere; `BULK` = Excel import (owner only; stamps `collectedById`, leaves `collectedAt` empty so it is not desk cash); `MANUAL` = owner/admin adjustment.
 - **`@@unique([enrollmentId, paymentMonth])`** — prevents double-paying the same month for the same enrollment (whether online, at the entrance or by bank transfer). It deliberately stays one row per month; slip attempts live in `PaymentSlip` (below) so reject → re-upload does not need to break it.
+- **`collectedAt`** — the instant a desk took the money (set by `collect-entrance`; nullable, backfilled from `updatedAt` for desk cash that pre-dates it). `createdAt` is wrong for a PENDING row converted at the desk and `updatedAt` moves on a refund or override, so the cash tally needs its own time. Indexed with `collectedById`.
+- **`CashTally`** (Wave 1, F-77) — one end-of-day count per collector, Colombo `day` (`YYYY-MM-DD` text) and optional branch: `countedAmount` typed by the clerk, `systemAmount` and `paymentCount` computed at the count, `variance` (counted minus system), `note`, `reconciledAt`/`reconciledById` set by the owner. A record, not a lock: later cash leaves the stored figures alone and the read side reports the row stale. One row per (collector, day, branch) is guaranteed by the service under an advisory lock and backed by two partial unique indexes that exist only in the migration SQL (Prisma cannot express partial indexes, and a nullable branch needs two; `prisma migrate diff` stays clean). Tenant model: `organizationId`, relation and index.
 - **`collectedAtInstituteId` / `collectedViaBarcode`** — for `ENTRANCE` payments, the branch that took the cash and the barcode that identified the student (a snapshot, not a foreign key). These are present in the schema; the model block above predates them.
 - **Tenancy:** `payhereId` becomes `@@unique([organizationId, payhereId])` (ADR 14 §3.3).
 - **`amount` stays gross; `refundedAmount` is the net-reporting projection.** Partial refunds keep
@@ -545,17 +552,33 @@ model Attendance {
   classSessionId String
   classSession   ClassSession     @relation(fields: [classSessionId], references: [id], onDelete: Restrict)
 
+  // The single Attendance migration (2026-11-22): written by the entrance scan and manual mark today,
+  // the rest are for staff marking, voiding, live duration and the report (later work).
+  status                AttendanceStatus     @default(PRESENT)
+  markedById            String?              // User, SetNull
+  voidedAt              DateTime?
+  voidedById            String?              // User, SetNull
+  voidReason            String?
+  enrollmentStateAtScan EnrollmentScanState? // snapshot at the first scan or manual mark
+  paidAtScan            Boolean?             // snapshot: a payment covered the month (not merely grace)
+  durationSeconds       Int?
+  instituteId           String?              // Institute where the scan happened, SetNull
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([userId, classSessionId])                // one record per student per session
   @@index([userId])
   @@index([classSessionId])
+  @@index([markedById])
+  @@index([voidedById])
+  @@index([instituteId])
 }
 ```
 
 - **`source`** captures *how* attendance was logged (`QR`/`BARCODE` entrance scan, `ZOOM_WEBHOOK`, `MANUAL`).
 - **`lastSeenAt`** + `upsert` solves the Zoom reconnect storm: 45 reconnects → 1 row, `lastSeenAt` updated.
+- **`enrollmentStateAtScan` / `paidAtScan` / `instituteId`** are taken once, on the first scan or manual mark, and never rewritten, so "attended without enrollment or payment" stays computable after enrollments and payments change later. Rows from before this change have them null.
 
 ### 4.11 VideoRecording
 
@@ -686,6 +709,9 @@ const mcqPayloadSchema = z.object({
 model Submission {
   id             String           @id @default(uuid())
   status         SubmissionStatus @default(UPLOADING)
+  source         SubmissionSource @default(ONLINE)
+  gradedById     String?
+  gradedBy       User? @relation("SubmissionGrader", fields: [gradedById], references: [id], onDelete: Restrict)
   answerPdfUrl   String?                          // R2 URL — uploaded PDF answer
   answers        Json?                            // MCQ selections — MCQ/HYBRID
   writtenAnswers Json?                            // typed essay/structured answers (see below)
@@ -706,8 +732,11 @@ model Submission {
   @@index([userId])
   @@index([examId])
   @@index([status])
+  @@index([gradedById])
 }
 ```
+
+`gradedById` records the most recent manual grader; legacy and automatically graded rows may be null. `HALL` is reserved for the later hall-entry workflow.
 
 **Answer channels on one submission** (a `HYBRID` exam can use several):
 
@@ -965,14 +994,14 @@ Controllers never import Prisma. Services scope every query by the authenticated
 | **Subject** | CRUD | Read | Read | Read | Read active |
 | **Course** | CRUD | CRUD **own** | Read all | Read assigned | Read enrolled |
 | **Enrollment** | CRUD | Read (own courses) | Create + Read all | ❌ | Read own |
-| **Payment** | CRUD + override | Aggregates for own courses only | Read all, bulk/entrance collect | ❌ | Read own |
+| **Payment** | CRUD + override | Aggregates for own courses only | Read all, entrance collect | ❌ | Read own |
 | **PaymentSlip** (planned) | Read all, approve/reject | ❌ | Read all, approve/reject | ❌ | Create/read own |
 | **ClassSession** | CRUD | CRUD **own courses** | Read all | Read | Read enrolled (non-deleted) |
 | **CourseModule / CourseMaterial** | CRUD | CRUD **own courses** | ❌ | ❌ | Read released when enrolled; download when current fee paid |
 | **Attendance** | Read all | Read own courses | Read all, scan QR/barcode | Read own | Read own |
 | **VideoRecording** | CRUD | CRUD **own courses** | Read all | Read | Read enrolled + paid |
 | **Exam** | CRUD | CRUD **own courses** | Read all | Read assigned | Read enrolled (non-deleted) |
-| **Submission** | Read all, publish | Read + publish own | Read all | Read + grade assigned | Create/read own |
+| **Submission** | Read, grade, publish | Read, grade, publish own | ❌ | Read + grade assigned | Create/read own |
 | **MarkerAssignment** | CRUD | CRUD own exams | Read all | Read own | ❌ |
 | **AuditLog** | Read all | Read own actions | Read own actions | ❌ | ❌ |
 | **SmsLog** | Read all | ❌ | Read all | ❌ | ❌ |
@@ -1047,3 +1076,7 @@ Rows 1–11 above are historical and have been applied. The rows below are the *
 | 20 | ~~`generateBunnyStreamUrl` (IP-bound HLS token) still exported but unused~~ | Done 2026-11-19 | Deleted; the `hls.js` frontend dependency was removed in the same change |
 
 > After changing the schema, run `npx prisma migrate dev --name align_to_design_doc`, review the SQL, and update the affected services/guards in the same PR.
+
+### OrganizationSetting
+
+A tenant-owned row stores `organizationId`, `key`, JSON `value`, `updatedById` and `updatedAt`, with a unique organization/key pair and restricted foreign keys. Missing keys use registry defaults; there is no backfill. Reverting the feature leaves the additive table unused.

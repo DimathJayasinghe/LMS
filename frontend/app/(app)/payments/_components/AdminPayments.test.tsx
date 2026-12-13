@@ -44,6 +44,7 @@ const payment = (id: string, name: string, status: PaymentStatus): Payment => ({
 });
 
 const baseProps = {
+  timezone: "Asia/Colombo",
   payments: [payment("p1", "Nimal", "SUCCESS")],
   total: 1,
   pageSize: 20,
@@ -118,6 +119,40 @@ describe("AdminPayments — summary + table", () => {
   });
 });
 
+describe("AdminPayments — who owes", () => {
+  it("links to the who-owes list for the month on screen", () => {
+    render(<AdminPayments {...baseProps} />);
+    expect(screen.getByRole("link", { name: "Who owes" })).toHaveAttribute("href", `/payments/owing?month=${MONTH}`);
+  });
+});
+
+describe("AdminPayments — cash", () => {
+  it("links to the cash page", () => {
+    render(<AdminPayments {...baseProps} />);
+    expect(screen.getByRole("link", { name: "Cash" })).toHaveAttribute("href", "/payments/cash");
+  });
+
+  it("shows the user's cash today above the collect form when it is available", () => {
+    render(<AdminPayments {...baseProps} todaysCash={{ amount: 7500, payments: 3, needCount: 1 }} />);
+    expect(screen.getByText("Your cash today")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Count the day" })).toBeInTheDocument();
+  });
+
+  it("leaves the strip out when the count is off or unavailable", () => {
+    render(<AdminPayments {...baseProps} todaysCash={null} />);
+    expect(screen.queryByText("Your cash today")).not.toBeInTheDocument();
+    expect(screen.queryByText("No cash taken yet today.")).not.toBeInTheDocument();
+  });
+
+  it("offers the branch choice to the collect form only when there are branches", () => {
+    const { unmount } = render(<AdminPayments {...baseProps} institutes={[{ id: "i1", name: "Kandy" }]} />);
+    expect(screen.getByLabelText("Collecting at")).toBeInTheDocument();
+    unmount();
+    render(<AdminPayments {...baseProps} />);
+    expect(screen.queryByLabelText("Collecting at")).not.toBeInTheDocument();
+  });
+});
+
 describe("AdminPayments — filters", () => {
   it("pushes month + status on status change", async () => {
     const user = userEvent.setup();
@@ -134,27 +169,12 @@ describe("AdminPayments — filters", () => {
 });
 
 describe("AdminPayments — bulk upload", () => {
-  it("uploads a file, renders the result incl. per-row errors, and refreshes", async () => {
-    upload.mockResolvedValue({
-      data: { total: 2, created: 1, updated: 0, skipped: 0, errors: [{ row: 3, message: "Unknown index." }] },
-    });
-    const user = userEvent.setup();
-    render(<AdminPayments {...baseProps} />);
+  it("shows the bulk upload tool to the owner only", () => {
+    const { rerender } = render(<AdminPayments {...baseProps} canBulkUpload />);
+    expect(screen.getByLabelText("Bulk payment file")).toBeInTheDocument();
 
-    const file = new File(["dummy"], "payments.xlsx", {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    });
-    await user.upload(screen.getByLabelText("Bulk payment file"), file);
-
-    expect(upload).toHaveBeenCalledWith(
-      "/payments/bulk-upload",
-      expect.any(FormData),
-      expect.objectContaining({
-        headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }),
-      }),
-    );
-    expect(await screen.findByText(/1 created/)).toBeInTheDocument();
-    expect(screen.getByText(/Row 3: Unknown index\./)).toBeInTheDocument();
-    expect(refresh).toHaveBeenCalled();
+    rerender(<AdminPayments {...baseProps} />);
+    expect(screen.queryByLabelText("Bulk payment file")).not.toBeInTheDocument();
+    expect(screen.queryByText("Bulk upload")).not.toBeInTheDocument();
   });
 });

@@ -12,7 +12,11 @@
     "format": "prettier --write src/",
     "prisma": "prisma generate",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev:set-clock": "tsx src/scripts/dev-set-clock.ts",
+    "owner:add": "node dist/scripts/owner-add.js",
+    "owner:reset-password": "node dist/scripts/owner-reset-password.js",
+    "scan-codes:report": "tsx src/scripts/report-scan-code-collisions.ts"
   },
   "keywords": [],
   "license": "UNLICENSED",

@@ -5,28 +5,38 @@ const {
 	classSessionFindUnique,
 	courseFindUnique,
 	instituteFindUnique,
-	studentBarcodeFindUnique,
+	queryRaw,
 	userFindUnique,
 	attendanceUpsert,
 	attendanceFindMany,
 	attendanceCount,
+	evaluateScan,
+	getNow,
 } = vi.hoisted(() => ({
 	classSessionFindUnique: vi.fn(),
 	courseFindUnique: vi.fn(),
 	instituteFindUnique: vi.fn(),
-	studentBarcodeFindUnique: vi.fn(),
+	queryRaw: vi.fn(),
 	userFindUnique: vi.fn(),
 	attendanceUpsert: vi.fn(),
 	attendanceFindMany: vi.fn().mockResolvedValue([]),
 	attendanceCount: vi.fn().mockResolvedValue(0),
+	evaluateScan: vi.fn(),
+	getNow: vi.fn(),
+}));
+
+vi.mock('@/services/clock.service', () => ({ getNow }));
+vi.mock('@/services/scan-context.service', async (importOriginal) => ({
+	...(await importOriginal<typeof import('@/services/scan-context.service')>()),
+	evaluateScan,
 }));
 
 vi.mock('@/config/database', () => ({
 	prisma: {
+		$queryRaw: queryRaw,
 		classSession: { findUnique: classSessionFindUnique },
 		course: { findUnique: courseFindUnique },
 		institute: { findUnique: instituteFindUnique },
-		studentBarcode: { findUnique: studentBarcodeFindUnique },
 		user: { findUnique: userFindUnique },
 		attendance: {
 			upsert: attendanceUpsert,
@@ -36,16 +46,24 @@ vi.mock('@/config/database', () => ({
 	},
 }));
 
-import { getAttendanceBySession, getAttendanceByCourse, scanBarcode } from './attendance.service';
+import { getAttendanceBySession, getAttendanceByCourse, getStudentAttendance, markManualAttendance, scanBarcode } from './attendance.service';
 
 const SUPER_ADMIN = { userId: 'sa-1', role: Role.SUPER_ADMIN };
 const ADMIN = { userId: 'fd-1', role: Role.ADMIN };
 const owningTeacher = { userId: 'teacher-1', role: Role.TEACHER };
 const otherTeacher = { userId: 'teacher-2', role: Role.TEACHER };
 
-const session = { id: 'session-1', courseId: 'course-1', deletedAt: null, timetableSlot: null };
+const session = { id: 'session-1', courseId: 'course-1', deletedAt: null, timetableSlot: null, course: { organizationId: 'org-1' } };
 const course = { id: 'course-1', teacherId: 'teacher-1' };
 const student = { id: 'student-1', deletedAt: null, role: Role.STUDENT };
+const enrolledPaid = {
+	enrollmentState: 'ENROLLED',
+	paidThisMonth: true,
+	covered: 'PAID',
+	month: '2026-11',
+	graceUntil: '2026-11-10',
+	warnings: [],
+};
 const scanInput = {
 	barcode: 'INST-001',
 	classSessionId: '11111111-1111-4111-8111-111111111111',
@@ -57,28 +75,20 @@ beforeEach(() => {
 	classSessionFindUnique.mockReset().mockResolvedValue(session);
 	courseFindUnique.mockReset().mockResolvedValue(course);
 	instituteFindUnique.mockReset().mockResolvedValue({ id: scanInput.instituteId, isActive: true });
-	studentBarcodeFindUnique.mockReset().mockResolvedValue({ user: student });
+	queryRaw.mockReset().mockResolvedValue([{ kind: 'CARD', instituteId: scanInput.instituteId, ...student }]);
 	userFindUnique.mockReset().mockResolvedValue(student);
-	attendanceUpsert.mockReset().mockResolvedValue({ id: 'attendance-1' });
+	attendanceUpsert.mockReset().mockResolvedValue({ id: 'attendance-1', user: { name: 'Nimal Perera', indexNumber: 42, profileImage: 'https://cdn.example/p.jpg' } });
+	evaluateScan.mockReset().mockResolvedValue({ context: enrolledPaid, block: null });
+	getNow.mockReset().mockImplementation(async () => new Date());
 	attendanceFindMany.mockClear();
 	attendanceCount.mockClear();
 });
 
 describe('scanBarcode - institute-aware resolution', () => {
-	it('resolves an institute-issued barcode inside the selected institute', async () => {
+	it('resolves an institute-issued barcode and marks that student', async () => {
 		await scanBarcode(scanInput);
 
-		expect(studentBarcodeFindUnique).toHaveBeenCalledWith(
-			expect.objectContaining({
-				where: {
-					instituteId_barcode: {
-						instituteId: scanInput.instituteId,
-						barcode: scanInput.barcode,
-					},
-				},
-			}),
-		);
-		expect(userFindUnique).not.toHaveBeenCalled();
+		expect(queryRaw).toHaveBeenCalledTimes(1);
 		expect(attendanceUpsert).toHaveBeenCalledWith(
 			expect.objectContaining({
 				create: expect.objectContaining({
@@ -91,17 +101,15 @@ describe('scanBarcode - institute-aware resolution', () => {
 		expect(upsertArgs.update).not.toHaveProperty('source');
 	});
 
-	it('falls back to the global LMS barcode when no institute barcode matches', async () => {
-		studentBarcodeFindUnique.mockResolvedValueOnce(null);
+	it('resolves the global LMS barcode when no institute barcode matches', async () => {
+		queryRaw.mockResolvedValue([{ kind: 'USER', instituteId: null, ...student }]);
 
-		await scanBarcode({ ...scanInput, barcode: 'LMS-001', source: AttendanceSource.QR });
+		await scanBarcode({ ...scanInput, barcode: 'LMS-000001', source: AttendanceSource.QR });
 
-		expect(userFindUnique).toHaveBeenCalledWith(
-			expect.objectContaining({ where: { barcode: 'LMS-001' } }),
-		);
+		expect(queryRaw).toHaveBeenCalledTimes(1);
 		expect(attendanceUpsert).toHaveBeenCalledWith(
 			expect.objectContaining({
-				create: expect.objectContaining({ source: AttendanceSource.QR }),
+				create: expect.objectContaining({ userId: student.id, source: AttendanceSource.QR }),
 			}),
 		);
 	});
@@ -113,7 +121,7 @@ describe('scanBarcode - institute-aware resolution', () => {
 			code: 'INSTITUTE_NOT_FOUND',
 			statusCode: 404,
 		});
-		expect(studentBarcodeFindUnique).not.toHaveBeenCalled();
+		expect(queryRaw).not.toHaveBeenCalled();
 	});
 
 	it('rejects an institute that conflicts with the session timetable slot', async () => {
@@ -126,13 +134,11 @@ describe('scanBarcode - institute-aware resolution', () => {
 			code: 'SESSION_INSTITUTE_MISMATCH',
 			statusCode: 409,
 		});
-		expect(studentBarcodeFindUnique).not.toHaveBeenCalled();
+		expect(queryRaw).not.toHaveBeenCalled();
 	});
 
 	it('rejects a deactivated student resolved from an institute barcode', async () => {
-		studentBarcodeFindUnique.mockResolvedValueOnce({
-			user: { ...student, deletedAt: new Date() },
-		});
+		queryRaw.mockResolvedValue([{ kind: 'CARD', instituteId: scanInput.instituteId, ...student, deletedAt: new Date() }]);
 
 		await expect(scanBarcode(scanInput)).rejects.toMatchObject({
 			code: 'STUDENT_DEACTIVATED',
@@ -142,9 +148,7 @@ describe('scanBarcode - institute-aware resolution', () => {
 	});
 
 	it('rejects a non-student resolved from an institute barcode', async () => {
-		studentBarcodeFindUnique.mockResolvedValueOnce({
-			user: { ...student, role: Role.TEACHER },
-		});
+		queryRaw.mockResolvedValue([{ kind: 'CARD', instituteId: scanInput.instituteId, ...student, role: Role.TEACHER }]);
 
 		await expect(scanBarcode(scanInput)).rejects.toMatchObject({
 			code: 'INVALID_ROLE_FOR_ATTENDANCE',
@@ -154,14 +158,37 @@ describe('scanBarcode - institute-aware resolution', () => {
 	});
 
 	it('returns BARCODE_NOT_FOUND when neither institute nor LMS barcode matches', async () => {
-		studentBarcodeFindUnique.mockResolvedValueOnce(null);
-		userFindUnique.mockResolvedValueOnce(null);
+		queryRaw.mockResolvedValue([]);
 
 		await expect(scanBarcode(scanInput)).rejects.toMatchObject({
 			code: 'BARCODE_NOT_FOUND',
 			statusCode: 404,
 		});
 		expect(attendanceUpsert).not.toHaveBeenCalled();
+	});
+
+	it('refuses an ambiguous code and marks nobody (the desk searches by name or index instead)', async () => {
+		queryRaw.mockResolvedValue([
+			{ kind: 'CARD', instituteId: scanInput.instituteId, ...student },
+			{ kind: 'USER', instituteId: null, ...student, id: 'student-2' },
+		]);
+
+		await expect(scanBarcode(scanInput)).rejects.toMatchObject({
+			code: 'AMBIGUOUS_CODE',
+			statusCode: 409,
+		});
+		expect(attendanceUpsert).not.toHaveBeenCalled();
+	});
+
+
+	it('resolves an institute card held at another institute (codes are organization-wide)', async () => {
+		queryRaw.mockResolvedValue([{ kind: 'CARD', instituteId: '99999999-9999-4999-8999-999999999999', ...student }]);
+
+		await scanBarcode(scanInput);
+
+		expect(attendanceUpsert).toHaveBeenCalledWith(
+			expect.objectContaining({ create: expect.objectContaining({ userId: student.id }) }),
+		);
 	});
 });
 
@@ -233,5 +260,236 @@ describe('getAttendanceByCourse — teacher-scoped access', () => {
 			code: 'CLASS_NOT_FOUND',
 			statusCode: 404,
 		});
+	});
+});
+
+
+describe('getStudentAttendance - role and target scoping', () => {
+	const query = { page: 1, limit: 20 };
+	const MARKER = { userId: 'marker-1', role: Role.MARKER };
+	const studentSelf = { userId: 'student-1', role: Role.STUDENT };
+	const studentOther = { userId: 'student-9', role: Role.STUDENT };
+
+	const targets: Record<string, { id: string; role: Role; deletedAt: Date | null } | null> = {
+		student: { id: 'student-1', role: Role.STUDENT, deletedAt: null },
+		'teacher id': { id: 'student-1', role: Role.TEACHER, deletedAt: null },
+		'marker id': { id: 'student-1', role: Role.MARKER, deletedAt: null },
+		'front-desk id': { id: 'student-1', role: Role.ADMIN, deletedAt: null },
+		'soft-deleted student': { id: 'student-1', role: Role.STUDENT, deletedAt: new Date('2026-05-01') },
+		'missing id': null,
+	};
+	const setTarget = (name: keyof typeof targets) => userFindUnique.mockResolvedValue(targets[name]);
+
+	it.each([
+		['owner', SUPER_ADMIN],
+		['front desk', ADMIN],
+		['owning teacher', owningTeacher],
+		['student (self)', studentSelf],
+	])('%s reads a student history', async (_n, actor) => {
+		setTarget('student');
+		await expect(getStudentAttendance('student-1', actor, query)).resolves.toEqual({ records: [], total: 0 });
+	});
+
+	it.each(['teacher id', 'marker id', 'front-desk id', 'missing id'])(
+		'a %s as target is the same 404 for every allowed role',
+		async (name) => {
+			for (const actor of [SUPER_ADMIN, ADMIN, owningTeacher, studentSelf]) {
+				setTarget(name);
+				await expect(getStudentAttendance('student-1', actor, query)).rejects.toMatchObject({
+					code: 'USER_NOT_FOUND',
+					statusCode: 404,
+				});
+			}
+		},
+	);
+
+	it('owner and front desk can still read a soft-deleted student (history survives); teacher and the student themselves cannot', async () => {
+		setTarget('soft-deleted student');
+		await expect(getStudentAttendance('student-1', SUPER_ADMIN, query)).resolves.toEqual({ records: [], total: 0 });
+		await expect(getStudentAttendance('student-1', ADMIN, query)).resolves.toEqual({ records: [], total: 0 });
+		await expect(getStudentAttendance('student-1', owningTeacher, query)).rejects.toMatchObject({
+			code: 'USER_NOT_FOUND',
+		});
+		await expect(getStudentAttendance('student-1', studentSelf, query)).rejects.toMatchObject({
+			code: 'USER_NOT_FOUND',
+			statusCode: 404,
+		});
+	});
+
+	it('marker is refused 403 before any database read', async () => {
+		await expect(getStudentAttendance('student-1', MARKER, query)).rejects.toMatchObject({
+			code: 'FORBIDDEN_ROLE',
+			statusCode: 403,
+		});
+		expect(userFindUnique).not.toHaveBeenCalled();
+		expect(attendanceFindMany).not.toHaveBeenCalled();
+	});
+
+	it('a student asking for someone else is 403 before any database read', async () => {
+		await expect(getStudentAttendance('student-1', studentOther, query)).rejects.toMatchObject({
+			code: 'FORBIDDEN',
+			statusCode: 403,
+		});
+		expect(userFindUnique).not.toHaveBeenCalled();
+		expect(attendanceFindMany).not.toHaveBeenCalled();
+	});
+
+	it('check order: role gate, then target lookup, then scope filter (a missing target never reaches the history query)', async () => {
+		setTarget('missing id');
+		await expect(getStudentAttendance('student-1', owningTeacher, query)).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
+		expect(attendanceFindMany).not.toHaveBeenCalled();
+	});
+
+	it('a teacher only ever queries rows from the courses they teach, and only live sessions', async () => {
+		setTarget('student');
+		await getStudentAttendance('student-1', owningTeacher, query);
+		const where = attendanceFindMany.mock.calls[0]![0].where;
+		expect(where).toEqual({
+			userId: 'student-1',
+			classSession: { deletedAt: null, course: { teacherId: 'teacher-1' } },
+		});
+		expect(attendanceCount.mock.calls[0]![0].where).toEqual(where);
+	});
+
+	it('a teacher with no rows in their courses gets an empty list, not a refusal', async () => {
+		setTarget('student');
+		attendanceFindMany.mockResolvedValueOnce([]);
+		await expect(getStudentAttendance('student-1', otherTeacher, query)).resolves.toEqual({ records: [], total: 0 });
+		expect(attendanceFindMany.mock.calls[0]![0].where.classSession.course).toEqual({ teacherId: otherTeacher.userId });
+	});
+
+	it.each([
+		['owner', SUPER_ADMIN],
+		['front desk', ADMIN],
+		['student (self)', studentSelf],
+	])('%s is not given the teacher course filter', async (_n, actor) => {
+		setTarget('student');
+		await getStudentAttendance('student-1', actor, query);
+		expect(attendanceFindMany.mock.calls[0]![0].where).toEqual({
+			userId: 'student-1',
+			classSession: { deletedAt: null },
+		});
+	});
+
+	it('the selected student fields carry neither email nor barcode', async () => {
+		setTarget('student');
+		await getStudentAttendance('student-1', ADMIN, query);
+		const select = attendanceFindMany.mock.calls[0]![0].select;
+		expect(select.user.select).toEqual({ id: true, name: true, indexNumber: true });
+	});
+});
+
+describe('scanBarcode - enrollment and fee state at the door', () => {
+	it('evaluates the student against the session course in the course organization, after the structural checks', async () => {
+		await scanBarcode(scanInput);
+
+		expect(evaluateScan).toHaveBeenCalledWith({
+			studentId: student.id,
+			courseId: 'course-1',
+			organizationId: 'org-1',
+			now: expect.any(Date),
+		});
+	});
+
+	it('judges the scan by the clock and stamps it with the same moment', async () => {
+		const moment = new Date('2026-12-11T03:00:00Z');
+		getNow.mockResolvedValue(moment);
+
+		await scanBarcode(scanInput);
+
+		expect(getNow).toHaveBeenCalledWith('org-1');
+		expect(evaluateScan).toHaveBeenCalledWith(expect.objectContaining({ now: moment }));
+		const { create, update } = attendanceUpsert.mock.calls[0]![0];
+		expect(create).toMatchObject({ scannedAt: moment, lastSeenAt: moment });
+		expect(update.lastSeenAt).toBe(moment);
+	});
+
+	it('snapshots the state, the fee and the institute on the first scan', async () => {
+		evaluateScan.mockResolvedValue({ context: { ...enrolledPaid, enrollmentState: 'NOT_ENROLLED', paidThisMonth: false, covered: 'UNPAID', warnings: ['NOT_ENROLLED'] }, block: null });
+
+		await scanBarcode(scanInput);
+
+		expect(attendanceUpsert.mock.calls[0]![0].create).toMatchObject({
+			enrollmentStateAtScan: 'NOT_ENROLLED',
+			paidAtScan: false,
+			instituteId: scanInput.instituteId,
+		});
+	});
+
+	it('keeps the first snapshot on a repeat scan: only the last-seen time changes', async () => {
+		await scanBarcode(scanInput);
+
+		expect(Object.keys(attendanceUpsert.mock.calls[0]![0].update)).toEqual(['lastSeenAt']);
+	});
+
+	it('returns the record with the context and the face to compare, never a blocked flag', async () => {
+		const result = await scanBarcode(scanInput);
+
+		expect(result.attendance).toMatchObject({ id: 'attendance-1' });
+		expect(result.context).toEqual({
+			...enrolledPaid,
+			student: { name: 'Nimal Perera', indexNumber: 42, profileImage: 'https://cdn.example/p.jpg' },
+		});
+		expect(result.context).not.toHaveProperty('block');
+	});
+
+	it.each([
+		['SCAN_BLOCKED_NOT_ENROLLED', 403],
+		['SCAN_BLOCKED_UNPAID', 402],
+	])('refuses with %s and writes nothing when the policy says so', async (code, statusCode) => {
+		evaluateScan.mockResolvedValue({ context: enrolledPaid, block: code });
+
+		await expect(scanBarcode(scanInput)).rejects.toMatchObject({ code, statusCode });
+		expect(attendanceUpsert).not.toHaveBeenCalled();
+	});
+
+	it('does not evaluate fees for a refused identity (structural refusal comes first)', async () => {
+		queryRaw.mockResolvedValue([{ kind: 'CARD', instituteId: scanInput.instituteId, ...student, deletedAt: new Date() }]);
+
+		await expect(scanBarcode(scanInput)).rejects.toMatchObject({ code: 'STUDENT_DEACTIVATED' });
+		expect(evaluateScan).not.toHaveBeenCalled();
+	});
+
+	it('falls back to the default organization for a course with none', async () => {
+		classSessionFindUnique.mockResolvedValueOnce({ ...session, course: { organizationId: null } });
+
+		await scanBarcode(scanInput);
+
+		expect(evaluateScan).toHaveBeenCalledWith(expect.objectContaining({ organizationId: '00000000-0000-4000-8000-000000000001' }));
+	});
+});
+
+describe('markManualAttendance - state is recorded, never refused', () => {
+	const manualInput = { userId: student.id, classSessionId: '11111111-1111-4111-8111-111111111111' };
+
+	it('snapshots the same state as the door', async () => {
+		await markManualAttendance(manualInput);
+
+		expect(evaluateScan).toHaveBeenCalledWith(expect.objectContaining({ studentId: student.id, courseId: 'course-1', organizationId: 'org-1' }));
+		expect(attendanceUpsert.mock.calls[0]![0].create).toMatchObject({
+			source: AttendanceSource.MANUAL,
+			enrollmentStateAtScan: 'ENROLLED',
+			paidAtScan: true,
+		});
+	});
+
+	it('marks the student even when the door policy would have refused the scan', async () => {
+		evaluateScan.mockResolvedValue({ context: { ...enrolledPaid, covered: 'UNPAID', paidThisMonth: false }, block: 'SCAN_BLOCKED_UNPAID' });
+
+		await expect(markManualAttendance(manualInput)).resolves.toBeDefined();
+		expect(attendanceUpsert).toHaveBeenCalled();
+	});
+
+	it('leaves the snapshot of an existing row alone', async () => {
+		await markManualAttendance(manualInput);
+
+		expect(Object.keys(attendanceUpsert.mock.calls[0]![0].update).sort()).toEqual(['lastSeenAt', 'source']);
+	});
+
+	it('checks the student before evaluating anything', async () => {
+		userFindUnique.mockResolvedValue({ ...student, role: Role.TEACHER });
+
+		await expect(markManualAttendance(manualInput)).rejects.toMatchObject({ code: 'INVALID_ROLE_FOR_ATTENDANCE' });
+		expect(evaluateScan).not.toHaveBeenCalled();
 	});
 });

@@ -7,16 +7,19 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { api, ApiError } from "@/lib/api";
 import { roleLabel } from "@/lib/roles";
+import { canResetPassword } from "@/lib/password-reset";
+import { accountActions } from "@/lib/account-actions";
+import { AccountChangeDialog } from "./AccountChangeDialog";
+import { ResetPasswordDialog } from "./ResetPasswordDialog";
 import type { Role, User } from "@/lib/types";
 
 interface Props {
   users: User[];
-  canChangeRole: boolean;
   viewerId: string;
-  roles: Role[];
+  viewerRole: Role;
 }
 
-export function UsersTable({ users, canChangeRole, viewerId, roles }: Props) {
+export function UsersTable({ users, viewerId, viewerRole }: Props) {
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<{ id: string; msg: string } | null>(null);
@@ -60,8 +63,8 @@ export function UsersTable({ users, canChangeRole, viewerId, roles }: Props) {
         <tbody className="divide-y divide-border">
           {users.map((u) => {
             const active = u.deletedAt == null;
-            const isSelf = u.id === viewerId;
             const busy = busyId === u.id;
+            const { canChangeStatus, canChangeRole } = accountActions({ id: viewerId, role: viewerRole }, u);
             return (
               <tr key={u.id} className="bg-card align-middle">
                 <td className="px-4 py-3">
@@ -74,23 +77,7 @@ export function UsersTable({ users, canChangeRole, viewerId, roles }: Props) {
                 <td className="px-4 py-3 tabular-nums text-muted-foreground">#{u.indexNumber}</td>
 
                 <td className="px-4 py-3">
-                  {canChangeRole && !isSelf ? (
-                    <select
-                      value={u.role}
-                      disabled={busy}
-                      onChange={(e) => mutate(u.id, () => api.patch(`/users/${u.id}/role`, { role: e.target.value }, { headers: { "Idempotency-Key": crypto.randomUUID() } }))}
-                      aria-label={`Role for ${u.name}`}
-                      className="rounded-lg border border-border bg-background px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      {roles.map((r) => (
-                        <option key={r} value={r}>
-                          {roleLabel(r)}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <Badge variant="outline">{roleLabel(u.role)}</Badge>
-                  )}
+                  <Badge variant="outline">{roleLabel(u.role)}</Badge>
                 </td>
 
                 <td className="px-4 py-3">
@@ -100,7 +87,7 @@ export function UsersTable({ users, canChangeRole, viewerId, roles }: Props) {
                         autoFocus
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
-                        placeholder="LMS-0001"
+                        placeholder="A-0001"
                         className="w-28 rounded-lg border border-border bg-background px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-ring"
                       />
                       <Button
@@ -134,7 +121,7 @@ export function UsersTable({ users, canChangeRole, viewerId, roles }: Props) {
                 </td>
 
                 <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge
                       variant="outline"
                       className={
@@ -145,16 +132,20 @@ export function UsersTable({ users, canChangeRole, viewerId, roles }: Props) {
                     >
                       {active ? "Active" : "Inactive"}
                     </Badge>
-                    {!isSelf && (
+                    {canResetPassword({ id: viewerId, role: viewerRole }, u) && <ResetPasswordDialog user={u} />}
+                    {canChangeRole && <AccountChangeDialog kind="role" user={u} />}
+                    {canChangeStatus && (active ? (
+                      <AccountChangeDialog kind="deactivate" user={u} />
+                    ) : (
                       <Button
                         size="sm"
                         variant="ghost"
                         disabled={busy}
-                        onClick={() => mutate(u.id, () => api.patch(`/users/${u.id}/status`, { isActive: !active }, { headers: { "Idempotency-Key": crypto.randomUUID() } }))}
+                        onClick={() => mutate(u.id, () => api.patch(`/users/${u.id}/status`, { isActive: true }, { headers: { "Idempotency-Key": crypto.randomUUID() } }))}
                       >
-                        {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : active ? "Deactivate" : "Activate"}
+                        {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : "Activate"}
                       </Button>
-                    )}
+                    ))}
                   </div>
                 </td>
               </tr>

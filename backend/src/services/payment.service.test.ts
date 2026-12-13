@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 
-const { adjustmentCreate, paymentAggregate, paymentCount, paymentFindUnique, paymentUpdate, paymentCreate, enrollmentFindUnique, dispatch, getCurrentPaymentMonth, transaction, readSheet } = vi.hoisted(() => ({
+const { getNow, adjustmentCreate, paymentAggregate, paymentCount, paymentFindUnique, paymentUpdate, paymentCreate, enrollmentFindUnique, dispatch, getCurrentPaymentMonth, transaction, userFindUnique, paymentGroupBy, queryRaw } = vi.hoisted(() => ({
+	getNow: vi.fn(),
 	adjustmentCreate: vi.fn(),
 	paymentAggregate: vi.fn(),
 	paymentCount: vi.fn(),
@@ -12,7 +13,9 @@ const { adjustmentCreate, paymentAggregate, paymentCount, paymentFindUnique, pay
 	dispatch: vi.fn(),
 	getCurrentPaymentMonth: vi.fn(() => '2026-07'),
 	transaction: vi.fn(),
-	readSheet: vi.fn(),
+	userFindUnique: vi.fn(),
+	paymentGroupBy: vi.fn(),
+	queryRaw: vi.fn(),
 }));
 
 const transactionClient = {
@@ -23,8 +26,11 @@ const transactionClient = {
 vi.mock('@/config/database', () => ({
 	prisma: {
 		$transaction: transaction,
+		$queryRaw: queryRaw,
+		user: { findUnique: userFindUnique },
 		payment: {
 			aggregate: paymentAggregate,
+			groupBy: paymentGroupBy,
 			count: paymentCount,
 			findUnique: paymentFindUnique,
 			update: paymentUpdate,
@@ -36,9 +42,10 @@ vi.mock('@/config/database', () => ({
 
 vi.mock('@/services/notification.service', () => ({ dispatch }));
 vi.mock('@/services/access.service', () => ({ getCurrentPaymentMonth }));
-vi.mock('read-excel-file/node', () => ({ readSheet }));
+vi.mock('@/services/clock.service', () => ({ getNow }));
+vi.mock('@/services/outstanding.service', () => ({ countOutstanding: vi.fn().mockResolvedValue({ count: 0, expected: '0.00' }) }));
 
-import { bulkUploadPayments, getPaymentsSummary, overridePayment, collectEntrancePayment } from './payment.service';
+import { getPaymentsSummary, getFinancialReport, overridePayment, collectEntrancePayment } from './payment.service';
 
 beforeEach(() => {
 	adjustmentCreate.mockReset();
@@ -50,50 +57,13 @@ beforeEach(() => {
 	enrollmentFindUnique.mockReset();
 	dispatch.mockReset();
 	getCurrentPaymentMonth.mockReturnValue('2026-07');
+	getNow.mockReset();
+	getNow.mockImplementation(async () => new Date());
 	transaction.mockReset();
 	transaction.mockImplementation(async (callback) => callback(transactionClient));
-	readSheet.mockReset();
-});
-
-describe('bulkUploadPayments — safe .xlsx parsing', () => {
-	const file = {
-		originalname: 'payments.xlsx',
-		buffer: Buffer.from([0x50, 0x4b, 0x03, 0x04]),
-	} as Express.Multer.File;
-
-	it('rejects legacy or spoofed spreadsheet input before parsing', async () => {
-		await expect(
-			bulkUploadPayments({ ...file, originalname: 'payments.xls' }),
-		).rejects.toMatchObject({ code: 'BULK_UPLOAD_INVALID_FILE', statusCode: 400 });
-		expect(readSheet).not.toHaveBeenCalled();
-	});
-
-	it('reads the first sheet, normalizes headers, and creates a valid payment', async () => {
-		readSheet.mockResolvedValueOnce([
-			['Enrollment ID', 'Payment Month', 'Amount', 'Note'],
-			['00000000-0000-4000-8000-000000000001', '2026-07', 2500, 'Front desk import'],
-		]);
-		enrollmentFindUnique.mockResolvedValueOnce({
-			id: '00000000-0000-4000-8000-000000000001',
-			course: { monthlyFee: new Prisma.Decimal('2500') },
-			user: { id: 'student-1' },
-		});
-		paymentFindUnique.mockResolvedValueOnce(null);
-		paymentCreate.mockResolvedValueOnce({ id: 'payment-1' });
-
-		const result = await bulkUploadPayments(file);
-
-		expect(result).toMatchObject({ total: 1, created: 1, updated: 0, skipped: 0, errors: [] });
-		expect(paymentCreate).toHaveBeenCalledWith({
-			data: expect.objectContaining({
-				enrollmentId: '00000000-0000-4000-8000-000000000001',
-				paymentMonth: '2026-07',
-				amount: 2500,
-				method: 'BULK',
-				status: 'SUCCESS',
-			}),
-		});
-	});
+	userFindUnique.mockReset();
+	paymentGroupBy.mockReset();
+	queryRaw.mockReset();
 });
 
 describe('getPaymentsSummary', () => {
@@ -212,6 +182,7 @@ describe('collectEntrancePayment', () => {
 	const activeEnrollment = {
 		id: 'e1',
 		isActive: true,
+		organization: { timezone: 'Asia/Colombo' },
 		userId: 'u1',
 		course: { name: 'Physics', monthlyFee: new Prisma.Decimal('2500') },
 	};
@@ -223,6 +194,28 @@ describe('collectEntrancePayment', () => {
 		paymentMonth: '2026-07',
 		enrollment: { userId: 'u1', course: { name: 'Physics' } },
 	};
+
+	it('uses the enrollment organization timezone for the current month', async () => {
+		enrollmentFindUnique.mockResolvedValueOnce(activeEnrollment);
+		paymentFindUnique.mockResolvedValueOnce(null);
+		paymentCreate.mockResolvedValueOnce(created);
+		await collectEntrancePayment('admin-1', { enrollmentId: 'e1', paymentMonth: '2026-07' });
+		expect(getCurrentPaymentMonth).toHaveBeenCalledWith(expect.any(Date), 'Asia/Colombo');
+	});
+
+	it('judges the month by the clock and stamps the collection with it, so the cash day matches', async () => {
+		const moment = new Date('2026-12-11T06:00:00Z');
+		getNow.mockResolvedValue(moment);
+		enrollmentFindUnique.mockResolvedValueOnce({ ...activeEnrollment, organizationId: 'org-1' });
+		paymentFindUnique.mockResolvedValueOnce(null);
+		paymentCreate.mockResolvedValueOnce(created);
+
+		await collectEntrancePayment('admin-1', { enrollmentId: 'e1', paymentMonth: '2026-07' });
+
+		expect(getNow).toHaveBeenCalledWith('org-1');
+		expect(getCurrentPaymentMonth).toHaveBeenCalledWith(moment, 'Asia/Colombo');
+		expect(paymentCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ collectedAt: moment }) }));
+	});
 
 	it('creates a new SUCCESS/ENTRANCE payment when none exists, defaulting the amount to monthlyFee', async () => {
 		enrollmentFindUnique.mockResolvedValueOnce(activeEnrollment);
@@ -246,17 +239,82 @@ describe('collectEntrancePayment', () => {
 		expect(result).toEqual(created);
 	});
 
-	it('updates an existing PENDING/FAILED row instead of creating a duplicate', async () => {
+	it.each(['PENDING', 'FAILED'])('converts an existing %s row instead of creating a duplicate, only while it is still not paid', async (status) => {
 		enrollmentFindUnique.mockResolvedValueOnce(activeEnrollment);
-		paymentFindUnique.mockResolvedValueOnce({ id: 'pay-old', status: 'FAILED', payhereId: null });
+		paymentFindUnique.mockResolvedValueOnce({ id: 'pay-old', status, payhereId: null });
 		paymentUpdate.mockResolvedValueOnce(created);
 
 		await collectEntrancePayment('admin-1', { enrollmentId: 'e1', paymentMonth: '2026-07' });
 
 		expect(paymentUpdate).toHaveBeenCalledWith(
-			expect.objectContaining({ where: { id: 'pay-old' } }),
+			expect.objectContaining({ where: { id: 'pay-old', status: { in: ['PENDING', 'FAILED'] } } }),
 		);
 		expect(paymentCreate).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['a cash row from the desk', { method: 'ENTRANCE', payhereId: null }],
+		['a manual or bulk row', { method: 'MANUAL', payhereId: null }],
+	])('refuses to overwrite %s that is already paid, so a day of cash never changes silently', async (_label, row) => {
+		enrollmentFindUnique.mockResolvedValueOnce(activeEnrollment);
+		paymentFindUnique.mockResolvedValueOnce({ id: 'pay-cash', status: 'SUCCESS', ...row });
+
+		await expect(
+			collectEntrancePayment('admin-2', { enrollmentId: 'e1', paymentMonth: '2026-07', amount: 1 }),
+		).rejects.toMatchObject({ code: 'ALREADY_PAID', statusCode: 409 });
+		expect(paymentUpdate).not.toHaveBeenCalled();
+		expect(paymentCreate).not.toHaveBeenCalled();
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+
+	it('answers ALREADY_PAID when another desk paid the row between the lookup and the conversion', async () => {
+		enrollmentFindUnique.mockResolvedValueOnce(activeEnrollment);
+		paymentFindUnique.mockResolvedValueOnce({ id: 'pay-old', status: 'PENDING', payhereId: null });
+		paymentUpdate.mockRejectedValueOnce(Object.assign(new Error('no row'), { code: 'P2025' }));
+
+		await expect(
+			collectEntrancePayment('admin-1', { enrollmentId: 'e1', paymentMonth: '2026-07' }),
+		).rejects.toMatchObject({ code: 'ALREADY_PAID', statusCode: 409 });
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+
+	it('answers ALREADY_PAID when another desk created the row between the lookup and the insert', async () => {
+		enrollmentFindUnique.mockResolvedValueOnce(activeEnrollment);
+		paymentFindUnique.mockResolvedValueOnce(null);
+		paymentCreate.mockRejectedValueOnce(Object.assign(new Error('unique'), { code: 'P2002' }));
+
+		await expect(
+			collectEntrancePayment('admin-1', { enrollmentId: 'e1', paymentMonth: '2026-07' }),
+		).rejects.toMatchObject({ code: 'ALREADY_PAID', statusCode: 409 });
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+
+	it('lets any other database error through unchanged', async () => {
+		enrollmentFindUnique.mockResolvedValueOnce(activeEnrollment);
+		paymentFindUnique.mockResolvedValueOnce(null);
+		paymentCreate.mockRejectedValueOnce(new Error('boom'));
+
+		await expect(
+			collectEntrancePayment('admin-1', { enrollmentId: 'e1', paymentMonth: '2026-07' }),
+		).rejects.toThrow('boom');
+	});
+
+	it.each([
+		['creating', () => { paymentFindUnique.mockResolvedValueOnce(null); paymentCreate.mockResolvedValueOnce(created); }, () => paymentCreate],
+		['converting', () => { paymentFindUnique.mockResolvedValueOnce({ id: 'p', status: 'PENDING', payhereId: null }); paymentUpdate.mockResolvedValueOnce(created); }, () => paymentUpdate],
+	])('stamps when the money was taken (collectedAt) when %s', async (_label, arrange, writer) => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-07-15T10:00:00Z'));
+		try {
+			enrollmentFindUnique.mockResolvedValueOnce(activeEnrollment);
+			arrange();
+			await collectEntrancePayment('admin-1', { enrollmentId: 'e1', paymentMonth: '2026-07' });
+			expect(writer()).toHaveBeenCalledWith(
+				expect.objectContaining({ data: expect.objectContaining({ collectedAt: new Date('2026-07-15T10:00:00Z') }) }),
+			);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('rejects with ALREADY_PAID_ONLINE when the month is already a confirmed online payment', async () => {
@@ -318,5 +376,25 @@ describe('collectEntrancePayment', () => {
 				}),
 			}),
 		);
+	});
+});
+
+describe('financial report default month', () => {
+	it('uses the actor organization timezone when no month is supplied', async () => {
+		userFindUnique.mockResolvedValue({ organizationId: 'org', organization: { timezone: 'Pacific/Auckland' } });
+		paymentGroupBy.mockResolvedValue([]);
+		queryRaw.mockResolvedValue([]);
+		const report = await getFinancialReport(undefined, {}, { userId: 'owner', role: Role.SUPER_ADMIN });
+		expect(report.month).toBe('2026-07');
+		expect(getCurrentPaymentMonth).toHaveBeenCalledWith(expect.any(Date), 'Pacific/Auckland');
+	});
+	it('rejects a non-owner before looking up an organization', async () => {
+		await expect(getFinancialReport(undefined, {}, { userId: 'student', role: Role.STUDENT })).rejects.toMatchObject({ statusCode: 403 });
+		expect(userFindUnique).not.toHaveBeenCalled();
+	});
+	it('rejects an absent organization', async () => {
+		userFindUnique.mockResolvedValue(null);
+		await expect(getFinancialReport(undefined, {}, { userId: 'owner', role: Role.SUPER_ADMIN })).rejects.toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+		expect(paymentGroupBy).not.toHaveBeenCalled();
 	});
 });

@@ -1,8 +1,7 @@
+import './load-env-file';
 import { z } from 'zod';
-import dotenv from 'dotenv';
-import { SMS_DRIVERS, STORAGE_DRIVERS, findLocalDrivers } from './drivers';
-
-dotenv.config();
+import { RATE_LIMIT_GLOBAL_MAX, RATE_LIMIT_AUTH_MAX } from '../utils/constants';
+import { CLOCK_DRIVERS, SMS_DRIVERS, STORAGE_DRIVERS, findLocalDrivers } from './drivers';
 
 const resolvedEnv = {
   ...process.env,
@@ -16,6 +15,13 @@ const envSchema = z.object({
   PORT: z.coerce.number().default(5000),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 
+  // Rate limits per minute
+  RATE_LIMIT_GLOBAL_ANON_MAX: z.coerce.number().int().positive().default(RATE_LIMIT_GLOBAL_MAX),
+  RATE_LIMIT_GLOBAL_USER_MAX: z.coerce.number().int().positive().default(200),
+  RATE_LIMIT_LOGIN_ACCOUNT_MAX: z.coerce.number().int().positive().default(RATE_LIMIT_AUTH_MAX),
+  RATE_LIMIT_LOGIN_IP_MAX: z.coerce.number().int().positive().default(60),
+  RATE_LIMIT_REFRESH_MAX: z.coerce.number().int().positive().default(20),
+
   // Database
   DATABASE_URL: z.string().url(),
 
@@ -27,6 +33,12 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(16),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+  // A refresh token presented again within this many seconds of its rotation is a duplicate, not theft. 0 disables.
+  // An empty value (e.g. `REFRESH_REUSE_GRACE_SECONDS=` in .env) means unset, not 0.
+  REFRESH_REUSE_GRACE_SECONDS: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.coerce.number().int().min(0).max(60).default(10),
+  ),
 
   // Frontend URL (CORS)
   FRONTEND_URL: z.string().url().default('http://localhost:3000'),
@@ -35,6 +47,7 @@ const envSchema = z.object({
   // offline Docker development only and are refused in production (see below).
   STORAGE_DRIVER: z.enum(STORAGE_DRIVERS).default('r2'),
   SMS_DRIVER: z.enum(SMS_DRIVERS).default('notify'),
+  CLOCK_DRIVER: z.enum(CLOCK_DRIVERS).default('system'),
 
   // Cloudflare R2 (Exam PDFs)
   // Optional at boot — validated at runtime when presigned URLs are generated.
@@ -51,9 +64,7 @@ const envSchema = z.object({
   R2_PUBLIC_BUCKET_NAME: z.string().default(''),
 
   // Bunny.net Video Streaming (Bunny Stream)
-  // Optional at boot — validated at runtime when stream URLs are requested.
-  // Server starts without these; a clear AppError is thrown if they are missing
-  // when a student tries to get a stream URL.
+  // Required at boot in production; validated at runtime in other environments.
   BUNNY_API_KEY: z.string().default(''),
   // Read-Only API key — the HMAC secret Bunny signs Stream webhooks with
   // (https://docs.bunny.net/stream/webhooks).
@@ -64,12 +75,12 @@ const envSchema = z.object({
   // The library "Token Authentication Key" (Stream > library > Security), used to
   // sign the embed player token: SHA256(tokenKey + videoId + expires).
   BUNNY_TOKEN_KEY: z.string().default(''),
-  // Legacy shared secret (query param). Superseded by the HMAC signature above;
-  // kept for backward compatibility / optional defense-in-depth.
+  // Unused legacy setting, kept so existing environment files still parse.
   BUNNY_WEBHOOK_SECRET: z.string().default(''),
 
   // Zoom — Server-to-Server OAuth app (Webhooks + REST API: create meetings, fetch ZAK).
   ZOOM_WEBHOOK_SECRET: z.string().default(''),
+  ZOOM_WEBHOOK_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
   ZOOM_ACCOUNT_ID: z.string().default(''),
   ZOOM_CLIENT_ID: z.string().default(''),
   ZOOM_CLIENT_SECRET: z.string().default(''),
@@ -137,9 +148,10 @@ if (env.NODE_ENV === 'production') {
   if (!hasR2Endpoint) missing.push('R2_ENDPOINT or R2_ACCOUNT_ID');
 
   if (!env.BUNNY_API_KEY) missing.push('BUNNY_API_KEY');
+  if (!env.BUNNY_READ_ONLY_API_KEY) missing.push('BUNNY_READ_ONLY_API_KEY');
   if (!env.BUNNY_LIBRARY_ID) missing.push('BUNNY_LIBRARY_ID');
   if (!env.BUNNY_CDN_HOSTNAME) missing.push('BUNNY_CDN_HOSTNAME');
-  if (!env.BUNNY_WEBHOOK_SECRET) missing.push('BUNNY_WEBHOOK_SECRET');
+  if (!env.BUNNY_TOKEN_KEY) missing.push('BUNNY_TOKEN_KEY');
 
   if (!env.ZOOM_WEBHOOK_SECRET) missing.push('ZOOM_WEBHOOK_SECRET');
   if (!env.ZOOM_ACCOUNT_ID) missing.push('ZOOM_ACCOUNT_ID');

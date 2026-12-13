@@ -23,8 +23,10 @@ import { videoRoutes } from './routes/video.routes';
 import { examRoutes } from './routes/exam.routes';
 import { submissionRoutes } from './routes/submission.routes';
 import { paymentRoutes } from './routes/payment.routes';
+import { consoleRoutes } from '@/routes/console.routes';
 import { streamRoutes } from './routes/stream.routes';
 import { auditRoutes } from './routes/audit.routes';
+import { settingsRoutes } from './routes/settings.routes';
 import { notificationRoutes } from './routes/notification.routes';
 import { notificationSettingRoutes } from './routes/notification-setting.routes';
 import { markerGroupRoutes } from './routes/marker-group.routes';
@@ -64,7 +66,8 @@ const bootstrap = async (): Promise<void> => {
 
   // Create rate limiters AFTER Redis connection attempt
   // so they can detect Redis status and choose the right store
-  const { globalLimiter, authLimiter, streamLimiter } = createRateLimiters();
+  const limiters = createRateLimiters();
+  const { globalLimiter, streamLimiter, zoomWebhookLimiter } = limiters;
 
   // ─── Rate Limiting (global) ─────────────────────────────────
   app.use('/api', globalLimiter);
@@ -75,7 +78,7 @@ const bootstrap = async (): Promise<void> => {
   });
 
   // ─── API Routes ──────────────────────────────────────────────
-  app.use('/api/auth', createAuthRouter(authLimiter));
+  app.use('/api/auth', createAuthRouter(limiters));
 
   // ─── User Management ─────────────────────────────────────────
   app.use('/api/users', userRoutes);
@@ -84,6 +87,8 @@ const bootstrap = async (): Promise<void> => {
   app.use('/api/timetable', timetableRoutes);
   app.use('/api/classes', classRoutes);
   app.use('/api/enrollments', enrollmentRoutes);
+  // Throttle the unauthenticated Zoom webhook (on top of the global limiter).
+  app.use('/api/attendance/zoom-webhook', zoomWebhookLimiter);
   app.use('/api/attendance', attendanceRoutes);
   // Extra throttle on the stream-token endpoint (on top of the global limiter).
   app.use('/api/videos/:id/stream', streamLimiter);
@@ -94,6 +99,8 @@ const bootstrap = async (): Promise<void> => {
   app.use('/api/marker-groups', markerGroupRoutes);
   app.use('/api/submissions', submissionRoutes);
   app.use('/api/payments', paymentRoutes);
+  app.use('/api/console', consoleRoutes);
+  app.use('/api/settings', settingsRoutes);
   app.use('/api/stream', streamRoutes);
   app.use('/api/audit-logs', auditRoutes);
   app.use('/api/notifications', notificationRoutes);

@@ -2,6 +2,12 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '@/utils/async-handler';
 import { extractAuditContext } from '@/utils/audit-context';
 import * as UserService from '@/services/user.service';
+import * as StudentLookupService from '@/services/student-lookup.service';
+import * as PasswordResetService from '@/services/password-reset.service';
+import * as StaffAccountService from '@/services/staff-account.service';
+import * as StudentRegistrationService from '@/services/student-registration.service';
+import * as AccountChangeService from '@/services/account-change.service';
+import * as HandoverService from '@/services/handover.service';
 import * as AuditService from '@/services/audit.service';
 import { AUDIT_ACTION } from '@/utils/constants';
 import {
@@ -13,10 +19,15 @@ import {
 	createStudentBarcodeSchema,
 	studentBarcodeIdParamSchema,
 	resolveBarcodeQuerySchema,
+	studentLookupQuerySchema,
 	type AssignBarcodeInput,
+	type CreateStaffInput,
+	type HandoverOrphanedInput,
+	type ResetPasswordInput,
 	type UpdateRoleInput,
 	type UpdateStatusInput,
 } from '@/schemas/user.schema';
+import type { CreateStudentInput } from '@/schemas/student-registration.schema';
 
 export const listUsers = asyncHandler(async (req: Request, res: Response): Promise<void> => {
 	const query = listUsersQuerySchema.parse(req.query);
@@ -48,20 +59,7 @@ export const getUserById = asyncHandler(async (req: Request, res: Response): Pro
 
 export const updateRole = asyncHandler(async (req: Request, res: Response): Promise<void> => {
 	const { id } = userIdParamSchema.parse(req.params);
-	const input = req.body as UpdateRoleInput;
-
-	// Fetch before state for audit metadata
-	const before = await UserService.getUserById(id);
-	const user = await UserService.updateRole(id, input);
-
-	void AuditService.log({
-		action: AUDIT_ACTION.ROLE_CHANGED,
-		description: `Role changed from ${before.role} to ${input.role}`,
-		targetType: 'User',
-		targetId: id,
-		metadata: { before: { role: before.role }, after: { role: input.role } },
-		context: extractAuditContext(req),
-	});
+	const { user } = await AccountChangeService.updateRole(id, req.body as UpdateRoleInput, req.user!, extractAuditContext(req));
 
 	res.status(200).json({
 		status: 'success',
@@ -73,21 +71,27 @@ export const updateRole = asyncHandler(async (req: Request, res: Response): Prom
 export const updateStatus = asyncHandler(async (req: Request, res: Response): Promise<void> => {
 	const { id } = userIdParamSchema.parse(req.params);
 	const input = req.body as UpdateStatusInput;
-	const user = await UserService.updateStatus(id, input, req.user!.role);
-
-	void AuditService.log({
-		action: input.isActive ? AUDIT_ACTION.USER_ACTIVATED : AUDIT_ACTION.USER_DEACTIVATED,
-		description: input.isActive ? 'Account activated' : 'Account deactivated',
-		targetType: 'User',
-		targetId: id,
-		context: extractAuditContext(req),
-	});
+	const { user } = await AccountChangeService.updateStatus(id, input, req.user!, extractAuditContext(req));
 
 	res.status(200).json({
 		status: 'success',
 		data: user,
 		message: input.isActive ? 'User activated successfully.' : 'User deactivated successfully.',
 	});
+});
+
+export const getOrphanedClasses = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+	const groups = await HandoverService.getOrphanedClasses(req.user!);
+
+	res.set('Cache-Control', 'no-store');
+	res.status(200).json({ status: 'success', data: groups, count: groups.length });
+});
+
+export const handOverOrphaned = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+	const { id } = userIdParamSchema.parse(req.params);
+	const result = await HandoverService.handOverOrphaned(id, req.body as HandoverOrphanedInput, req.user!, extractAuditContext(req));
+
+	res.status(200).json({ status: 'success', data: result, message: 'Classes handed over.' });
 });
 
 export const assignBarcode = asyncHandler(async (req: Request, res: Response): Promise<void> => {
@@ -199,6 +203,14 @@ export const deleteMyInstituteBarcode = asyncHandler(async (req: Request, res: R
 	});
 });
 
+export const lookupStudents = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+	const data = await StudentLookupService.lookupStudents(req.user!, studentLookupQuerySchema.parse(req.query));
+
+	// Student names and index numbers: never held by a shared cache or the browser.
+	res.set('Cache-Control', 'no-store');
+	res.status(200).json({ status: 'success', data, count: data.length });
+});
+
 export const resolveBarcode = asyncHandler(async (req: Request, res: Response): Promise<void> => {
 	const { code } = resolveBarcodeQuerySchema.parse(req.query);
 	const data = await UserService.resolveStudentByBarcode(code);
@@ -206,5 +218,43 @@ export const resolveBarcode = asyncHandler(async (req: Request, res: Response): 
 	res.status(200).json({
 		status: 'success',
 		data,
+	});
+});
+
+export const resetPassword = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+	const { id } = userIdParamSchema.parse(req.params);
+	const { ip, userAgent } = extractAuditContext(req);
+	const { temporaryPassword } = await PasswordResetService.resetPassword(id, req.body as ResetPasswordInput, req.user!, { ip, userAgent });
+
+	// The password is in this response only: no-store, and the idempotency record keeps a placeholder instead of this body.
+	res.set('Cache-Control', 'no-store');
+	res.status(200).json({
+		status: 'success',
+		data: { temporaryPassword, mustChangePassword: true },
+		message: 'Password reset. Give the temporary password to the account holder; it is not shown again.',
+	});
+});
+
+export const createStudent = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+	const { user, temporaryPassword } = await StudentRegistrationService.createStudentAsStaff(req.body as CreateStudentInput, req.user!, extractAuditContext(req));
+
+	// The password is in this response only: no-store, and the idempotency record keeps a placeholder instead of this body.
+	res.set('Cache-Control', 'no-store');
+	res.status(201).json({
+		status: 'success',
+		data: { user, temporaryPassword, mustChangePassword: true },
+		message: 'Student registered. Give the temporary password to the student; it is not shown again.',
+	});
+});
+
+export const createStaff = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+	const { user, temporaryPassword } = await StaffAccountService.createStaff(req.body as CreateStaffInput, req.user!, extractAuditContext(req));
+
+	// The password is in this response only: no-store, and the idempotency record keeps a placeholder instead of this body.
+	res.set('Cache-Control', 'no-store');
+	res.status(201).json({
+		status: 'success',
+		data: { user, temporaryPassword, mustChangePassword: true },
+		message: 'Staff account created. Give the temporary password to the new user; it is not shown again.',
 	});
 });

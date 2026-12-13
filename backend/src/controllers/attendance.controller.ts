@@ -1,4 +1,3 @@
-import { createHmac } from 'crypto';
 import { Request, Response } from 'express';
 import { asyncHandler } from '@/utils/async-handler';
 import { extractAuditContext } from '@/utils/audit-context';
@@ -16,14 +15,13 @@ import {
   attendanceQuerySchema,
 } from '@/schemas/attendance.schema';
 import { logger } from '@/config/logger';
-import { env } from '@/config/env';
 
 // ─── POST /api/attendance/scan ───────────────────────────────
 // Admin scans a student's QR/barcode at a physical institute
 export const scanBarcode = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const input = scanBarcodeSchema.parse(req.body);
-    const attendance = await AttendanceService.scanBarcode(input);
+    const { attendance, context } = await AttendanceService.scanBarcode(input);
 
     void AuditService.log({
       action: AUDIT_ACTION.ATTENDANCE_BARCODE,
@@ -34,13 +32,15 @@ export const scanBarcode = asyncHandler(
         classSessionId: input.classSessionId,
         instituteId: input.instituteId,
         source: input.source,
+        enrollmentState: context.enrollmentState,
+        warnings: context.warnings,
       },
       context: extractAuditContext(req),
     });
 
     res.status(200).json({
       status: 'success',
-      data: attendance,
+      data: { ...attendance, context },
       message: 'Attendance recorded successfully.',
     });
   },
@@ -51,29 +51,6 @@ export const scanBarcode = asyncHandler(
 export const handleZoomWebhook = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const body = req.body as Record<string, unknown>;
-
-    // Zoom URL validation challenge — respond with the challenge token
-    // Zoom sends this during webhook endpoint setup to verify ownership
-    if (body.event === 'endpoint.url_validation') {
-      const payload = body.payload as Record<string, unknown> | undefined;
-      const plainToken = typeof payload?.plainToken === 'string' ? payload.plainToken : '';
-
-      if (!plainToken) {
-        res.status(400).json({
-          status: 'error',
-          message: 'Invalid Zoom validation payload.',
-          code: 'ZOOM_VALIDATION_INVALID',
-        });
-        return;
-      }
-
-      const encryptedToken = createHmac('sha256', env.ZOOM_WEBHOOK_SECRET)
-        .update(plainToken)
-        .digest('hex');
-
-      res.status(200).json({ plainToken, encryptedToken });
-      return;
-    }
 
     // Only process participant.joined events
     if (body.event !== 'meeting.participant_joined') {
@@ -177,15 +154,14 @@ export const getAttendanceByCourse = asyncHandler(
 );
 
 // ─── GET /api/attendance/student/:userId ─────────────────────
-// Get a student's attendance history (student sees own, admin sees any)
+// Get a student's attendance history (student sees own; owner and front desk any; a teacher only rows from their own courses)
 export const getStudentAttendance = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const { userId } = attendanceStudentParamsSchema.parse(req.params);
     const query = attendanceQuerySchema.parse(req.query);
     const { records, total } = await AttendanceService.getStudentAttendance(
       userId,
-      req.user!.userId,
-      req.user!.role,
+      req.user!,
       query,
     );
 

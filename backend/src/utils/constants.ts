@@ -8,6 +8,14 @@ export const BCRYPT_SALT_ROUNDS = 12;
 
 /** Cookie names for access and refresh tokens */
 export const COOKIE_ACCESS_TOKEN = 'access_token';
+
+/** Requests a user with `mustChangePassword` may still make (method and path without query or trailing slash). */
+export const MUST_CHANGE_PASSWORD_ALLOWED_ROUTES: ReadonlyArray<readonly [method: string, path: string]> = [
+	['GET', '/api/auth/me'],
+	['POST', '/api/auth/logout'],
+	['POST', '/api/auth/refresh'],
+	['PATCH', '/api/users/me/password'],
+];
 export const COOKIE_REFRESH_TOKEN = 'refresh_token';
 
 /** Cookie config shared between set and clear operations */
@@ -31,6 +39,8 @@ export const RATE_LIMIT_AUTH_MAX = 10;
 
 /** Auth rate limit window in milliseconds (1 minute) */
 export const RATE_LIMIT_AUTH_WINDOW_MS = 60 * 1000;
+/** One hour: a class registering from one institute connection spreads over a session, not a minute. */
+export const RATE_LIMIT_REGISTER_WINDOW_MS = 60 * 60 * 1000;
 
 /** Stream-token endpoint: cap per IP to stop scripted harvesting of Bunny tokens (architecture §7.1) */
 export const RATE_LIMIT_STREAM_MAX = 30;
@@ -75,8 +85,8 @@ export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 // ─── Bunny.net Video Streaming ──────────────────────────────
 
 /**
- * How long an IP-bound Bunny.net stream token stays valid (4 hours).
- * Long enough to watch a full lecture; short enough to limit replay attacks.
+ * How long a signed Bunny.net embed token stays valid (4 hours; not IP-bound).
+ * Long enough to watch a full lecture.
  */
 export const BUNNY_TOKEN_TTL_SECONDS = 4 * 60 * 60;
 
@@ -215,9 +225,6 @@ export const JOB_NAME_GENERATE_SESSIONS = 'generate_sessions';
 /** Repeatable-job cron: generate next week's sessions every Sunday 20:00 UTC */
 export const JOB_CRON_WEEKLY_TIMETABLE = '0 20 * * 0';
 
-/** How many days ahead the weekly generator materializes sessions */
-export const TIMETABLE_GENERATE_AHEAD_DAYS = 14;
-
 /** Asia/Colombo is UTC+5:30 — offset in minutes for timetable time math */
 export const COLOMBO_UTC_OFFSET_MIN = 330;
 
@@ -240,8 +247,18 @@ export const JOB_REMOVE_ON_FAIL = false;
 export const AUDIT_ACTION = {
 	// User management
 	ROLE_CHANGED: 'ROLE_CHANGED',
+	OWNER_ADDED: 'OWNER_ADDED',
+	OWNER_PASSWORD_RESET: 'OWNER_PASSWORD_RESET',
+	PASSWORD_RESET_BY_STAFF: 'PASSWORD_RESET_BY_STAFF',
 	USER_ACTIVATED: 'USER_ACTIVATED',
 	USER_DEACTIVATED: 'USER_DEACTIVATED',
+	STAFF_ACCOUNT_CREATED: 'STAFF_ACCOUNT_CREATED',
+	STUDENT_REGISTERED_BY_STAFF: 'STUDENT_REGISTERED_BY_STAFF',
+	CLASSES_HANDED_OVER: 'CLASSES_HANDED_OVER',
+	FEE_REMINDER_SENT: 'FEE_REMINDER_SENT',
+	OUTSTANDING_EXPORTED: 'OUTSTANDING_EXPORTED',
+	CASH_DAY_CLOSED: 'CASH_DAY_CLOSED',
+	CASH_TALLY_RECONCILED: 'CASH_TALLY_RECONCILED',
 	BARCODE_ASSIGNED: 'BARCODE_ASSIGNED',
 
 	// Account setup (NIC photos + institute barcodes)
@@ -291,6 +308,7 @@ export const AUDIT_ACTION = {
 	VIDEO_ATTACHED: 'VIDEO_ATTACHED',
 	VIDEO_UPDATED: 'VIDEO_UPDATED',
 	VIDEO_DELETED: 'VIDEO_DELETED',
+	RECORDING_STREAM_STAFF: 'RECORDING_STREAM_STAFF',
 
 	// Exams
 	EXAM_CREATED: 'EXAM_CREATED',
@@ -307,6 +325,7 @@ export const AUDIT_ACTION = {
 	MARKS_SUBMITTED: 'MARKS_SUBMITTED',
 	RESULTS_PUBLISHED: 'RESULTS_PUBLISHED',
 	RESULT_CORRECTED: 'RESULT_CORRECTED',
+	HALL_MARKS_ENTERED: 'HALL_MARKS_ENTERED',
 
 	// Enrollments
 	ENROLLMENT_CREATED: 'ENROLLMENT_CREATED',
@@ -315,6 +334,7 @@ export const AUDIT_ACTION = {
 	// Payments
 	PAYMENT_OVERRIDDEN: 'PAYMENT_OVERRIDDEN',
 	PAYMENT_BULK_UPLOAD: 'PAYMENT_BULK_UPLOAD',
+	PAYMENT_BULK_ROW_APPLIED: 'PAYMENT_BULK_ROW_APPLIED',
 	PAYMENT_ENTRANCE_COLLECTED: 'PAYMENT_ENTRANCE_COLLECTED',
 	PAYMENT_REFUNDED: 'PAYMENT_REFUNDED',
 
@@ -325,6 +345,7 @@ export const AUDIT_ACTION = {
 
 	// Notifications
 	NOTIFICATION_SETTING_UPDATED: 'NOTIFICATION_SETTING_UPDATED',
+	SETTING_CHANGED: 'SETTING_CHANGED',
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTION)[keyof typeof AUDIT_ACTION];
@@ -350,6 +371,27 @@ export const NOTIFICATION_TEMPLATES = {
 		inApp: 'Your payment for {courseName} ({paymentMonth}) was updated. Status: {status}.',
 		sms: 'Payment for {courseName} {paymentMonth} has been updated. Status: {status}.',
 	},
+	FEE_DUE: {
+		title: 'Fee reminder',
+		inApp: 'Your fee for {courseName} ({paymentMonth}) is due. Please pay at the front desk or online.',
+		sms: 'Fee reminder: {courseName} {paymentMonth} is due. Please pay at the front desk or online.',
+	},
 } as const;
 
 export type NotificationTemplateKey = keyof typeof NOTIFICATION_TEMPLATES;
+
+/**
+ * Whether the SMS channel of a notification type is seeded enabled. The compiler forces an entry for every new type:
+ * the three launch types stay on; later types start off until the owner enables them after a trial week (D-OPS-2).
+ */
+export const NOTIFICATION_SMS_DEFAULTS: Record<NotificationTemplateKey, boolean> = {
+	RESULTS_PUBLISHED: true,
+	PAYMENT_CONFIRMED: true,
+	PAYMENT_OVERRIDDEN: true,
+	FEE_DUE: false,
+};
+
+// ─── Tenancy ─────────────────────────────────────────────────
+
+/** Id of the one default organization every row belongs to until M2 introduces per-request tenant context. */
+export const DEFAULT_ORGANIZATION_ID = '00000000-0000-4000-8000-000000000001';

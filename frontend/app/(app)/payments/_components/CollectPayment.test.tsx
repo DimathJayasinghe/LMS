@@ -4,6 +4,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CollectPayment } from "./CollectPayment";
 import { formatCurrency } from "@/lib/utils";
+import { ApiError } from "@/lib/api";
 import type { Enrollment, Payment, ResolvedBarcodeStudent, User } from "@/lib/types";
 
 const { get, post, push, refresh } = vi.hoisted(() => ({
@@ -53,6 +54,8 @@ const enrollment: Enrollment = {
   },
 };
 
+const chemistry = { id: "c2", name: "Chemistry", year: 2026, monthlyFee: "3000.00", isActive: true };
+
 const paymentFixture = (overrides: Partial<Payment> = {}): Payment => ({
   id: "p1",
   amount: "2500.00",
@@ -74,7 +77,7 @@ const paymentFixture = (overrides: Partial<Payment> = {}): Payment => ({
 
 function mockGet(paymentsHistory: Payment[] = []) {
   get.mockReset().mockImplementation((path: string) => {
-    if (path.startsWith("/users?search=")) return Promise.resolve({ data: [student], count: 1 });
+    if (path.startsWith("/users/lookup")) return Promise.resolve({ data: [student], count: 1 });
     if (path.startsWith("/enrollments?userId=")) return Promise.resolve({ data: [enrollment], count: 1 });
     if (path.startsWith("/payments?enrollmentId=")) return Promise.resolve({ data: paymentsHistory, count: paymentsHistory.length });
     if (path.startsWith("/users/resolve-barcode")) {
@@ -85,6 +88,7 @@ function mockGet(paymentsHistory: Payment[] = []) {
       };
       return Promise.resolve({ data: resolved });
     }
+    if (path === "/classes") return Promise.resolve({ data: [chemistry], count: 1 });
     return Promise.resolve({ data: [], count: 0 });
   });
 }
@@ -112,7 +116,7 @@ async function selectStudentByName(user: ReturnType<typeof userEvent.setup>) {
 describe("CollectPayment — search → select → collect", () => {
   it("cancels a pending search when the query becomes too short", async () => {
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment />);
+    render(<CollectPayment timezone="Asia/Colombo" />);
 
     const input = screen.getByLabelText("Search student");
     await user.type(input, "Ni");
@@ -127,7 +131,7 @@ describe("CollectPayment — search → select → collect", () => {
   it("collects the current outstanding month with the pre-filled amount", async () => {
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment />);
+    render(<CollectPayment timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
@@ -147,7 +151,7 @@ describe("CollectPayment — search → select → collect", () => {
   it("lets staff edit the pre-filled amount before submitting", async () => {
     post.mockResolvedValueOnce({ data: paymentFixture({ amount: "1000.00" }) });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment />);
+    render(<CollectPayment timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
@@ -168,7 +172,7 @@ describe("CollectPayment — barcode scan resolution", () => {
   it("captures institute + barcode from a scan and includes them in the submit body", async () => {
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment />);
+    render(<CollectPayment timezone="Asia/Colombo" />);
 
     await user.click(screen.getByLabelText("Turn camera on"));
     await screen.findByText("Nimal Perera");
@@ -190,11 +194,68 @@ describe("CollectPayment — barcode scan resolution", () => {
   });
 });
 
+describe("CollectPayment — the branch the desk collects at", () => {
+  const institutes = [{ id: "inst-1", name: "Kandy" }, { id: "inst-2", name: "Galle" }];
+  const collectWith = async (user: ReturnType<typeof userEvent.setup>) => {
+    await selectStudentByName(user);
+    await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
+    await user.click(screen.getByRole("button", { name: /Collect/ }));
+  };
+  beforeEach(() => localStorage.clear());
+
+  it("records the cash against the chosen branch", async () => {
+    post.mockResolvedValueOnce({ data: paymentFixture() });
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment timezone="Asia/Colombo" institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Collecting at"), "inst-2");
+    await collectWith(user);
+    expect(post).toHaveBeenCalledWith("/payments/collect-entrance", expect.objectContaining({ collectedAtInstituteId: "inst-2" }), expect.anything());
+  });
+
+  it("prefers the chosen branch to the student's home branch from a scan", async () => {
+    post.mockResolvedValueOnce({ data: paymentFixture() });
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment timezone="Asia/Colombo" institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Collecting at"), "inst-2");
+    await user.click(screen.getByLabelText("Turn camera on"));
+    await screen.findByText("Nimal Perera");
+    await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
+    await user.click(screen.getByRole("button", { name: /Collect/ }));
+    expect(post).toHaveBeenCalledWith("/payments/collect-entrance", expect.objectContaining({ collectedAtInstituteId: "inst-2", collectedViaBarcode: "NUG-001" }), expect.anything());
+  });
+
+  it("sends no branch when none is chosen and the student was found by search", async () => {
+    post.mockResolvedValueOnce({ data: paymentFixture() });
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment timezone="Asia/Colombo" institutes={institutes} />);
+    await collectWith(user);
+    expect(post.mock.calls[0]![1]).not.toHaveProperty("collectedAtInstituteId");
+  });
+
+  it("starts from the branch chosen on this device earlier", async () => {
+    localStorage.setItem("lms.collectionBranch", "inst-1");
+    post.mockResolvedValueOnce({ data: paymentFixture() });
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment timezone="Asia/Colombo" institutes={institutes} />);
+    expect(await screen.findByLabelText("Collecting at")).toHaveValue("inst-1");
+    await collectWith(user);
+    expect(post).toHaveBeenCalledWith("/payments/collect-entrance", expect.objectContaining({ collectedAtInstituteId: "inst-1" }), expect.anything());
+  });
+
+  it("shows the server's reason when the month was paid by someone else meanwhile", async () => {
+    post.mockRejectedValueOnce(new ApiError(409, "This month is already paid. Refresh to see the current record.", "ALREADY_PAID"));
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment timezone="Asia/Colombo" institutes={institutes} />);
+    await collectWith(user);
+    expect(await screen.findByText("This month is already paid. Refresh to see the current record.")).toBeInTheDocument();
+  });
+});
+
 describe("CollectPayment — already-paid months are excluded", () => {
   it("does not offer a month that already has a SUCCESS payment", async () => {
     mockGet([paymentFixture({ paymentMonth: "2026-07", method: "ONLINE", payhereId: "pay_1" })]);
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment />);
+    render(<CollectPayment timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
@@ -214,7 +275,7 @@ describe("CollectPayment — receipt link survives an exhausted outstanding list
     // nested inside that branch, or it disappears exactly when it matters.
     const singleMonthEnrollment = { ...enrollment, createdAt: "2026-07-01T00:00:00.000Z" };
     get.mockReset().mockImplementation((path: string) => {
-      if (path.startsWith("/users?search=")) return Promise.resolve({ data: [student], count: 1 });
+      if (path.startsWith("/users/lookup")) return Promise.resolve({ data: [student], count: 1 });
       if (path.startsWith("/enrollments?userId=")) return Promise.resolve({ data: [singleMonthEnrollment], count: 1 });
       if (path.startsWith("/payments?enrollmentId=")) {
         return Promise.resolve({ data: [], count: 0 });
@@ -223,7 +284,7 @@ describe("CollectPayment — receipt link survives an exhausted outstanding list
     });
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment />);
+    render(<CollectPayment timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
@@ -249,7 +310,7 @@ describe("CollectPayment — session summary", () => {
       .mockResolvedValueOnce({ data: paymentFixture({ id: "p1" }) })
       .mockResolvedValueOnce({ data: paymentFixture({ id: "p2", paymentMonth: "2026-06" }) });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment />);
+    render(<CollectPayment timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
@@ -263,5 +324,56 @@ describe("CollectPayment — session summary", () => {
     const list = screen.getByText("Collected this session").closest("div")!.parentElement!;
     expect(within(list).getAllByText(/Nimal Perera/)).toHaveLength(2);
     expect(within(list).getByText(formatCurrency(5000))).toBeInTheDocument();
+  });
+});
+
+describe("CollectPayment — lookup and desk enrolment", () => {
+  it("searches students through the lookup route", async () => {
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment timezone="Asia/Colombo" />);
+
+    await selectStudentByName(user);
+
+    expect(get).toHaveBeenCalledWith("/users/lookup?q=Nimal");
+  });
+
+  it("enrols the chosen student in a class and goes straight to collecting its first fee", async () => {
+    const enrolled: Enrollment = {
+      ...enrollment,
+      id: "e2",
+      courseId: "c2",
+      createdAt: "2026-07-13T00:00:00.000Z",
+      course: { ...enrollment.course, id: "c2", name: "Chemistry", monthlyFee: "3000.00" },
+    };
+    post.mockResolvedValueOnce({ data: enrolled });
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment timezone="Asia/Colombo" />);
+
+    await selectStudentByName(user);
+    await user.click(await screen.findByRole("button", { name: /enrol in a class/i }));
+    await screen.findByRole("option", { name: /Chemistry/ });
+    await user.selectOptions(screen.getByLabelText("Class"), "c2");
+    await user.click(screen.getByRole("button", { name: /enrol student/i }));
+
+    expect(post).toHaveBeenCalledWith("/enrollments", { userId: "u1", courseId: "c2", classType: "PHYSICAL" });
+    expect(await screen.findByLabelText<HTMLInputElement>("Amount")).toHaveValue(3000);
+    expect(screen.getByLabelText<HTMLSelectElement>("Select enrollment")).toHaveValue("e2");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the dialog open with the reason when the enrolment is refused", async () => {
+    post.mockRejectedValueOnce(new ApiError(409, "Already enrolled in this class in the other mode. Cancel that enrollment first.", "ALREADY_ENROLLED_OTHER_MODE"));
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment timezone="Asia/Colombo" />);
+
+    await selectStudentByName(user);
+    await user.click(await screen.findByRole("button", { name: /enrol in a class/i }));
+    await screen.findByRole("option", { name: /Chemistry/ });
+    await user.selectOptions(screen.getByLabelText("Class"), "c2");
+    await user.click(screen.getByRole("button", { name: /enrol student/i }));
+
+    expect(await screen.findByText("Already enrolled in this class in the other mode. Cancel that enrollment first.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText<HTMLSelectElement>("Select enrollment")).toHaveValue("");
   });
 });

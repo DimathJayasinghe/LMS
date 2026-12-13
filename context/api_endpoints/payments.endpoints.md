@@ -153,7 +153,7 @@ their own classes; super admins may inspect institution, teacher, or class total
 - **Method:** `GET`
 - **Auth:** Required (Role: `SUPER_ADMIN`, `TEACHER`; front-desk `ADMIN` is bounced with 403)
 - **Query Params:**
-  - `month` (optional, `YYYY-MM`; defaults to the current payment month)
+  - `month` (optional, `YYYY-MM`; defaults to the current payment month in the caller organization timezone)
   - `teacherId` (optional UUID; `SUPER_ADMIN` only in effect)
   - `courseId` (optional UUID; combined with the authenticated teacher's ownership for `TEACHER`)
 - **Success Response (200 OK):**
@@ -182,12 +182,127 @@ their own classes; super admins may inspect institution, teacher, or class total
   > `trend` is always exactly **12 entries**, oldest→newest, ending at `month`, zero-filled where a
   > month has no `SUCCESS` payments. `trend`/`byCourse`/`byTeacher`/`byMethod` subtract completed partial refunds
   > from `SUCCESS` payments for `month`
-  > (byCourse sorted by collected desc). `outstanding` counts **active** enrolments with no `SUCCESS`
-  > payment for `month`, and sums their course `monthlyFee` as `expected`. All money values are
+  > (byCourse sorted by collected desc). `outstanding` counts the same enrolments as `GET /outstanding`
+  > (section 4d: active, active course, student not deactivated, enrolled in or before `month`, no `SUCCESS`
+  > payment for `month`) and sums their month fee as `expected`; for a teacher it covers their own courses. All money values are
   > decimal strings (`"N.NN"`). Route is registered **before** `GET /:id` so `reports` isn't parsed
   > as a payment id. The endpoint deliberately returns aggregates only, never individual student
   > payment histories. A teacher-supplied `teacherId` is ignored and replaced by the authenticated
   > teacher ID server-side, so query manipulation cannot expand ownership scope.
+
+### 4d. Who Owes (Admin / Super Admin)
+
+Active enrolments that have no paid fee for a month, for the front desk to chase and the owner to review (finding F-10; F-78 fixed here too).
+Registered **before** `GET /:id`, with the two routes below.
+
+- **URL:** `/outstanding`
+- **Method:** `GET`
+- **Auth:** Required (Role: `SUPER_ADMIN`, `ADMIN`; `TEACHER`, `MARKER`, `STUDENT` get 403)
+- **Query Params:** `month` (optional `YYYY-MM`, default the current month in the organization time zone; a month that has not started is `400 MONTH_IN_FUTURE`), `courseId` (optional UUID), `page` (default 1), `limit` (default 50, max 200)
+- **Success Response (200 OK), `Cache-Control: no-store`:**
+  ```json
+  {
+    "status": "success",
+    "month": "2026-11",
+    "count": 5,
+    "data": [
+      {
+        "enrollmentId": "uuid", "studentId": "uuid", "studentName": "Nimal Perera", "indexNumber": 1001,
+        "phone": "0771234567", "courseId": "uuid", "courseName": "Physics", "classType": "PHYSICAL",
+        "monthsOwed": 3, "amount": "1500.00", "totalOwed": "4500.00",
+        "inGrace": false, "graceUntil": "2026-11-10"
+      }
+    ]
+  }
+  ```
+  > **Who counts as owing:** an active enrolment of an active course, for a student who is not deactivated, created in or before
+  > `month` (in the organization time zone), with no `SUCCESS` payment for `month`. A `PENDING`, `FAILED` or `REFUNDED` row is not a payment.
+  > The same filter feeds the `outstanding` figure of the financial report (4c), so the two always agree. `monthsOwed` counts unpaid months
+  > inside the last `fees.arrearsReportMonths` months (default 3, at least the requested month) that fall on or after the month the student enrolled.
+  > `amount` is the fee for `month` and `totalOwed` the fee of every owed month, both from the single fee function (`month-fee.service.ts`, today the
+  > course `monthlyFee`; D-MONEY-2 swaps that one call). `inGrace` follows the content-gate rule: only for the current month, inside the first
+  > `fees.graceDays` days, with the previous month paid when `fees.graceRequiresPreviousMonthPaid` is on, and never after a refund of the current month;
+  > `graceUntil` is the last grace day (null for past months or when grace is off). `phone` is the student's own mobile until guardians exist (D-IDENTITY-2).
+  > Rows are ordered by course name then index number and carry no email, NIC or address. The branch filter waits for `Course.instituteId` (Wave 2).
+
+#### GET `/outstanding/export` (Super Admin only)
+
+CSV of the same list for one month and optionally one course (`month`, `courseId`). `ADMIN` gets 403. Columns: index number, student, mobile, course,
+mode, months owed, fee per month, total owed, in grace. Text that starts with `=`, `+`, `-`, `@`, tab or CR gets a leading apostrophe so a spreadsheet
+cannot run it. `Content-Disposition: attachment; filename="outstanding-<month>.csv"`, `Cache-Control: no-store`. One audit row `OUTSTANDING_EXPORTED`
+(month, course, row count; no student data) is written before the file is returned. More than 20,000 rows is `409 EXPORT_TOO_LARGE` (choose a course).
+
+#### POST `/outstanding/reminders` (Admin / Super Admin)
+
+Manual fee reminders. **Required header:** `Idempotency-Key: <uuid>`.
+
+```json
+{ "month": "2026-11", "courseId": "uuid", "enrollmentIds": ["uuid"] }
+```
+
+Send `courseId` (everyone owing in that course), `enrollmentIds` (up to 500; with `courseId` each must belong to it) or both; neither is a 400, unknown fields are a 400.
+Success `200`: `{ "data": { "sent": 2, "skipped": [{ "enrollmentId": "uuid", "reason": "IN_GRACE" }] } }`. `sent` counts reminders, one per student however many courses owe
+(the message names the first course and "and N more"). Skip reasons: `NOT_OWING` (a chosen enrolment that no longer owes), `IN_GRACE`, `REMINDER_LIMIT_REACHED`.
+
+- Sent through `NotificationService.dispatch` as `FEE_DUE`. The in-app row is always created (it is the record the limit is counted from); the SMS goes only if the `FEE_DUE` SMS
+  setting is on (seeded **off**, see `notifications.endpoints.md`) and the student has a mobile.
+- Only from day `fees.reminderFromDay` (default 11) of the month, counted in Colombo: earlier is `409 REMINDER_TOO_EARLY`. `fees.reminderMaxPerStudentPerMonth` (default 1, 0 switches reminders off with
+  `409 REMINDERS_DISABLED`) caps reminders per student per Colombo month, counted from the `Notification` rows under a per-month advisory lock, so two desks pressing together cannot both pass the cap.
+- A student in the grace days is never reminded. SMS quiet hours (21:00-07:00) are **not enforced yet** (they arrive with the SMS settings in a later wave); keep the SMS setting off outside a trial.
+- One audit row `FEE_REMINDER_SENT` per request: month, course, `sent` and skip counts only.
+- Errors: 400 validation or `MONTH_IN_FUTURE`; 403; 404 `ENROLLMENT_NOT_FOUND` (an id that does not exist or is not in the given course; nothing is sent); 409 `REMINDER_TOO_EARLY`, `REMINDERS_DISABLED`.
+
+### 4e. Cash by Day and the End-of-Day Count (Admin / Super Admin)
+
+The "cash" of the counter is the money front desk took through **Collect payment** (`method = ENTRANCE`). A refund does not un-collect it, so
+`SUCCESS` and `REFUNDED` rows both count. Cash is grouped by **Colombo calendar day**, collector and branch (`Payment.collectedAtInstituteId`; cash with
+no branch recorded is its own group). The day comes from `Payment.collectedAt`, the instant staff took the money (set by `collect-entrance`; rows that
+pre-date the column were backfilled from `updatedAt`). All four routes are registered **before** `GET /:id` and answer `Cache-Control: no-store`.
+
+#### GET `/cash` and GET `/cash-tally` (Admin / Super Admin)
+
+- **Auth:** `SUPER_ADMIN` sees every collector and may filter with `collectorId`; `ADMIN` sees only their own cash and is refused (`403`) when asking for another collector. `TEACHER`, `MARKER`, `STUDENT` get 403.
+- **Query Params:** `from`, `to` (`YYYY-MM-DD`; default the last seven days ending today in the organization zone; at most 93 days, else `400 RANGE_TOO_LARGE`; `from` after `to` is `400 INVALID_RANGE`), `instituteId`, `collectorId` (owner only). `GET /cash-tally` also takes `unreconciled=true`.
+- **`/cash`** lists every (day, collector, branch) with cash, joined to the count recorded for it. **`/cash-tally`** is the same rows limited to counted days.
+- **Success Response (200 OK):**
+  ```json
+  {
+    "status": "success", "from": "2026-11-14", "to": "2026-11-20", "tallyEnabled": true, "count": 1,
+    "data": [{
+      "day": "2026-11-20", "collectorId": "uuid", "collectorName": "Nimal", "instituteId": "uuid", "instituteName": "Kandy",
+      "amount": "7500.00", "paymentCount": 3,
+      "tally": {
+        "id": "uuid", "countedAmount": "7499.00", "systemAmount": "7500.00", "variance": "-1.00", "paymentCount": 3, "note": null,
+        "closedAt": "2026-11-20T10:00:00.000Z", "flagged": true, "staleSinceClose": false,
+        "reconciledAt": null, "reconciledByName": null
+      }
+    }]
+  }
+  ```
+  `amount` and `paymentCount` are **live**. `tally` is `null` for a day nobody counted. `variance` is counted minus system (negative is short). `flagged` is true when
+  the difference is beyond `tally.varianceFlagAmount` (default 0, so any difference), either way. `staleSinceClose` is true when the live cash no longer equals what the count recorded
+  (cash taken, refunded or overridden afterwards); a counted day whose cash has since gone away still appears, as a zero row. `tallyEnabled` mirrors `tally.enabled`.
+
+#### POST `/cash-tally` (Admin / Super Admin)
+
+The caller counts the cash **they** took on one day at one branch. There is no collector field (it is always the caller; extra fields are a 400).
+
+```json
+{ "day": "2026-11-20", "instituteId": "uuid", "countedAmount": 7499, "note": "one coin short" }
+```
+
+`day` defaults to today (Colombo) and may be a past day, never a day that has not started (`400 DAY_IN_FUTURE`). `instituteId` null or absent counts the cash with no branch recorded; an
+unknown branch is `404 INSTITUTE_NOT_FOUND`. `countedAmount` is rupees, at most two decimals, `0` to 100,000,000. The system amount is computed inside a per-collector, per-day, per-branch
+advisory lock and stored with the count, so counting again **updates the same row** (no duplicate). It is a record, not a lock: cash taken afterwards still lands and the row reports `staleSinceClose`.
+Naturally idempotent, so no `Idempotency-Key`. Writes the audit row `CASH_DAY_CLOSED` (day, branch, counted, system, variance, payment count) in the same transaction.
+- **Errors:** 400 validation or `DAY_IN_FUTURE`; 403; 404 `INSTITUTE_NOT_FOUND`; 409 `TALLY_DISABLED` (the owner turned `tally.enabled` off), `TALLY_RECONCILED` (the owner already reconciled that day; ask the owner).
+
+#### PATCH `/cash-tally/:id/reconcile` (Super Admin only)
+
+Marks a counted day as checked. Repeating it changes nothing and writes no second audit row (`data.alreadyReconciled` says which). `404 CASH_TALLY_NOT_FOUND` for an id that does not exist or belongs
+to another organization. Writes the audit row `CASH_TALLY_RECONCILED`. A reconciled day cannot be counted again.
+
+---
 
 ### 5. List All Payments (Admin)
 Allows admins to list and filter all payments in the system.
@@ -266,22 +381,57 @@ a bank, or a cash-payment provider.
 - Errors: `PAYMENT_NOT_FOUND` (404), `PAYMENT_NOT_REFUNDABLE` (409),
   `REFUND_EXCEEDS_REMAINING` (409), `REFUND_CONFLICT` (409).
 
-### 7. Bulk Upload Payments (Admin)
-Upload an Excel file to process multiple payments at once. Sets `method: BULK` on every row
-written or updated.
+### 7. Bulk Upload Payments (Owner)
+A migration and recovery tool for fees that were paid outside the system. Only `SUPER_ADMIN` may use it (since Wave 1, F-58; front desk
+collects one payment at a time through endpoint 8). Every row is checked, and the file is **all or nothing**: one refused row, or a
+failure part way, saves nothing. Rows that pass become `SUCCESS` payments with `method: BULK`, `collectedById` set to the owner and the
+course fee as the amount. `collectedAt` stays empty, so bulk rows never count as desk cash.
 
-- **URL:** `/bulk-upload`
+- **URL:** `/bulk-upload?dryRun=true|false` (`dryRun` defaults to `false`; with `true` the file is checked and **nothing is written**)
 - **Method:** `POST`
-- **Auth:** Required (Role: `ADMIN`, `STAFF`)
+- **Auth:** Required (Role: `SUPER_ADMIN`)
 - **Headers:** `Idempotency-Key: <uuid>` **required** — a fresh v4 UUID per request. Missing or
-  malformed keys return 400; replaying the same key returns the original stored response.
-- **Body:** `multipart/form-data` with `file` field.
+  malformed keys return 400; replaying the same key returns the original stored response, so a check and the apply that follows it need
+  different keys (the screen does this).
+- **Body:** `multipart/form-data` with `file` field: an `.xlsx` (the first sheet; row 1 is the header). Columns, in any case or spacing:
+  `enrollmentId` **or** `indexNumber` + `courseId` + `classType`, plus `paymentMonth` (`YYYY-MM` or `YYYYMM`), optional `amount`, optional `note`.
+- **Row rules, checked in this order (the first one a row breaks is reported):** the enrollment exists in the caller's organization; the student
+  account is not deactivated; the enrollment is active; the course is active; `paymentMonth` is not later than the current billing month plus
+  `fees.advanceMonthsAllowed` (default 1; earlier months are allowed so past fees can be recovered); `amount`, when given, equals the course
+  `monthlyFee` (it is never an override); the month has no `SUCCESS` payment (never overwritten) and no `REFUNDED` one (immutable); no earlier row
+  of the same file covers the same enrollment and month. An existing `PENDING` or `FAILED` row is converted to `SUCCESS`.
+- **Limit:** at most `bulk.maxRows` data rows (default 300; blank rows are not counted).
+- **Success Response (200 OK):**
+  ```json
+  {
+    "status": "success",
+    "data": {
+      "dryRun": true,
+      "applied": false,
+      "total": 3,
+      "created": 2,
+      "updated": 1,
+      "errors": [{ "row": 5, "message": "This month is already paid." }]
+    },
+    "message": "Preview only. Nothing was saved."
+  }
+  ```
+  `row` is the spreadsheet row number. `applied` is `true` only when the payments were saved: a check, or a real run with any entry in
+  `errors`, saves nothing. `created` counts rows that become new payments and `updated` rows that convert an unpaid or failed one. The response
+  is `Cache-Control: no-store`.
+- **Audit:** one `PAYMENT_BULK_ROW_APPLIED` row per applied row (target: the payment; row number, kind, enrollment, month, amount) and one
+  `PAYMENT_BULK_UPLOAD` summary row, all written in the same transaction as the payments. A check writes no audit row.
+- **Errors:** `400 BULK_UPLOAD_INVALID_FILE`, `400 BULK_UPLOAD_EMPTY`, `400 BULK_UPLOAD_TOO_MANY_ROWS`, `400` for a bad `dryRun` value or a missing `file`,
+  `403 FORBIDDEN` for any other role, and `409 BULK_UPLOAD_CONFLICT` when a payment for one of the months appeared between the check and the
+  write (nothing is saved; run the check again).
 
 ### 8. Collect Entrance Payment (Admin/Staff)
 Records a cash/in-person payment collected at the physical center, without going through
-PayHere. Upserts: a missing or PENDING/FAILED row is written to `SUCCESS`/`ENTRANCE`; a
-confirmed **online** `SUCCESS` (has a `payhereId`) is refused rather than overwritten — use
-`/override` to correct an online payment.
+PayHere. A missing row is created and a PENDING/FAILED row is converted to `SUCCESS`/`ENTRANCE`, stamping
+`collectedAt` (the instant the money was taken, which the end-of-day count in 4e groups by). **Any existing
+`SUCCESS` row is refused with `409 ALREADY_PAID`** (online ones with the more specific `ALREADY_PAID_ONLINE`) — a paid month is
+never overwritten here, so a day's cash cannot change silently; correct a paid month with `/override`. Both writes are conditional, so two desks
+collecting the same month together cannot both succeed: the loser gets `409 ALREADY_PAID`.
 
 - **URL:** `/collect-entrance`
 - **Method:** `POST`
@@ -301,8 +451,7 @@ confirmed **online** `SUCCESS` (has a `payhereId`) is refused rather than overwr
   `collectedViaBarcode` optional — present only when the student was identified via
   `GET /users/resolve-barcode` (see `users.endpoints.md`) rather than a name/index search.
 - **Success Response (200 OK):** the `Payment` (same shape as `/override`'s response).
-- **Errors:** `404 ENROLLMENT_NOT_FOUND`, `400 ENROLLMENT_NOT_ACTIVE`, `400 FUTURE_MONTH`
-  (cannot collect for a month after the current payment month), `409 ALREADY_PAID_ONLINE`.
+- **Errors:** `404 ENROLLMENT_NOT_FOUND`, `400 ENROLLMENT_NOT_ACTIVE`, `400 FUTURE_MONTH` (cannot collect after the enrollment organization's current billing month), `409 ALREADY_PAID_ONLINE`, `409 ALREADY_PAID`, `409 PAYMENT_REFUNDED_IMMUTABLE`. `collectedAtInstituteId` should be the branch the desk is sitting at (the screen remembers it per device); the student's home branch from a barcode scan is only a fallback.
 
 ---
 

@@ -1,12 +1,16 @@
+import { guard401, requireUser } from "@/lib/session";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { UserFilters } from "./_components/UserFilters";
 import { UsersTable } from "./_components/UsersTable";
-import { api } from "@/lib/api";
-import type { ApiList, ApiSuccess, Role, User } from "@/lib/types";
+import { CreateStaffDialog } from "./_components/CreateStaffDialog";
+import { RegisterStudentDialog } from "./_components/RegisterStudentDialog";
+import { OrphanedClassesCard } from "./_components/OrphanedClassesCard";
+import { api } from "@/lib/api-server";
+import type { AcademicStaff, ApiList, OrphanedClassGroup, Role, User } from "@/lib/types";
 
 export const metadata = { title: "Users · LMS" };
 
@@ -21,12 +25,7 @@ export default async function UsersPage({
   const cookie = (await cookies()).toString();
   const sp = await searchParams;
 
-  let viewer: User;
-  try {
-    viewer = (await api.get<ApiSuccess<User>>("/auth/me", { cookie })).data;
-  } catch {
-    redirect("/auth/login");
-  }
+  const viewer = await requireUser(cookie);
   if (viewer.role !== "SUPER_ADMIN" && viewer.role !== "ADMIN") redirect("/dashboard");
 
   const page = Math.max(1, Number(sp.page) || 1);
@@ -39,9 +38,17 @@ export default async function UsersPage({
   if (sp.search) query.set("search", sp.search);
   if (role) query.set("role", role);
 
-  const res = await api
-    .get<ApiList<User>>(`/users?${query.toString()}`, { cookie })
-    .catch(() => ({ data: [] as User[], count: 0 }) as ApiList<User>);
+  const res = await guard401(api
+    .get<ApiList<User>>(`/users?${query.toString()}`, { cookie }))
+    .catch((error) => { unstable_rethrow(error); return ({ data: [] as User[], count: 0 }) as ApiList<User>; });
+
+  // The owner also sees classes left without a teacher, with the working teachers who could take them.
+  const [orphaned, teachers] = viewer.role === "SUPER_ADMIN"
+    ? await Promise.all([
+        guard401(api.get<ApiList<OrphanedClassGroup>>("/users/orphaned-classes", { cookie })).then((r) => r.data),
+        guard401(api.get<ApiList<AcademicStaff>>("/users/academic-staff?role=TEACHER", { cookie })).then((r) => r.data),
+      ]).catch((error) => { unstable_rethrow(error); return [[], []] as [OrphanedClassGroup[], AcademicStaff[]]; })
+    : [[] as OrphanedClassGroup[], [] as AcademicStaff[]];
 
   const total = res.count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -59,16 +66,22 @@ export default async function UsersPage({
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Users" description="Manage accounts, roles, and entrance codes." />
+      <PageHeader
+        title="Users"
+        description="Manage accounts, roles, and entrance codes."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <RegisterStudentDialog />
+            {viewer.role === "SUPER_ADMIN" && <CreateStaffDialog />}
+          </div>
+        }
+      />
+
+      <OrphanedClassesCard groups={orphaned} teachers={teachers} />
 
       <UserFilters search={sp.search ?? ""} role={role ?? "all"} status={status} roles={ROLES} />
 
-      <UsersTable
-        users={res.data}
-        canChangeRole={viewer.role === "SUPER_ADMIN"}
-        viewerId={viewer.id}
-        roles={ROLES}
-      />
+      <UsersTable users={res.data} viewerId={viewer.id} viewerRole={viewer.role} />
 
       {total > 0 && (
         <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">

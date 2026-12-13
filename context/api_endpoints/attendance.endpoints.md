@@ -17,11 +17,20 @@ The attendance endpoints require authentication (except for the Zoom webhook). T
 Enum: `SUPER_ADMIN/TEACHER/ADMIN/MARKER/STUDENT`. In the tables below, `ADMIN` = **`SUPER_ADMIN`** and `STAFF` = **`ADMIN`** (front-desk scans at the entrance).
 
 - `AttendanceSource` includes **`QR`** alongside `BARCODE`, `ZOOM_WEBHOOK`, and `MANUAL`.
-- Entrance scanning is institute-aware: `(instituteId, barcode)` resolves a per-institute
-  `StudentBarcode`, with the globally unique LMS `User.barcode` as fallback.
+- Entrance scanning is institute-aware for the session (the institute must match the timetable slot),
+  but a **code identifies exactly one student across the LMS card (`User.barcode`) and every
+  institute card (`StudentBarcode`)** (2026-11-21, audit F-07). One shared resolver
+  (`scan-code.service.ts`) serves the scanner and the desk's `GET /users/resolve-barcode`; a code held
+  by several students is refused with `409 AMBIGUOUS_CODE`, never guessed, and the desk searches by
+  index number or name instead. Codes are compared case-insensitively. Writers of every code kind
+  check uniqueness under a lock (see `users.endpoints.md` and `account-setup.endpoints.md`).
 - **`TEACHER` can now read attendance for their own courses (2026-07-10)** — `GET /session/:sessionId`
   and `GET /class/:classId` were `SUPER_ADMIN`+`ADMIN` only; added `TEACHER`, scoped via
   `assertCourseAccess` (same ownership gate as session/exam/video mutations).
+- **`GET /student/:userId` is role-scoped (2026-11-21, audit F-09).** Owner and front desk read any
+  student; a `TEACHER` sees only rows from their own courses; a `STUDENT` only their own history;
+  `MARKER` is refused. The route now has a role gate (`FORBIDDEN_ROLE`), the target must be a student,
+  and history rows omit the student's email and barcode.
 - **Zoom reconciliation is available to `SUPER_ADMIN` and the owning `TEACHER` (2026-08-17).**
   A read-only preview compares Zoom's completed-meeting participants with LMS attendance; the
   idempotent apply endpoint inserts only missing, actively enrolled students and writes an audit
@@ -33,7 +42,7 @@ There are three intended ways attendance gets marked; here's exactly what's real
 since the schema anticipates more than the code currently does:
 
 1. **Entrance scan (`POST /scan`).** The request carries an institute and a device source. The
-   service checks the institute-specific `StudentBarcode` first and then the global LMS QR. A
+   service resolves the code to one student across both code kinds (an ambiguous code is refused). A
    timetable-generated session can only be scanned at its configured institute. Keyboard-wedge
    input records `BARCODE`; camera input records `QR`.
    - **Frontend (updated 2026-08-13):** the staff `/attendance` scanner (`StaffScanner`) supports
@@ -105,15 +114,16 @@ Returned in most endpoints:
 | POST | `/session/:sessionId/reconciliation` | `SUPER_ADMIN`, `TEACHER`* | Idempotently add matched missing rows and audit the action. |
 | GET | `/session/:sessionId` | `SUPER_ADMIN`, `ADMIN`, `TEACHER`* | Get all attendance for a specific session. |
 | GET | `/class/:classId` | `SUPER_ADMIN`, `ADMIN`, `TEACHER`* | Get paginated attendance for a course. |
-| GET | `/student/:userId` | Any | Get student's attendance history (role-scoped). |
+| GET | `/student/:userId` | `SUPER_ADMIN`, `ADMIN`, `TEACHER`*, `STUDENT` (own) | Get a student's attendance history (role-scoped). |
 
 ## Endpoint Details
 
 ### POST `/scan`
 
 Admin scans a student's code at a physical institute. Uses upsert to prevent duplicate records
-from rapid scans. Resolution order is the selected institute's `StudentBarcode`, then the global
-LMS `User.barcode`. If the session came from a timetable slot, its configured institute must match.
+from rapid scans. The code is resolved to one student across the LMS `User.barcode` and every
+institute `StudentBarcode` (case-insensitive); several holders is `409 AMBIGUOUS_CODE`. If the session
+came from a timetable slot, its configured institute must match.
 
 **Request body**
 
@@ -126,27 +136,61 @@ LMS `User.barcode`. If the session came from a timetable slot, its configured in
 }
 ```
 
-`source` accepts `BARCODE` or `QR` and defaults to `BARCODE` for older clients.
+`barcode` is trimmed printable ASCII, 3–64 characters. `source` accepts `BARCODE` or `QR` and defaults to `BARCODE` for older clients.
 
 **Success (200)**
 
 ```json
 {
 	"status": "success",
-	"data": { "...attendanceRecord" },
+	"data": {
+		"...attendanceRecord",
+		"context": {
+			"enrollmentState": "ENROLLED | NOT_ENROLLED | MODE_MISMATCH",
+			"paidThisMonth": true,
+			"covered": "PAID | GRACE | UNPAID",
+			"month": "2026-11",
+			"graceUntil": "2026-11-10",
+			"warnings": ["NOT_ENROLLED", "MODE_MISMATCH", "FEE_IN_GRACE", "FEE_UNPAID"],
+			"student": { "name": "Nimal Perera", "indexNumber": 42, "profileImage": "https://… | null" }
+		}
+	},
 	"message": "Attendance recorded successfully."
 }
 ```
+
+**Enrollment and fee state at the door (F-12, D-ACCESS-3).** The scan warns and records; it does not turn
+a business problem into a refusal unless the organization's settings say so. The enrollment that counts is
+the student's active `PHYSICAL` enrollment of the session's course (`ENROLLED`); only an active `ONLINE`
+one is `MODE_MISMATCH`; none is `NOT_ENROLLED` (no fee state, only the `NOT_ENROLLED` warning). The fee is
+checked with `isStudentCovered` on the chosen enrollment: `PAID` (a payment for the current Colombo month),
+`GRACE` (not paid, inside `fees.graceDays`) or `UNPAID`. `paidThisMonth` is true only for `PAID`.
+`FEE_IN_GRACE` and `FEE_UNPAID` are not raised for a not-enrolled student.
+
+The first scan of a student for a session snapshots `enrollmentStateAtScan`, `paidAtScan` (= `paidThisMonth`)
+and `instituteId` on the row; a repeat scan changes only `lastSeenAt`, and `context` is always the current
+state. Settings (owner, per organization, default `WARN`): `attendance.scan.notEnrolledPolicy` and
+`attendance.scan.unpaidPolicy`. A `BLOCK` policy refuses the scan and writes nothing; the unpaid policy
+applies to enrolled students (including online-only ones) whose fee is not covered. `MODE_MISMATCH` is
+always a warning.
+
+The scan window (F-43), student-centred scanning (D-OPS-3) and the "attended without enrollment or
+payment" report are separate, later work; the snapshot columns are what the report will read.
 
 **Errors**
 
 - 400 validation error
 - 400 `INVALID_ROLE_FOR_ATTENDANCE` (user is not a student)
+- 402 `SCAN_BLOCKED_UNPAID` (policy `BLOCK`, enrolled but the fee is not covered; nothing is written)
 - 403 `STUDENT_DEACTIVATED`
+- 403 `SCAN_BLOCKED_NOT_ENROLLED` (policy `BLOCK`, no active enrollment; nothing is written)
 - 404 `CLASS_SESSION_NOT_FOUND`
 - 404 `INSTITUTE_NOT_FOUND`
 - 404 `BARCODE_NOT_FOUND`
+- 409 `AMBIGUOUS_CODE` (the code matches more than one student; no attendance is written)
 - 409 `SESSION_INSTITUTE_MISMATCH`
+
+Structural refusals (identity, institute) are decided before any enrollment or fee check.
 
 ### POST `/zoom-webhook`
 
@@ -179,11 +223,11 @@ Zoom webhook endpoint for `meeting.participant_joined`. Uses upsert to handle re
 	"message": "Webhook processed."
 }
 ```
-*Note: Always returns 200 OK to Zoom to prevent webhook retries, even if the student or meeting isn't found.*
+*Note: A verified participant event returns 200 OK even if the student or meeting is not found.*
 
 **Zoom URL validation (endpoint.url_validation)**
 
-Zoom expects a raw response payload with `plainToken` and `encryptedToken` (no standard wrapper).
+Zoom expects a raw response payload with `plainToken` and `encryptedToken` (no standard wrapper). The token must contain 8–64 ASCII letters, digits, underscores or hyphens. Validation requests with either signature header must pass the same signature and timestamp checks as other events. Other events require both headers and a timestamp within five minutes. Requests that are not signature-verified (malformed, unsigned or invalid) are limited to 60 per minute per IP by default (`ZOOM_WEBHOOK_RATE_LIMIT_MAX` changes that); signature-verified events are not counted by this limit, but the global API limiter still applies. Re-run endpoint validation in Zoom staging after deployment and verify a real participant event before production deployment.
 
 ### GET `/session/:sessionId/reconciliation`
 
@@ -231,7 +275,8 @@ make concurrent/repeated application safe. Writes `ATTENDANCE_RECONCILED` to the
 
 ### POST `/manual`
 
-Manually mark attendance for a student (admin reconciliation fallback).
+Manually mark attendance for a student (admin reconciliation fallback). It records the same
+enrollment and fee snapshot on a new row as the entrance scan does, and is never refused for it.
 
 **Request body**
 
@@ -348,7 +393,14 @@ Get paginated attendance history across all sessions in a specific course.
 
 ### GET `/student/:userId`
 
-Get a student's attendance history. Students can only view their own history. Admins can view any student's history.
+Get a student's attendance history, newest first. Who sees what:
+
+- `SUPER_ADMIN` and `ADMIN`: any student, including a deactivated one.
+- `TEACHER`: only rows from sessions of courses they teach (other courses' rows are omitted, not refused).
+- `STUDENT`: only their own history.
+- `MARKER`: refused.
+
+The target must be an active-or-deactivated `STUDENT`; a staff id or an unknown id returns `404 USER_NOT_FOUND`, and a deactivated student is `404` for a teacher. Rows from deleted sessions are omitted. Each row carries only `user.id`, `user.name` and `user.indexNumber` for the student (no email or barcode) plus the session summary (`id`, `title`, `date`, `courseId`).
 
 **Query Parameters**
 
@@ -372,5 +424,6 @@ Get a student's attendance history. Students can only view their own history. Ad
 **Errors**
 
 - 401 unauthorized
+- 403 `FORBIDDEN_ROLE` (a role outside the table above, such as `MARKER`)
 - 403 `FORBIDDEN` (student attempting to view another student's history)
-- 404 `USER_NOT_FOUND`
+- 404 `USER_NOT_FOUND` (unknown id, not a student, or a deactivated student for a teacher)

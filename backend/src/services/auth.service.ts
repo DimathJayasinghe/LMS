@@ -1,11 +1,13 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import type { Role } from '@prisma/client';
 import crypto from 'crypto';
 import { prisma } from '../config/database';
 import { env } from '../config/env';
 import { AppError } from '../utils/app-error';
-import { BCRYPT_SALT_ROUNDS } from '../utils/constants';
 import { logger } from '../config/logger';
+import { registerSelf } from './self-registration.service';
+import type { RegisteredStudent } from './student-account.service';
 import type { RegisterInput, LoginInput } from '../schemas/auth.schema';
 import type { JwtPayload } from '../types/auth.types';
 
@@ -30,6 +32,9 @@ interface SafeUser {
   city: string | null;
   createdAt: Date;
   profileImage: string | null;
+  /** True after a staff-assisted reset: only the password change flow works until the user sets a new password. */
+  mustChangePassword: boolean;
+  organization?: { id: string; name: string; timezone: string } | null;
   /** Present on `/auth/me` — the caller's own account fields. */
   barcode?: string | null;
   setupCompleted?: boolean;
@@ -93,14 +98,6 @@ const hashToken = (token: string): string => {
   return crypto.createHash('sha256').update(token).digest('hex');
 };
 
-/**
- * The LMS QR (`User.barcode`) is issued to every student automatically —
- * derived from their already-unique `indexNumber`, so it's guaranteed
- * collision-free without a generate-and-retry loop. Admins can still
- * reassign it later via `PATCH /users/:id/barcode` (e.g. a lost card).
- */
-const formatLmsBarcode = (indexNumber: number): string => `LMS-${String(indexNumber).padStart(6, '0')}`;
-
 /** Strips sensitive fields from user objects before returning to client */
 const toSafeUser = (user: {
   id: string;
@@ -114,6 +111,7 @@ const toSafeUser = (user: {
   city: string | null;
   createdAt: Date;
   profileImage?: string | null;
+  mustChangePassword: boolean;
 }): SafeUser => ({
   id: user.id,
   indexNumber: user.indexNumber,
@@ -126,66 +124,33 @@ const toSafeUser = (user: {
   city: user.city,
   createdAt: user.createdAt,
   profileImage: user.profileImage ?? null,
+  mustChangePassword: user.mustChangePassword,
 });
 
 // ─── Public Service Methods ──────────────────────────────────
 
+/** What a registration answers with: enough to know the account exists and to print its card, nothing else. */
+export type RegisteredUser = Omit<RegisteredStudent, 'tokenVersion'>;
+
 /**
- * Registers a new student account.
- * Students register with deletedAt = null (active by default).
- * Role assignment is done by Super Admin later — all registrations default to STUDENT.
+ * Public student sign-up. The rules (owner switch, age and guardian, per-number cap) and the write live in
+ * `registerSelf`, shared with the front desk's walk-in path; this adds the sign-in.
  */
 export const register = async (
   data: RegisterInput,
-): Promise<{ user: SafeUser; tokens: AuthTokens }> => {
-  // Check for existing email (case-insensitive via schema transform)
-  const existingUser = await prisma.user.findUnique({
-    where: { email: data.email },
-  });
-
-  if (existingUser) {
-    throw new AppError('EMAIL_ALREADY_EXISTS', 409, 'An account with this email already exists.');
-  }
-
-  // Check NIC uniqueness if provided
-  if (data.nic) {
-    const existingNic = await prisma.user.findUnique({
-      where: { nic: data.nic },
-    });
-
-    if (existingNic) {
-      throw new AppError('NIC_ALREADY_EXISTS', 409, 'An account with this NIC already exists.');
+): Promise<{ user: RegisteredUser; tokens: AuthTokens }> => {
+  const { tokenVersion, ...user } = await registerSelf(data).catch((error: unknown) => {
+    if (error instanceof AppError && error.code === 'CODE_UNAVAILABLE') {
+      logger.warn({ email: data.email }, 'Registration refused: the generated LMS card is already held by another user.');
     }
-  }
-
-  const hashedPassword = await bcrypt.hash(data.password, BCRYPT_SALT_ROUNDS);
-
-  const created = await prisma.user.create({
-    data: {
-      email: data.email,
-      name: data.name,
-      password: hashedPassword,
-      phone: data.phone ?? null,
-      nic: data.nic ?? null,
-      address: data.address ?? null,
-      city: data.city ?? null,
-      // role defaults to STUDENT (schema default)
-      // deletedAt defaults to null (active)
-    },
+    throw error;
   });
 
-  // indexNumber is only known once autoincrement assigns it, so the LMS QR
-  // (derived from it) is a follow-up write, not part of the create() data.
-  const user = await prisma.user.update({
-    where: { id: created.id },
-    data: { barcode: formatLmsBarcode(created.indexNumber) },
-  });
+  const tokens = await issueTokenPair(user.id, user.role, tokenVersion);
 
-  const tokens = await issueTokenPair(user.id, user.role);
+  logger.info({ userId: user.id }, 'New student registered');
 
-  logger.info({ userId: user.id, email: user.email }, 'New student registered');
-
-  return { user: toSafeUser(user), tokens };
+  return { user, tokens };
 };
 
 /**
@@ -219,11 +184,25 @@ export const login = async (
     throw new AppError('INVALID_CREDENTIALS', 401, 'Invalid email or password.');
   }
 
-  const tokens = await issueTokenPair(user.id, user.role);
+  // The version is the one read with the credential: a reset or revocation that lands after this read leaves these tokens dead.
+  const tokens = await issueTokenPair(user.id, user.role, user.tokenVersion);
 
   logger.info({ userId: user.id }, 'User logged in');
 
   return { user: toSafeUser(user), tokens };
+};
+
+const revokeAfterReuse = async (userId: string): Promise<never> => {
+  // Revoke ALL tokens for this user as a security precaution.
+  await prisma.refreshToken.deleteMany({ where: { userId } });
+
+  logger.warn({ userId }, 'Refresh token reuse detected — all tokens revoked (possible theft)');
+
+  throw new AppError(
+    'REFRESH_TOKEN_REUSED',
+    401,
+    'Session compromised. All sessions have been revoked. Please log in again.',
+  );
 };
 
 /**
@@ -231,7 +210,9 @@ export const login = async (
  * This is the "silent refresh" flow from the plan doc (§1, JWT Expiration Trap).
  *
  * Security: if a stolen refresh token is reused after rotation, the entire
- * token family is revoked (all tokens for that user are deleted).
+ * token family is revoked (all tokens for that user are deleted). A presentation
+ * within REFRESH_REUSE_GRACE_SECONDS of the rotation is treated as a legitimate
+ * duplicate (several tabs, or a retried request) and gets a fresh pair instead.
  */
 export const refreshTokens = async (
   oldRefreshToken: string,
@@ -244,37 +225,8 @@ export const refreshTokens = async (
     throw new AppError('INVALID_REFRESH_TOKEN', 401, 'Invalid refresh token. Please log in again.');
   }
 
-  // Find the hashed token in the database
-  const hashedOldToken = hashToken(oldRefreshToken);
-  const storedToken = await prisma.refreshToken.findUnique({
-    where: { token: hashedOldToken },
-  });
-
-  if (!storedToken) {
-    // Token was already used or never existed — possible token theft.
-    // Revoke ALL tokens for this user as a security precaution.
-    await prisma.refreshToken.deleteMany({
-      where: { userId: decoded.userId },
-    });
-
-    logger.warn(
-      { userId: decoded.userId },
-      'Refresh token reuse detected — all tokens revoked (possible theft)',
-    );
-
-    throw new AppError(
-      'REFRESH_TOKEN_REUSED',
-      401,
-      'Session compromised. All sessions have been revoked. Please log in again.',
-    );
-  }
-
-  // Delete the old token (one-time use)
-  await prisma.refreshToken.delete({
-    where: { id: storedToken.id },
-  });
-
-  // Verify the user still exists and is active
+  // Account state first: a deactivated account or a token from before the last revocation must not rotate anything,
+  // and a stale token answers a plain 401. Only a current-version token with no row is treated as reuse (theft).
   const user = await prisma.user.findUnique({
     where: { id: decoded.userId },
   });
@@ -283,8 +235,59 @@ export const refreshTokens = async (
     throw new AppError('ACCOUNT_DEACTIVATED', 403, 'Account no longer active.');
   }
 
+  if ((decoded.tokenVersion ?? 0) !== user.tokenVersion) {
+    throw new AppError('INVALID_REFRESH_TOKEN', 401, 'Invalid refresh token. Please log in again.');
+  }
+
+  // Find the hashed token in the database
+  const hashedOldToken = hashToken(oldRefreshToken);
+  const storedToken = await prisma.refreshToken.findUnique({
+    where: { token: hashedOldToken },
+  });
+
+  if (!storedToken) {
+    // Token was never issued or has been deleted — possible token theft.
+    return revokeAfterReuse(decoded.userId);
+  }
+
+  const graceMs = env.REFRESH_REUSE_GRACE_SECONDS * 1000;
+  const now = new Date();
+  let rotatedAt = storedToken.rotatedAt;
+
+  if (rotatedAt === null) {
+    // First use: mark the row rotated. updateMany with the rotatedAt guard means
+    // two concurrent first uses cannot both win.
+    const { count } = await prisma.refreshToken.updateMany({
+      where: { id: storedToken.id, rotatedAt: null },
+      data: { rotatedAt: now },
+    });
+    if (count === 1) {
+      rotatedAt = now;
+    } else {
+      // Lost the race. Re-read to learn why: another request rotated it an instant
+      // ago (a duplicate), or the row is gone because a logout or revoke-all got
+      // there first. A vanished row must fail closed, never mint a new pair.
+      const current = await prisma.refreshToken.findUnique({ where: { token: hashedOldToken } });
+      if (!current || current.rotatedAt === null) {
+        throw new AppError('INVALID_REFRESH_TOKEN', 401, 'Invalid refresh token. Please log in again.');
+      }
+      rotatedAt = current.rotatedAt;
+    }
+  }
+
+  // The token we just rotated is at age 0 and always passes; a token rotated
+  // earlier must be inside the tolerance window, otherwise it is genuine reuse.
+  if (rotatedAt !== now && (graceMs === 0 || now.getTime() - rotatedAt.getTime() > graceMs)) {
+    return revokeAfterReuse(decoded.userId);
+  }
+
   // Issue a fresh token pair
-  const tokens = await issueTokenPair(user.id, user.role);
+  const tokens = await issueTokenPair(user.id, user.role, user.tokenVersion);
+
+  // Rotated rows older than the tolerance window can never be accepted again.
+  await prisma.refreshToken.deleteMany({
+    where: { userId: user.id, rotatedAt: { lt: new Date(now.getTime() - graceMs) } },
+  });
 
   return { user: toSafeUser(user), tokens };
 };
@@ -337,6 +340,8 @@ export const getMe = async (userId: string): Promise<SafeUser> => {
       nicBackUrl: true,
       emailChangedAt: true,
       passwordChangedAt: true,
+      mustChangePassword: true,
+      organization: { select: { id: true, name: true, timezone: true } },
     },
   });
 
@@ -350,6 +355,7 @@ export const getMe = async (userId: string): Promise<SafeUser> => {
   // check doesn't pay for a signed-URL round trip it doesn't need.
   return {
     ...toSafeUser(user),
+    organization: user.organization,
     barcode: user.barcode,
     setupCompleted: user.setupCompleted,
     nicFrontUploaded: Boolean(user.nicFrontUrl),
@@ -369,8 +375,9 @@ export const getMe = async (userId: string): Promise<SafeUser> => {
 export const issueTokenPair = async (
   userId: string,
   role: string,
+  tokenVersion: number,
 ): Promise<AuthTokens> => {
-  const payload: JwtPayload = { userId, role: role as JwtPayload['role'] };
+  const payload: JwtPayload = { userId, role: role as JwtPayload['role'], tokenVersion };
 
   const accessToken = signAccessToken(payload);
   const refreshToken = signRefreshToken(payload);
@@ -391,4 +398,25 @@ export const issueTokenPair = async (
 /** Deletes every refresh-token row for a user (used on password change). */
 export const revokeAllRefreshTokens = async (userId: string): Promise<void> => {
   await prisma.refreshToken.deleteMany({ where: { userId } });
+};
+
+/** What the per-request session check needs about an account; read by primary key on every authenticated request. */
+export const getSessionState = async (
+  userId: string,
+): Promise<{ role: Role; deletedAt: Date | null; tokenVersion: number; mustChangePassword: boolean } | null> =>
+  prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, deletedAt: true, tokenVersion: true, mustChangePassword: true },
+  });
+
+/**
+ * Checks the acting user's own password for a sensitive action (step-up). The value is only compared, never
+ * stored or logged. A wrong password is 403, not 401, because a 401 makes the browser end the session.
+ */
+export const verifyActorPassword = async (actorId: string, password: string): Promise<void> => {
+  const actor = await prisma.user.findUnique({ where: { id: actorId }, select: { password: true } });
+  const ok = actor ? await bcrypt.compare(password, actor.password) : false;
+  if (!ok) {
+    throw new AppError('ACTOR_PASSWORD_INVALID', 403, 'Your password is incorrect.');
+  }
 };

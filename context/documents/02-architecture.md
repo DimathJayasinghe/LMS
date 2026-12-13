@@ -177,11 +177,12 @@ These rules **must never be violated**. Every code review checks against this li
 
 ### 5.3 Server-Authoritative Time
 - All exam timers, deadlines, and expiration checks use **server time**, never `Date.now()` from the client.
-- Frontend timers are purely visual countdowns.
+- Frontend timers are purely visual countdowns. The exam page measures how far the device clock is from the server (the public `GET /health` timestamp, refreshed every five minutes) and shows the countdown and fires the early submit on server time, so a fast or slow device clock moves neither.
 
 ### 5.4 Idempotent Mutations
 - All high-stakes `POST` routes (payments, mark finalization, account activation) require an `Idempotency-Key` header.
 - Backed by the `IdempotencyRecord` table plus a Redis `SET NX` lock that closes the TOCTOU race window (see the two-layer pattern in `Guides_And_Summeries/improvements_summary.md`).
+- A uniqueness rule that spans several tables (for example a scan code across `User.barcode` and `StudentBarcode`) cannot be a database constraint, so every writer checks it inside one transaction after `withAdvisoryLock` (`backend/src/utils/advisory-lock.ts`; key `namespace:organizationId:key`) and reuses the one guard (`scan-code.service.ts`). Do not add inline `pg_advisory_xact_lock(hashtextextended(<id>, 0))` calls.
 
 ### 5.5 Soft Deletes Only
 - Models with child relations (ClassSession, Exam) use a nullable `deletedAt` timestamp — never hard delete.
@@ -216,7 +217,7 @@ Once its foundation steps land, every review also checks:
 - Provider credentials, R2 keys, Redis keys, SSE channels and job payloads are organization-scoped; webhooks identify the organization before verifying signatures.
 - A table-driven tenant-isolation test covers every new route.
 
-M1 (2026-11-19) added the `Organization` table, the default row and a nullable `organizationId` on every model, with a registry test and a CI tenant integrity check. Until M2–M3 land the system has exactly one organization and no query filters by it, and new code should not add anything that would block these steps (for example new global uniques on user-visible values until M3; until M5 hand-built storage and cache keys; until M4 new provider-credential reads from env; M4–M7 wait for a second organization).
+M1 (2026-11-19) added the `Organization` table, the default row and a nullable `organizationId` on every model, with a registry test and a CI tenant integrity check. Until M2–M3 land the system has exactly one organization and most queries are not yet tenant-scoped, and new code should not add anything that would block these steps (for example new global uniques on user-visible values until M3; until M5 hand-built storage and cache keys; until M4 new provider-credential reads from env; M4–M7 wait for a second organization).
 
 ---
 
@@ -239,10 +240,10 @@ M1 (2026-11-19) added the `Organization` table, the default row and a nullable `
 |-------|-----------|
 | Transport | HTTPS everywhere (Vercel TLS + nginx/Let's Encrypt on the VPS) |
 | Authentication | JWT access token (15 min) + refresh token (7 days), both in HTTP-only cookies |
-| Refresh tokens | Hashed (SHA-256) before DB storage; rotated on use; reuse detection revokes the whole family |
+| Refresh tokens | Hashed (SHA-256) before DB storage; rotated on use (row marked `rotatedAt`); reuse beyond a short tolerance (`REFRESH_REUSE_GRACE_SECONDS`, default 10 s) revokes the whole family; the access cookie outlives the JWT and the frontend refreshes silently (`proxy.ts` → `/auth/session`, single flight) |
 | Authorization | Role-based middleware guard (`requireRole('SUPER_ADMIN', 'ADMIN')`) gates by the **caller's** role only; course-scoped content (exams/videos/submissions/sessions) additionally requires `assertCourseAccess` in the service layer so a `TEACHER` is scoped to courses they actually teach — see CLAUDE.md's "Auth & authorization" section. The unused per-user `Permission` model is removed (D-IDENTITY-4) |
 | Input Validation | Zod schemas in middleware — reject before reaching the controller |
-| Rate Limiting | `express-rate-limit` with Redis store (auth routes tightened to 10/min/IP) |
+| Rate Limiting | `express-rate-limit` with Redis store: global per verified user or anonymous address; separate login account/address, login address, registration address and refresh user/address buckets |
 | HTTP Hardening | Helmet.js on all responses |
 | CORS | Strict origin whitelist (`academylms.com` only), `credentials: true` |
 | Secrets | Kept in `backend/.env` on the VPS (never committed); loaded via Docker `env_file` |
@@ -257,12 +258,12 @@ Teachers deliver classes **live through the site** and publish **recorded classe
 > **Local development:** DRM exists only with a real Bunny Stream library. The offline stack will replace Bunny with a **planned** local video driver (not yet implemented) that emulates the upload/webhook/embed contract and has **no copy protection** ([16-local-development.md](./16-local-development.md)). Verify DRM and token behaviour against real Bunny before launch.
 
 **Access gate (applies to both live and recorded):**
-- The requesting user must be authenticated, have an **active `Enrollment`** in the course, and have the **current month paid** (`Payment.status = SUCCESS` for `paymentMonth`). The service layer checks this before issuing any stream token.
+- The requesting user must be authenticated, have an **active `Enrollment`** in the course, and be covered by a SUCCESS payment for the organization billing month or the configured grace rule (default: first 10 days with the previous month paid). The service layer checks this before issuing any stream token.
 - Access decisions live in the service layer — no signed URL or SDK signature is ever handed out without passing the gate.
 
 **Recorded classes (Bunny.net Stream, embedded in the site):**
 - Playback uses Bunny's **token-authenticated iframe embed**. The backend (`getSignedBunnyEmbedUrl` in `utils/bunny.ts`) signs `SHA256(tokenKey + videoId + expires)` with the library's token authentication key and returns an embed URL that expires after `BUNNY_TOKEN_TTL_SECONDS` (4 hours). A URL that has expired, or that was altered, is refused by Bunny. **The token is not bound to an IP address**: an earlier design bound HLS tokens to `req.ip`, and that function (`generateBunnyStreamUrl`) is now unused and should be deleted in the next code-alignment pass.
-- **No public Bunny library**; the raw `bunnyVideoId` is never exposed to the client without a fresh token, and the token is only issued after the access gate passes and the video is `READY`.
+- **No public Bunny library**; the raw `bunnyVideoId` is never sent to students as a metadata field (the signed embed URL they receive contains it, and is useless without its token), and the token is only issued after the access gate passes and the video is `READY`. Recording reads (list, metadata, stream) are limited to enrolled students, the owning teacher and the owner by one access function (`assertRecordingAccess` in `video.service.ts`) behind route-level role guards; front-desk and marker accounts get `403 FORBIDDEN_ROLE`, and teacher or owner stream opens are written to the audit log (`RECORDING_STREAM_STAFF`).
 - **DRM**: MediaCage DRM is a library-level setting in the Bunny dashboard ("enable if the plan allows" in the July design). It cannot be confirmed from code, so treat it as unverified until checked in staging. Token protection works without it. The Bunny key currently configured is documented as invalid, so real playback has not been proven end to end.
 - **Per-student watermark overlay** (student name + index number) rendered over the player and repositioned on an interval — a deterrent against screen-record redistribution, not a guarantee.
 - Webhooks from Bunny are verified by HMAC over the raw body using the read-only API key (see `verifyBunnyWebhookSignature`).
@@ -298,3 +299,7 @@ never a raw zoom.us link) and `LiveClassRoom` at `/classes/[classId]/live/[sessi
 `context/frontend/06-frontend-roadmap.md` for the packaging notes (React 19 peer-dep override, private
 `@zoom/download-manager` stub). Verified against the full production container stack via a downstream Prisma
 fixture (Zoom credentials are still placeholders) — see that doc's entry for what was and wasn't exercised.
+
+### Organization settings and billing clock
+
+`OrganizationSetting` holds owner changes keyed by organization and registry key. Missing rows use typed registry defaults; only `SUPER_ADMIN` can edit, and changes and audit rows commit together. Reads use a per-request memo with no shared cache. Billing months and grace use `Organization.timezone` (default `Asia/Colombo`); setting `fees.graceDays` to 0 restores the strict monthly gate.
