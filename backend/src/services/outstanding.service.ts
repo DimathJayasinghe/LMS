@@ -1,4 +1,5 @@
 import { PaymentStatus, Prisma, Role } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { billingMonthOf, monthStartInTz, shiftMonth } from '@/utils/org-time';
@@ -91,7 +92,7 @@ export const assertMonthStarted = (month: string, currentMonth: string): void =>
 export const listOutstanding = async (actor: AuthenticatedUser, query: OutstandingQuery): Promise<OutstandingList> => {
   assertCanReadOutstanding(actor);
   const { organizationId, timezone } = await organizationClockForUser(actor.userId);
-  const now = new Date();
+  const now = await getNow(organizationId);
   const month = query.month ?? billingMonthOf(now, timezone);
   assertMonthStarted(month, billingMonthOf(now, timezone));
 

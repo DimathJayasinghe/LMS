@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Role } from '@prisma/client';
 
-const { enrollmentFindFirst, paymentFindFirst, markerAssignmentFindUnique, markerAssignmentFindFirst, examFindUnique, participantFindUnique, userFindUnique, settingsFindUnique, grantFindMany } = vi.hoisted(() => ({
+const { getNow, enrollmentFindFirst, paymentFindFirst, markerAssignmentFindUnique, markerAssignmentFindFirst, examFindUnique, participantFindUnique, userFindUnique, settingsFindUnique, grantFindMany } = vi.hoisted(() => ({
+	getNow: vi.fn(),
 	grantFindMany: vi.fn(),
 	enrollmentFindFirst: vi.fn(),
 	paymentFindFirst: vi.fn(),
@@ -12,6 +13,8 @@ const { enrollmentFindFirst, paymentFindFirst, markerAssignmentFindUnique, marke
 	userFindUnique: vi.fn(),
 	settingsFindUnique: vi.fn(),
 }));
+
+vi.mock('@/services/clock.service', () => ({ getNow }));
 
 vi.mock('@/config/database', () => ({
 	prisma: {
@@ -38,6 +41,7 @@ beforeEach(() => {
 	participantFindUnique.mockReset();
 	userFindUnique.mockReset().mockResolvedValue({ organizationId: 'org', organization: { timezone: 'Asia/Colombo' } });
 	settingsFindUnique.mockReset().mockResolvedValue(null);
+	getNow.mockReset().mockImplementation(async () => new Date());
 });
 
 describe('assertStudentExamStartAccess', () => {
@@ -152,6 +156,15 @@ describe('assertStudentContentAccess', () => {
 			},
 			select: { id: true },
 		});
+	});
+
+	it('asks about the billing month of the clock, not of the machine', async () => {
+		getNow.mockResolvedValue(new Date('2026-12-11T06:00:00Z'));
+		enrollmentFindFirst.mockResolvedValue({ id: 'enrollment-1' });
+		paymentFindFirst.mockResolvedValue(null);
+
+		await expect(assertStudentContentAccess(student, 'course-1', { requirePaid: true })).rejects.toMatchObject({ code: 'PAYMENT_REQUIRED' });
+		expect(paymentFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ paymentMonth: '2026-12' }) }));
 	});
 
 	it('allows paid content only after both enrollment and payment checks pass', async () => {

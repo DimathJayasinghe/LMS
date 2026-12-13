@@ -1,4 +1,5 @@
 import { ClassType, PaymentStatus, Role } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { ATTENDED_STATUSES } from '@/utils/attendance-status';
@@ -56,7 +57,7 @@ export const listRoster = async (courseId: string, actor: AuthenticatedUser, pag
   const [showPaidState, window, pageSize] = await Promise.all([
     setting('roster.showPaidState'), setting('roster.attendanceWindowSessions'), setting('roster.pageSize'),
   ]);
-  const now = new Date();
+  const now = await getNow(organizationId);
 
   const where = { courseId, organizationId, isActive: true, user: { deletedAt: null } };
   const [enrollments, count] = await Promise.all([

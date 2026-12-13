@@ -1,4 +1,5 @@
 import { ClassType, EnrollmentScanState } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { assertOwner } from '@/services/console-access';
 import { organizationClockForUser } from '@/services/organization-clock.service';
@@ -46,7 +47,7 @@ export const getAttendancePanel = async (actor: AuthenticatedUser): Promise<Atte
   assertOwner(actor);
   const { organizationId, timezone } = await organizationClockForUser(actor.userId);
   const lookbackDays = await createSettingsReader(organizationId)('console.lookbackDays');
-  const date = colomboDayOf(new Date(), timezone);
+  const date = colomboDayOf(await getNow(organizationId), timezone);
   const today = dayRangeInTz(date, timezone);
 
   const sessions = await prisma.classSession.findMany({

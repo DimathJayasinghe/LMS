@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { AppError } from '@/utils/app-error';
 import { billingMonthOf, colomboDayOf, shiftDay } from '@/utils/org-time';
 import { CASH_MAX_RANGE_DAYS, listCashDays, listCashTallies } from '@/services/cash-list.service';
@@ -35,7 +36,7 @@ export interface CashPanel {
 export const getCashPanel = async (actor: AuthenticatedUser, query: { date?: string }): Promise<CashPanel> => {
   assertOwner(actor);
   const { organizationId, timezone } = await organizationClockForUser(actor.userId);
-  const today = colomboDayOf(new Date(), timezone);
+  const today = colomboDayOf(await getNow(organizationId), timezone);
   const date = query.date ?? today;
   if (date > today) throw new AppError('DAY_IN_FUTURE', 400, 'That day has not happened yet.');
 
@@ -73,8 +74,9 @@ export interface OwingPanel {
 export const getOwingPanel = async (actor: AuthenticatedUser, query: { month?: string }): Promise<OwingPanel> => {
   assertOwner(actor);
   const { organizationId, timezone } = await organizationClockForUser(actor.userId);
-  const month = query.month ?? billingMonthOf(new Date(), timezone);
-  assertMonthStarted(month, billingMonthOf(new Date(), timezone));
+  const currentMonth = billingMonthOf(await getNow(organizationId), timezone);
+  const month = query.month ?? currentMonth;
+  assertMonthStarted(month, currentMonth);
 
   const scope = { organizationId, timezone, month };
   const [courses, students] = await Promise.all([owingByCourse(scope), owingStudents(scope)]);

@@ -1,4 +1,5 @@
 import { Role, type Prisma } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
@@ -142,8 +143,9 @@ export const handOverOrphaned = async (
   const setting = createSettingsReader(organizationId);
   const [lookaheadDays, defaultMonth] = await Promise.all([setting('identity.handoverLookaheadDays'), setting('handover.defaultEffectiveMonth')]);
 
+  const now = await getNow(organizationId);
   return prisma.$transaction(async (tx) => {
-    const handedOver = await applyHandover(tx, { id, organizationId }, input, { lookaheadDays, now: new Date(), required: true, refuseOpenMarking: false });
+    const handedOver = await applyHandover(tx, { id, organizationId }, input, { lookaheadDays, now, required: true, refuseOpenMarking: false });
     if (handedOver.length > 0) {
       await logInTransaction(tx, {
         action: AUDIT_ACTION.CLASSES_HANDED_OVER,

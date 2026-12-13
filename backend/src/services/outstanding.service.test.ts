@@ -3,7 +3,7 @@ import { PaymentStatus, Prisma, Role } from '@prisma/client';
 
 const m = vi.hoisted(() => ({
   enrollmentFindMany: vi.fn(), enrollmentCount: vi.fn(), enrollmentGroupBy: vi.fn(), paymentFindMany: vi.fn(), courseFindMany: vi.fn(),
-  clock: vi.fn(), settings: {} as Record<string, unknown>,
+  clock: vi.fn(), now: vi.fn(), settings: {} as Record<string, unknown>,
 }));
 
 vi.mock('@/config/database', () => ({
@@ -15,6 +15,7 @@ vi.mock('@/config/database', () => ({
 }));
 vi.mock('@/services/settings.service', () => ({ createSettingsReader: () => async (key: string) => m.settings[key] }));
 vi.mock('@/services/organization-clock.service', () => ({ organizationClockForUser: m.clock }));
+vi.mock('@/services/clock.service', () => ({ getNow: m.now }));
 
 import { countOutstanding, listOutstanding, outstandingWhere, owingByCourse, owingStudents } from './outstanding.service';
 
@@ -34,6 +35,7 @@ beforeEach(() => {
   at('2026-11-20T06:00:00Z'); // 20 November, 11:30 in Colombo: past grace
   vi.resetAllMocks();
   m.clock.mockResolvedValue({ organizationId: 'org', timezone: 'Asia/Colombo' });
+  m.now.mockImplementation(async () => new Date());
   m.settings = { 'fees.arrearsReportMonths': 3, 'fees.graceDays': 10, 'fees.graceRequiresPreviousMonthPaid': true };
   m.enrollmentFindMany.mockResolvedValue([row()]);
   m.enrollmentCount.mockResolvedValue(1);
@@ -89,6 +91,12 @@ describe('month handling', () => {
     at('2026-11-30T19:00:00Z'); // 1 December in Colombo
     const result = await listOutstanding(desk, {});
     expect(result.month).toBe('2026-12');
+  });
+
+  it('takes the month from the clock, not the machine: the test clock on 1 December moves the current month on', async () => {
+    m.now.mockResolvedValue(new Date('2026-11-30T19:00:00Z'));
+    await expect(listOutstanding(desk, {})).resolves.toMatchObject({ month: '2026-12' });
+    expect(m.now).toHaveBeenCalledWith('org');
   });
 
   it('refuses a month that has not started yet, before reading enrollments', async () => {

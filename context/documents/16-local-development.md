@@ -41,6 +41,7 @@ real provider.
 | Redis / queues | Redis container | Same Redis container | — | Done |
 | File storage | Cloudflare R2 (`STORAGE_DRIVER=r2`) | RustFS, an S3-compatible server in Docker (`STORAGE_DRIVER=local`) | `STORAGE_DRIVER` | **Done** |
 | SMS | Notify.lk (`SMS_DRIVER=notify`) | Writes the message to the worker log; the `SmsLog` row becomes `SENT` (`SMS_DRIVER=log`) | `SMS_DRIVER` | **Done** |
+| Clock | The system clock (`CLOCK_DRIVER=system`) | A clock you can move to any day, to test the grace days and the month boundary without waiting (`CLOCK_DRIVER=offset`) | `CLOCK_DRIVER` | **Done** |
 | Video | Bunny Stream (DRM) | Local video service: TUS upload, no DRM | `VIDEO_DRIVER` | Planned |
 | Payments | PayHere | PayHere sandbox with a tunnel today; a local mock checkout that posts a correctly signed notify is planned | `PAYHERE_DRIVER` | Planned |
 | Live class | Zoom | Mock meeting creation only; joining a meeting needs real Zoom | `ZOOM_DRIVER` | Planned |
@@ -75,6 +76,36 @@ The worker logs `SMS (log driver, not delivered)` with the recipient and rendere
 only the HTTP call to Notify.lk is skipped. Recipient and message validation still apply. A `SENT` row
 therefore does **not** prove delivery when the log driver is active; it only exists offline.
 
+### 2.3 Clock (`CLOCK_DRIVER=offset`)
+
+Set the clock to a moment, then use the app as usual: `npm run dev:set-clock -- 2026-12-11T08:00:00+05:30`, or in the
+compose stack `docker compose exec backend node dist/scripts/dev-set-clock.js 2026-12-11T08:00:00+05:30`
+(`-- --reset` or `--reset` returns to real time). The moment needs a zone, so the same command sets the same clock on every
+machine, and may be at most ten years from now. The clock keeps running from the moment you set. The script refuses to
+run in production and when `CLOCK_DRIVER` is not `offset`, so it can never be set to something that does nothing.
+
+The offset is one `OrganizationSetting` row (`dev.clockOffsetMs`) that is not in the settings registry, so the owner's
+settings screen and API cannot see or change it; the API and the worker read the same row and always agree. With
+`CLOCK_DRIVER=system` (the default, and the only value production accepts) the row is ignored and never read.
+
+Every decision that depends on the date reads the clock through `getNow()` (`backend/src/services/clock.service.ts`);
+time that is only recorded, or compared with time the database recorded, stays on the real clock:
+
+| Moves with the clock | Stays on real time |
+|----------------------|--------------------|
+| The billing month and grace days (coverage, scan at the door, content gate, financial report, owing lists, fee reminders, bulk upload advance limit) | Audit rows, `createdAt` and other stamps the database writes |
+| The day a payment was collected (`collectedAt`) and the cash day lists and counts, so a day's cash matches the day on the clock | The time a cash day was reconciled |
+| The scan day, the scan time and `lastSeenAt` on a door scan; roster paid state; the owner console's today and month | Video watch attendance, Zoom join times, the SMS panel (its counts compare with the time the log was written) |
+| Upcoming sessions (public timetable, a learner's upcoming classes), weekly session generation in the worker, the hand-over look-ahead | Token and presigned-link lifetimes, rate-limit windows, cooldowns (password and email change), password-reset counts, the per-number registration cap, refresh-token reuse |
+| | **Exams, submissions, course module release and marker groups**: their start, lock, deadline and release checks compare with times the app records, so moving only some of them would mix two clocks. They stay on real time in this release |
+
+Reminder caps count notifications by the time the database wrote them, so with the clock moved a reminder sent while
+testing may not count towards the cap of the month on the clock. Test the day-of-month rule, not the cap, with the clock.
+
+Set the clock **before** creating sessions or payments for the day you are testing, and create the data relative to
+the clock: sessions are generated from "today" on the clock, a payment you want to count for the month on the clock has
+that month as its `paymentMonth`.
+
 ---
 
 ## 3. What local drivers do not give you
@@ -95,7 +126,7 @@ therefore does **not** prove delivery when the log driver is active; it only exi
 ## 4. Production guard
 
 A local or mock driver is a deployment-time choice for development. In `backend/src/config/env.ts`, when
-`NODE_ENV=production`, the process **exits at boot** if any driver is not the real provider, before it
+`NODE_ENV=production`, the process **exits at boot** if any driver is not the real provider (including `CLOCK_DRIVER=offset`), before it
 checks provider credentials (`findLocalDrivers` in `backend/src/config/drivers.ts`). Tests cover the
 default values, the accepted local values, the production refusal and the rejection of unknown values.
 

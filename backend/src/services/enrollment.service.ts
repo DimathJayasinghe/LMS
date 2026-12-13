@@ -7,6 +7,7 @@
 // re-enrolling a previously cancelled row reactivates it instead of duplicating.
 
 import { Prisma, Role } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
@@ -185,7 +186,7 @@ export const listMyLearningCourses = async (userId: string) => {
 	]);
 
 	const lastSeenByCourse = new Map(progressRows.map((row) => [row.courseId, row.lastSeenAt]));
-	const now = new Date();
+	const now = await getNow();
 
 	return enrollments.map((enrollment) => {
 		const lastSeenAt = lastSeenByCourse.get(enrollment.courseId) ?? enrollment.createdAt;

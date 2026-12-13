@@ -1,4 +1,5 @@
 import { Role, type Prisma } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { assertOwner } from '@/services/console-access';
 import { orphanedCourseWhere } from '@/services/handover-dependencies.service';
@@ -45,7 +46,7 @@ const classes = async (where: Prisma.CourseWhereInput): Promise<SetupList> => {
 export const getSetupPanel = async (actor: AuthenticatedUser): Promise<SetupPanel> => {
   assertOwner(actor);
   const { organizationId, timezone } = await organizationClockForUser(actor.userId);
-  const year = Number(colomboDayOf(new Date(), timezone).slice(0, 4));
+  const year = Number(colomboDayOf(await getNow(organizationId), timezone).slice(0, 4));
 
   const [orphanedClasses, oldBatches, studentsWithoutPhone] = await Promise.all([
     classes(orphanedCourseWhere(organizationId)),

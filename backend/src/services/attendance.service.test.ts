@@ -11,6 +11,7 @@ const {
 	attendanceFindMany,
 	attendanceCount,
 	evaluateScan,
+	getNow,
 } = vi.hoisted(() => ({
 	classSessionFindUnique: vi.fn(),
 	courseFindUnique: vi.fn(),
@@ -21,8 +22,10 @@ const {
 	attendanceFindMany: vi.fn().mockResolvedValue([]),
 	attendanceCount: vi.fn().mockResolvedValue(0),
 	evaluateScan: vi.fn(),
+	getNow: vi.fn(),
 }));
 
+vi.mock('@/services/clock.service', () => ({ getNow }));
 vi.mock('@/services/scan-context.service', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@/services/scan-context.service')>()),
 	evaluateScan,
@@ -76,6 +79,7 @@ beforeEach(() => {
 	userFindUnique.mockReset().mockResolvedValue(student);
 	attendanceUpsert.mockReset().mockResolvedValue({ id: 'attendance-1', user: { name: 'Nimal Perera', indexNumber: 42, profileImage: 'https://cdn.example/p.jpg' } });
 	evaluateScan.mockReset().mockResolvedValue({ context: enrolledPaid, block: null });
+	getNow.mockReset().mockImplementation(async () => new Date());
 	attendanceFindMany.mockClear();
 	attendanceCount.mockClear();
 });
@@ -385,6 +389,19 @@ describe('scanBarcode - enrollment and fee state at the door', () => {
 			organizationId: 'org-1',
 			now: expect.any(Date),
 		});
+	});
+
+	it('judges the scan by the clock and stamps it with the same moment', async () => {
+		const moment = new Date('2026-12-11T03:00:00Z');
+		getNow.mockResolvedValue(moment);
+
+		await scanBarcode(scanInput);
+
+		expect(getNow).toHaveBeenCalledWith('org-1');
+		expect(evaluateScan).toHaveBeenCalledWith(expect.objectContaining({ now: moment }));
+		const { create, update } = attendanceUpsert.mock.calls[0]![0];
+		expect(create).toMatchObject({ scannedAt: moment, lastSeenAt: moment });
+		expect(update.lastSeenAt).toBe(moment);
 	});
 
 	it('snapshots the state, the fee and the institute on the first scan', async () => {

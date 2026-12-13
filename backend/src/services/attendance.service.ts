@@ -1,4 +1,5 @@
 import { AttendanceSource, Prisma, Role } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { logger } from '@/config/logger';
@@ -134,7 +135,7 @@ export const scanBarcode = async (input: ScanBarcodeInput): Promise<ScanResult> 
   }
 
   // The door warns about enrollment and fees and records them; only the organization's policies refuse.
-  const now = new Date();
+  const now = await getNow(session.organizationId);
   const { context, block } = await evaluateScan({ studentId: student.id, courseId: session.courseId, organizationId: session.organizationId, now });
   assertScanAllowed(block);
 
@@ -253,7 +254,7 @@ export const markManualAttendance = async (input: ManualAttendanceInput): Promis
   }
 
   // A staff mark is never refused for enrollment or fees; the state is only recorded, as at the door.
-  const now = new Date();
+  const now = await getNow(session.organizationId);
   const { context } = await evaluateScan({ studentId: input.userId, courseId: session.courseId, organizationId: session.organizationId, now });
 
   return prisma.attendance.upsert({
@@ -273,7 +274,7 @@ export const markManualAttendance = async (input: ManualAttendanceInput): Promis
       paidAtScan: context.paidThisMonth,
     },
     update: {
-      lastSeenAt: new Date(),
+      lastSeenAt: now,
       source: AttendanceSource.MANUAL,
     },
     select: attendanceWithRelationsSelect,

@@ -1,4 +1,5 @@
 import { PaymentMethod, PaymentStatus, Prisma, Role } from '@prisma/client';
+import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { logger } from '@/config/logger';
 import { AppError } from '@/utils/app-error';
@@ -65,7 +66,7 @@ export const bulkUploadPayments = async (
 
   const rows = await parseBulkWorkbook(file, maxRows);
   const { enrollments, payments } = await loadBulkContext(organizationId, rows);
-  const plan = planBulkRows({ rows, enrollments, payments, lastAllowedMonth: shiftMonth(billingMonthOf(new Date(), timezone), advanceMonths) });
+  const plan = planBulkRows({ rows, enrollments, payments, lastAllowedMonth: shiftMonth(billingMonthOf(await getNow(organizationId), timezone), advanceMonths) });
 
   const created = plan.actions.filter((action) => action.kind === 'create').length;
   const outcome = { dryRun: options.dryRun, total: rows.length, created, updated: plan.actions.length - created, errors: plan.errors };

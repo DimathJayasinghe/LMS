@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma, Role } from '@prisma/client';
 
-const m = vi.hoisted(() => ({ clock: vi.fn(), days: vi.fn(), findMany: vi.fn(), settings: {} as Record<string, unknown> }));
+const m = vi.hoisted(() => ({ clock: vi.fn(), now: vi.fn(), days: vi.fn(), findMany: vi.fn(), settings: {} as Record<string, unknown> }));
 
 vi.mock('@/config/database', () => ({ prisma: { cashTally: { findMany: m.findMany } } }));
 vi.mock('@/services/organization-clock.service', () => ({ organizationClockForUser: m.clock }));
+vi.mock('@/services/clock.service', () => ({ getNow: m.now }));
 vi.mock('@/services/settings.service', () => ({ createSettingsReader: () => async (key: string) => m.settings[key] }));
 vi.mock('@/services/cash-report.service', () => ({ queryCashDays: m.days }));
 
@@ -29,6 +30,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   m.settings = { 'tally.varianceFlagAmount': 0, 'tally.enabled': true };
   m.clock.mockResolvedValue({ organizationId: 'org', timezone: 'Asia/Colombo' });
+  m.now.mockImplementation(async () => new Date());
   m.days.mockResolvedValue([]);
   m.findMany.mockResolvedValue([]);
 });
@@ -63,6 +65,12 @@ describe('who may read cash', () => {
 });
 
 describe('the day range', () => {
+  it('ends the default range on the clock\'s day, not the machine\'s', async () => {
+    m.now.mockResolvedValue(new Date('2026-12-02T10:00:00Z'));
+    await expect(listCashDays(owner, {})).resolves.toMatchObject({ from: '2026-11-26', to: '2026-12-02' });
+    expect(m.now).toHaveBeenCalledWith('org');
+  });
+
   it('defaults to the last seven Colombo days ending today', async () => {
     const result = await listCashDays(owner, {});
     expect(result).toMatchObject({ from: '2026-11-14', to: '2026-11-20' });
