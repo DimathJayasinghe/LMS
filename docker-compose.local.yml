@@ -8,6 +8,7 @@
 #   - NODE_ENV=development, because the backend refuses local drivers in production
 #   - STORAGE_DRIVER=local : an S3-compatible server (RustFS) instead of Cloudflare R2
 #   - SMS_DRIVER=log       : SMS is written to the worker log instead of Notify.lk
+#   - CLOCK_DRIVER=offset  : the date can be moved for testing (npm run dev:set-clock); the API and worker share it
 # Never use this file on the production VPS.
 
 services:
@@ -51,6 +52,7 @@ services:
       NODE_ENV: development
       STORAGE_DRIVER: local
       SMS_DRIVER: log
+      CLOCK_DRIVER: offset
       R2_ENDPOINT: http://storage:9000
       R2_PRESIGN_ENDPOINT: http://localhost:9000
       R2_ACCESS_KEY_ID: lmsdev

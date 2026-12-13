@@ -1,7 +1,7 @@
 import './load-env-file';
 import { z } from 'zod';
 import { RATE_LIMIT_GLOBAL_MAX, RATE_LIMIT_AUTH_MAX } from '../utils/constants';
-import { SMS_DRIVERS, STORAGE_DRIVERS, findLocalDrivers } from './drivers';
+import { CLOCK_DRIVERS, SMS_DRIVERS, STORAGE_DRIVERS, findLocalDrivers } from './drivers';
 
 const resolvedEnv = {
   ...process.env,
@@ -47,6 +47,7 @@ const envSchema = z.object({
   // offline Docker development only and are refused in production (see below).
   STORAGE_DRIVER: z.enum(STORAGE_DRIVERS).default('r2'),
   SMS_DRIVER: z.enum(SMS_DRIVERS).default('notify'),
+  CLOCK_DRIVER: z.enum(CLOCK_DRIVERS).default('system'),
 
   // Cloudflare R2 (Exam PDFs)
   // Optional at boot — validated at runtime when presigned URLs are generated.
