@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/DimathJayasinghe/LMS/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/DimathJayasinghe/LMS/actions/workflows/ci.yml)
 
+[![Watch the demo](https://img.shields.io/badge/%E2%96%B6%20Watch%20the%20demo-13%20walkthroughs%20for%20every%20role-111111?style=for-the-badge)](demo/DEMO.md)
+
 Learning Management System for Sri Lankan tuition institutes (A/L and similar classes). Built for **one organization first** (several teachers across multiple subjects) and being made **multi-tenant ready** so more institutes can be onboarded later. Still in development and not hosted yet. Built to run **cheaply on one small VPS** — no Kubernetes, no auto-scaling.
 
 ## Features
