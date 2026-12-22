@@ -1,7 +1,7 @@
 import './load-env-file';
 import { z } from 'zod';
 import { RATE_LIMIT_GLOBAL_MAX, RATE_LIMIT_AUTH_MAX } from '../utils/constants';
-import { CLOCK_DRIVERS, SMS_DRIVERS, STORAGE_DRIVERS, VIDEO_DRIVERS, findLocalDrivers } from './drivers';
+import { CLOCK_DRIVERS, SMS_DRIVERS, PAYHERE_DRIVERS, STORAGE_DRIVERS, VIDEO_DRIVERS, findLocalDrivers } from './drivers';
 
 const resolvedEnv = {
   ...process.env,
@@ -49,6 +49,7 @@ const envSchema = z.object({
   SMS_DRIVER: z.enum(SMS_DRIVERS).default('notify'),
   CLOCK_DRIVER: z.enum(CLOCK_DRIVERS).default('system'),
   VIDEO_DRIVER: z.enum(VIDEO_DRIVERS).default('bunny'),
+  PAYHERE_DRIVER: z.enum(PAYHERE_DRIVERS).default('payhere'),
   // Where VIDEO_DRIVER=local keeps uploaded files. Empty means a folder under the system temp directory.
   LOCAL_VIDEO_DIR: z.string().default(''),
 

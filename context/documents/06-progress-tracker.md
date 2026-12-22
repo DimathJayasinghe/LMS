@@ -39,7 +39,8 @@
 - [x] **SMS** (`SMS_DRIVER=log`): the worker logs the message and marks `SmsLog` `SENT`.
 - [x] **Clock** (`CLOCK_DRIVER=offset`, Wave 1b Task 3, #129, released in v0.3.0): `npm run dev:set-clock -- <moment with a zone>` moves the date the app decides by (billing month, grace days, scan day, session generation) through `getNow()`; the offset is one settings row outside the registry, shared by the API and the worker, and production refuses the driver. See doc 16 section 2.3 for what moves and what stays on real time.
 - [x] **Video** (`VIDEO_DRIVER=local`, Wave 1b Task 1, #133, unreleased): recordings upload to a minimal TUS endpoint on the backend (resumable, authorized per video), `npm run dev:finish-video -- <local video id>` posts the signed webhook to the existing route so the row becomes `READY`, and the same enrolment and paid-month gate then returns a same-origin signed playback link (a plain `<video>` page, no DRM). Production refuses the driver at boot and the `/api/dev` routes are never mounted there. The dev nginx snippet lifts the 10 MB limit for uploads and lets the site frame the player. See doc 16 section 2.4; the player does not speak Player.js, so watch-time attendance is not exercised offline.
-- [ ] **PayHere** local mock checkout that reuses `utils/payhere.ts` signing; **Zoom** mock meeting creation (joining needs real Zoom).
+- [x] **PayHere** (`PAYHERE_DRIVER=mock`, Wave 1b Task 2, unreleased): a mock checkout page posts the signed notify the real handler expects (Succeed, Fail, Chargeback), `npm run dev:payhere-notify -- <payment id> <outcome>` does the same without a browser, and production refuses the driver. See doc 16 section 2.5.
+- [ ] **Zoom** mock meeting creation (joining needs real Zoom).
 - [x] `next/image` banner gap resolved: banners render `unoptimized`, so no `images.remotePatterns` entry is needed (see the code-alignment entry below).
 
 ### 2026-11-19 — Git workflow rules and branch cleanup

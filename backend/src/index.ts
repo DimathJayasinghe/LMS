@@ -34,6 +34,8 @@ import { examPaperRoutes } from './routes/exam-paper.routes';
 import { examAudienceRoutes } from './routes/exam-audience.routes';
 import { devVideoRoutes } from './routes/dev-video.routes';
 import { localVideoRoutesEnabled } from './utils/local-video';
+import { devPayhereRoutes } from './routes/dev-payhere.routes';
+import { payhereMockRoutesEnabled } from './utils/payhere-mock';
 
 initSentry();
 
@@ -112,6 +114,12 @@ const bootstrap = async (): Promise<void> => {
   if (localVideoRoutesEnabled()) {
     app.use('/api/dev', devVideoRoutes);
     logger.warn('VIDEO_DRIVER=local: development video upload and playback routes are mounted. No DRM.');
+  }
+
+  // ─── Development-only mock checkout (PAYHERE_DRIVER=mock; never mounted in production) ───
+  if (payhereMockRoutesEnabled()) {
+    app.use('/api/dev/payhere', devPayhereRoutes);
+    logger.warn('PAYHERE_DRIVER=mock: the mock PayHere checkout is mounted. No card is charged.');
   }
 
   // ─── Global Error Handler (must be last) ─────────────────────

@@ -455,6 +455,19 @@ collecting the same month together cannot both succeed: the loser gets `409 ALRE
 
 ---
 
+## Local mock checkout (development only, 2026-12-22)
+
+With `PAYHERE_DRIVER=mock` (see `context/documents/16-local-development.md` section 2.5) `POST /initiate` returns `checkoutUrl`
+`/api/dev/payhere/pay/checkout` and the merchant `LMS_MOCK` unless sandbox values are configured. Nothing here exists in production.
+
+- `POST /api/dev/payhere/pay/checkout` (form fields `merchant_id`, `order_id`, `amount`, `currency`, `hash`, `items`): verifies the
+  hash like PayHere, then shows the order with Succeed, Fail and Chargeback buttons. `400` for a bad hash, amount or merchant.
+- `POST /api/dev/payhere/pay/complete` (form fields `order_id`, `amount`, `currency`, `token`, `outcome`): the token is issued only by the
+  checkout page (`403` otherwise). It posts the signed notification (status 2, -2, -3) to the notify URL, then `303` to the return
+  URL (success) or cancel URL. `502` with the reason when the real handler refuses.
+- `npm run dev:payhere-notify -- <payment id> <succeed|fail|chargeback|code> [--amount N] [--currency X]` posts the same signed
+  notification to `POST /payhere/notify` without a browser.
+
 ## Sandbox testing (PayHere)
 
 `PAYHERE_BASE_URL=https://sandbox.payhere.lk` in `backend/.env`. Use PayHere's published

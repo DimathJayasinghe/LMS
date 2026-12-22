@@ -106,6 +106,7 @@ describe('env provider-driver guard', () => {
 		expect(env.STORAGE_DRIVER).toBe('r2');
 		expect(env.SMS_DRIVER).toBe('notify');
 		expect(env.VIDEO_DRIVER).toBe('bunny');
+		expect(env.PAYHERE_DRIVER).toBe('payhere');
 	});
 
 	it('accepts local drivers outside production', async () => {
@@ -131,6 +132,17 @@ describe('env provider-driver guard', () => {
 		expect(console.error).toHaveBeenCalledWith(
 			expect.stringContaining('Local/mock provider drivers are not allowed in production'),
 			['VIDEO_DRIVER=local'],
+		);
+	});
+
+	it('accepts the PayHere mock outside production and refuses it in production', async () => {
+		const { env } = await loadEnv({ NODE_ENV: 'development', PAYHERE_DRIVER: 'mock' });
+		expect(env.PAYHERE_DRIVER).toBe('mock');
+
+		await expect(loadProductionEnv({ PAYHERE_DRIVER: 'mock' })).rejects.toThrow('exit:1');
+		expect(console.error).toHaveBeenCalledWith(
+			expect.stringContaining('Local/mock provider drivers are not allowed in production'),
+			['PAYHERE_DRIVER=mock'],
 		);
 	});
 

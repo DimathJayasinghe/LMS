@@ -77,6 +77,15 @@ export interface PayhereHandlers {
   onError?: (error: string) => void;
 }
 
+/** True for the development-only mock checkout (`/api/dev/payhere/...`), on whatever host the API reports it. */
+export function isMockCheckoutUrl(checkoutUrl: string): boolean {
+  try {
+    return new URL(checkoutUrl, "http://localhost").pathname.startsWith("/api/dev/payhere/");
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Open PayHere's **onsite** checkout (a modal on our own page) for a payment
  * already initiated server-side. The card fields render inside PayHere's secure
@@ -88,7 +97,8 @@ export function startPayherePayment(
   handlers: PayhereHandlers = {},
 ): void {
   const ph = typeof window !== "undefined" ? window.payhere : undefined;
-  if (!ph || typeof ph.startPayment !== "function") {
+  // The local mock checkout (PAYHERE_DRIVER=mock, development only) is a page on this site: always go there, never to the SDK.
+  if (!ph || typeof ph.startPayment !== "function" || isMockCheckoutUrl(init.checkoutUrl)) {
     redirectToPayhere(init.checkoutUrl, init.payload);
     return;
   }

@@ -167,6 +167,13 @@ No other Attendance, Enrollment or Payment migration is part of this wave. Enum 
 
 **Behaviour:** the notify handler is **not** changed and not given a mock branch; the mock only produces valid input for it. That is the point: it proves the real handler's signature check, amount check and idempotency on a laptop.
 
+**Built differently from the first draft (2026-12-22):**
+- The result buttons post to `POST /api/dev/payhere/pay/complete`, which sends the signed notification to the real notify route over HTTP (server to server, like PayHere) and then redirects the browser; a browser form cannot post to the notify route and also return the payer. The checkout page checks the payload `hash` first, and the buttons carry a token only that page can issue, so a changed amount is refused before any notification.
+- `PAYHERE_BASE_URL` is not used by the mock: `getPayhereConfig()` returns the mock config (relative base `/api/dev/payhere`, return and cancel default to `/payments`, notify defaults to this API on loopback, merchant `LMS_MOCK` with a secret derived from `JWT_ACCESS_SECRET`; a developer's own sandbox values win). The notify handler is unchanged.
+- The frontend needed one rule the plan did not list: `startPayherePayment` always redirects to a checkout URL under `/api/dev/payhere/`, because on a machine with internet `payhere.js` loads and would otherwise open the real SDK with mock credentials.
+- `npm run dev:payhere-notify` also accepts outcome names and reads the amount from the payment row; `--amount` and `--currency` send deliberately wrong values.
+- `backend/src/scripts/test-payments.ts` only gets a header note: it already drives the real notify route with the configured secret, and with the mock the secret is derived, so the note points to `dev:payhere-notify`.
+
 **Production refusal:** boot error when `NODE_ENV=production` and `PAYHERE_DRIVER=mock`; the dev router is also not mounted unless `NODE_ENV!==production` (two independent guards).
 
 **Vitest:** refusal in production; dev router absent by default; mock notify is accepted by the real verifier; a notify with a wrong amount or tampered signature is refused; a replayed success is idempotent (one `Payment`); the three buttons map to the right status codes.

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { startPayherePayment } from "./payhere";
+import { isMockCheckoutUrl, startPayherePayment } from "./payhere";
 
 afterEach(() => {
   delete (window as unknown as { payhere?: unknown }).payhere;
@@ -55,5 +55,23 @@ describe("startPayherePayment", () => {
       {},
     );
     expect(submit).toHaveBeenCalled();
+  });
+
+  it("always redirects to the local mock checkout, even when payhere.js loaded, so the real SDK never sees mock credentials", () => {
+    const startPayment = setSdk();
+    const submit = vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(() => {});
+    startPayherePayment({ checkoutUrl: "/api/dev/payhere/pay/checkout", payload: { order_id: "o1" } }, {});
+    expect(startPayment).not.toHaveBeenCalled();
+    expect(submit).toHaveBeenCalled();
+    const form = document.querySelector("form:last-of-type") as HTMLFormElement;
+    expect(form.getAttribute("action")).toBe("/api/dev/payhere/pay/checkout");
+    expect((form.querySelector("input[name=order_id]") as HTMLInputElement).value).toBe("o1");
+  });
+
+  it("recognises the mock checkout by its path, on any host", () => {
+    expect(isMockCheckoutUrl("/api/dev/payhere/pay/checkout")).toBe(true);
+    expect(isMockCheckoutUrl("http://127.0.0.1:18080/api/dev/payhere/pay/checkout")).toBe(true);
+    expect(isMockCheckoutUrl("https://sandbox.payhere.lk/pay/checkout")).toBe(false);
+    expect(isMockCheckoutUrl("https://www.payhere.lk/api/dev/payhere-lookalike")).toBe(false);
   });
 });
