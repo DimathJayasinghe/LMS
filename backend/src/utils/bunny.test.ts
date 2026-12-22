@@ -1,8 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createHash, createHmac } from 'crypto';
 
 vi.mock('@/config/env', () => ({
   env: {
+    VIDEO_DRIVER: 'bunny',
     BUNNY_API_KEY: 'api-key',
     BUNNY_READ_ONLY_API_KEY: 'read-only-key',
     BUNNY_LIBRARY_ID: '702267',
@@ -14,6 +15,7 @@ vi.mock('@/config/env', () => ({
 import {
   resolveBunnyWebhookStatus,
   generateBunnyEmbedToken,
+  generateBunnyTusUpload,
   getSignedBunnyEmbedUrl,
   verifyBunnyWebhookSignature,
 } from './bunny';
@@ -48,6 +50,35 @@ describe('generateBunnyEmbedToken', () => {
     expect(embedUrl).toContain('https://iframe.mediadelivery.net/embed/702267/vid-2');
     expect(embedUrl).toContain(`token=${token}`);
     expect(embedUrl).toContain(`expires=${expiresAt}`);
+  });
+});
+
+describe('the Bunny path is unchanged by the video driver switch', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-22T10:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('builds the same signed embed URL as before the local driver existed', () => {
+    expect(getSignedBunnyEmbedUrl('vid-snapshot')).toMatchInlineSnapshot(`
+      {
+        "embedUrl": "https://iframe.mediadelivery.net/embed/702267/vid-snapshot?token=389d8ae381c278ebcab1c2eda52b9d80ae6537ba438a3d227ca0a160f5d8c2c6&expires=1797948000&autoplay=false&preload=false",
+        "expiresAt": 1797948000,
+      }
+    `);
+  });
+
+  it('builds the same TUS authorization as before the local driver existed', () => {
+    expect(generateBunnyTusUpload('vid-snapshot')).toMatchInlineSnapshot(`
+      {
+        "endpoint": "https://video.bunnycdn.com/tusupload",
+        "expire": 1797940800,
+        "libraryId": "702267",
+        "signature": "39feb4e3205b605af60470b2e0019e32e406a292de4cadcef555d2a9e42f2ba9",
+        "videoId": "vid-snapshot",
+      }
+    `);
   });
 });
 

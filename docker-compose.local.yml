@@ -9,6 +9,7 @@
 #   - STORAGE_DRIVER=local : an S3-compatible server (RustFS) instead of Cloudflare R2
 #   - SMS_DRIVER=log       : SMS is written to the worker log instead of Notify.lk
 #   - CLOCK_DRIVER=offset  : the date can be moved for testing (npm run dev:set-clock); the API and worker share it
+#   - VIDEO_DRIVER=local   : recordings upload to and play from the backend (TUS, signed link, no DRM) instead of Bunny
 # Never use this file on the production VPS.
 
 services:
@@ -53,6 +54,8 @@ services:
       STORAGE_DRIVER: local
       SMS_DRIVER: log
       CLOCK_DRIVER: offset
+      VIDEO_DRIVER: local
+      LOCAL_VIDEO_DIR: /data/local-video
       R2_ENDPOINT: http://storage:9000
       R2_PRESIGN_ENDPOINT: http://localhost:9000
       R2_ACCESS_KEY_ID: lmsdev
@@ -60,9 +63,16 @@ services:
       R2_BUCKET_NAME: lms-private
       R2_PUBLIC_BUCKET_NAME: lms-public
       R2_PUBLIC_URL: http://localhost:9000/lms-public
+    volumes:
+      - local-video-data:/data/local-video
     depends_on:
       storage-init:
         condition: service_completed_successfully
+
+  nginx:
+    volumes:
+      # Lets nginx carry video uploads over 10 MB and frame the local player (see the file for why).
+      - ./docker/local/nginx-video.conf:/etc/nginx/local/video.conf:ro
 
   worker:
     environment: *local-drivers
@@ -72,3 +82,4 @@ services:
 
 volumes:
   storage-data:
+  local-video-data:

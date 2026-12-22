@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "dev:set-clock": "tsx src/scripts/dev-set-clock.ts",
+    "dev:finish-video": "tsx src/scripts/dev-finish-video.ts",
     "owner:add": "node dist/scripts/owner-add.js",
     "owner:reset-password": "node dist/scripts/owner-reset-password.js",
     "scan-codes:report": "tsx src/scripts/report-scan-code-collisions.ts"

@@ -32,6 +32,8 @@ import { notificationSettingRoutes } from './routes/notification-setting.routes'
 import { markerGroupRoutes } from './routes/marker-group.routes';
 import { examPaperRoutes } from './routes/exam-paper.routes';
 import { examAudienceRoutes } from './routes/exam-audience.routes';
+import { devVideoRoutes } from './routes/dev-video.routes';
+import { localVideoRoutesEnabled } from './utils/local-video';
 
 initSentry();
 
@@ -105,6 +107,12 @@ const bootstrap = async (): Promise<void> => {
   app.use('/api/audit-logs', auditRoutes);
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/notification-settings', notificationSettingRoutes);
+
+  // ─── Development-only routes (VIDEO_DRIVER=local; never mounted in production) ───
+  if (localVideoRoutesEnabled()) {
+    app.use('/api/dev', devVideoRoutes);
+    logger.warn('VIDEO_DRIVER=local: development video upload and playback routes are mounted. No DRM.');
+  }
 
   // ─── Global Error Handler (must be last) ─────────────────────
   app.use(errorHandler);

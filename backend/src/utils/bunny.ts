@@ -7,6 +7,8 @@ import {
   BUNNY_TUS_UPLOAD_ENDPOINT,
   BUNNY_UPLOAD_AUTH_TTL_SECONDS,
 } from '@/utils/constants';
+import { getLocalTusUpload, getSignedLocalEmbedUrl, isLocalVideoDriver } from '@/utils/local-video';
+import { createLocalVideoId, isLocalWebhookSignatureValid } from '@/utils/local-video-token';
 
 /** Fails fast with a clear error if Bunny is not configured outside production. */
 const assertBunnyConfigured = (): void => {
@@ -60,6 +62,7 @@ export interface BunnySignedEmbed {
  * per-student watermark overlay client-side.
  */
 export const getSignedBunnyEmbedUrl = (bunnyVideoId: string): BunnySignedEmbed => {
+  if (isLocalVideoDriver()) return getSignedLocalEmbedUrl(bunnyVideoId);
   assertBunnyTokenConfigured();
 
   const expiresAt = Math.floor(Date.now() / 1000) + BUNNY_TOKEN_TTL_SECONDS;
@@ -80,6 +83,7 @@ export const getSignedBunnyEmbedUrl = (bunnyVideoId: string): BunnySignedEmbed =
  * `generateBunnyTusUpload`). The file itself never touches our server.
  */
 export const createBunnyVideo = async (title: string): Promise<{ bunnyVideoId: string }> => {
+  if (isLocalVideoDriver()) return { bunnyVideoId: createLocalVideoId() };
   assertBunnyConfigured();
 
   const res = await fetch(`${BUNNY_MANAGEMENT_BASE_URL}/${env.BUNNY_LIBRARY_ID}/videos`, {
@@ -128,6 +132,7 @@ export interface BunnyTusUpload {
  *   signature = SHA256(libraryId + apiKey + expiration + videoId)  [hex, not HMAC]
  */
 export const generateBunnyTusUpload = (bunnyVideoId: string): BunnyTusUpload => {
+  if (isLocalVideoDriver()) return getLocalTusUpload(bunnyVideoId);
   assertBunnyConfigured();
 
   const expire = Math.floor(Date.now() / 1000) + BUNNY_UPLOAD_AUTH_TTL_SECONDS;
@@ -175,6 +180,7 @@ export const verifyBunnyWebhookSignature = (
   rawBody: string | Buffer,
   signatureHeader: string | undefined,
 ): boolean => {
+  if (isLocalVideoDriver()) return isLocalWebhookSignatureValid(rawBody, signatureHeader);
   if (!signatureHeader || !env.BUNNY_READ_ONLY_API_KEY) return false;
 
   const expected = createHmac('sha256', env.BUNNY_READ_ONLY_API_KEY).update(rawBody).digest('hex');

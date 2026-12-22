@@ -137,6 +137,13 @@ No other Attendance, Enrollment or Payment migration is part of this wave. Enum 
 
 **Behaviour:** with `VIDEO_DRIVER=local` an upload creates a row `UPLOADING`, the browser uploads to the local target, and a developer-only script `npm run dev:finish-video <videoId>` posts the signed webhook so the row flips to `READY`, the same path production uses (completion is confirmed by the webhook, never by the client). The local embed URL carries a short-lived signed token that the backend verifies, so the **content gate is still exercised**: a student without coverage gets the same `402` as in production. There is **no DRM and no watermark enforcement**; the doc says so.
 
+**Built differently from the first draft (2026-12-22):**
+- The bytes are kept in a file system folder (`LOCAL_VIDEO_DIR`, a compose volume), not through the S3 storage driver: an S3 object cannot be appended to, and a resumed TUS upload needs an exact byte offset. The TUS server is a hand-written minimal 1.0.0 (creation, `HEAD`, `PATCH`) because the production image prunes dev dependencies.
+- The upload target and the embed URL are relative paths (`/api/dev/video-tus`, `/api/dev/video/embed/...`), so they work where the page and `/api` share one origin (the compose stack's nginx, or an `/api` rewrite; not a frontend dev server calling the API on another port); `VideoForm` resolves the endpoint against the page origin (`lib/upload-endpoint.ts`), which leaves Bunny's absolute URL unchanged.
+- nginx needed two things the plan did not list: a larger body limit for the upload route (the default is 10 MB) and permission for the site to frame its own player (the server-level `X-Frame-Options DENY`). They live in `docker/local/nginx-video.conf`, mounted by the local overlay; the production `nginx.conf` only gains `include /etc/nginx/local/*.conf;`, which matches nothing there.
+- The local player is a plain `<video>` page and does not speak Player.js, so the 30-second watch attendance in `VideoPlayer` is not triggered offline. Wave 2 T25 will add a small external script to the embed page if it needs that path.
+- The local webhook is signed with a key derived from `JWT_ACCESS_SECRET` (`local-video-webhook`), because `BUNNY_READ_ONLY_API_KEY` is empty offline.
+
 **Production refusal:** `env.ts` throws at boot when `NODE_ENV=production` and `VIDEO_DRIVER=local` (through `findLocalDrivers`, same message shape as storage and SMS).
 
 **Vitest:** driver selection per function; refusal in production; local token verifies and expires; tampered token refused; webhook helper produces a body the existing verifier accepts; the default (`bunny`) path is byte-for-byte unchanged (snapshot of the URL builder).

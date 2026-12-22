@@ -6,6 +6,7 @@ import { Upload as TusUpload } from "tus-js-client";
 import { AlertCircle, CheckCircle2, Loader2, UploadCloud } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
+import { resolveUploadEndpoint } from "@/lib/upload-endpoint";
 import type { ApiSuccess, ClassSession, InitiateUploadResult } from "@/lib/types";
 
 const field =
@@ -55,7 +56,7 @@ export function VideoForm({ classId, sessions }: { classId: string; sessions: Cl
       //    network drops and picks up where it left off).
       await new Promise<void>((resolve, reject) => {
         const tusUpload = new TusUpload(file, {
-          endpoint: upload.endpoint,
+          endpoint: resolveUploadEndpoint(upload.endpoint, window.location.origin),
           retryDelays: [0, 3000, 5000, 10000, 20000],
           headers: {
             AuthorizationSignature: upload.signature,

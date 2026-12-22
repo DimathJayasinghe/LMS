@@ -105,6 +105,7 @@ describe('env provider-driver guard', () => {
 
 		expect(env.STORAGE_DRIVER).toBe('r2');
 		expect(env.SMS_DRIVER).toBe('notify');
+		expect(env.VIDEO_DRIVER).toBe('bunny');
 	});
 
 	it('accepts local drivers outside production', async () => {
@@ -119,6 +120,17 @@ describe('env provider-driver guard', () => {
 		expect(console.error).toHaveBeenCalledWith(
 			expect.stringContaining('Local/mock provider drivers are not allowed in production'),
 			['STORAGE_DRIVER=local'],
+		);
+	});
+
+	it('accepts the local video driver outside production and refuses it in production', async () => {
+		const { env } = await loadEnv({ NODE_ENV: 'development', VIDEO_DRIVER: 'local' });
+		expect(env.VIDEO_DRIVER).toBe('local');
+
+		await expect(loadProductionEnv({ VIDEO_DRIVER: 'local' })).rejects.toThrow('exit:1');
+		expect(console.error).toHaveBeenCalledWith(
+			expect.stringContaining('Local/mock provider drivers are not allowed in production'),
+			['VIDEO_DRIVER=local'],
 		);
 	});
 

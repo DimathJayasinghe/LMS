@@ -42,12 +42,12 @@ real provider.
 | File storage | Cloudflare R2 (`STORAGE_DRIVER=r2`) | RustFS, an S3-compatible server in Docker (`STORAGE_DRIVER=local`) | `STORAGE_DRIVER` | **Done** |
 | SMS | Notify.lk (`SMS_DRIVER=notify`) | Writes the message to the worker log; the `SmsLog` row becomes `SENT` (`SMS_DRIVER=log`) | `SMS_DRIVER` | **Done** |
 | Clock | The system clock (`CLOCK_DRIVER=system`) | A clock you can move to any day, to test the grace days and the month boundary without waiting (`CLOCK_DRIVER=offset`) | `CLOCK_DRIVER` | **Done** |
-| Video | Bunny Stream (DRM) | Local video service: TUS upload, no DRM | `VIDEO_DRIVER` | Planned |
+| Video | Bunny Stream (DRM) | The backend itself: a minimal TUS upload target, a signed playback link and a plain `<video>` page; no DRM (`VIDEO_DRIVER=local`) | `VIDEO_DRIVER` | **Done** |
 | Payments | PayHere | PayHere sandbox with a tunnel today; a local mock checkout that posts a correctly signed notify is planned | `PAYHERE_DRIVER` | Planned |
 | Live class | Zoom | Mock meeting creation only; joining a meeting needs real Zoom | `ZOOM_DRIVER` | Planned |
 
 "Planned" rows are not implemented. Do not assume the variables exist until the row says Done. The
-next two pull requests add them and update this table.
+next pull request adds the PayHere mock and updates this table.
 
 ### 2.1 Storage (`STORAGE_DRIVER=local`)
 
@@ -106,12 +106,52 @@ Set the clock **before** creating sessions or payments for the day you are testi
 the clock: sessions are generated from "today" on the clock, a payment you want to count for the month on the clock has
 that month as its `paymentMonth`.
 
+### 2.4 Video (`VIDEO_DRIVER=local`)
+
+The same contract as Bunny, served by the backend (`backend/src/utils/local-video*.ts`, selected inside `utils/bunny.ts` so
+`video.service.ts` and its tests do not change):
+
+1. **Create.** The teacher's upload form calls `POST /videos/uploads`; the row is `UPLOADING` and its provider id is a
+   `local-<uuid>`.
+2. **Upload.** The browser uploads with tus-js-client to `/api/dev/video-tus`, a minimal TUS 1.0.0 server (creation, `HEAD`,
+   `PATCH`; resumable). Each request carries the authorization headers the API issued for that one video (an HMAC over
+   `upload:<id>:<expiry>`), so no session is needed and one video's authorization cannot reach another. The bytes land in
+   `LOCAL_VIDEO_DIR` (the compose stack mounts the `local-video-data` volume; on the host it defaults to a folder under the
+   system temp directory), not in the S3 storage driver, because an S3 object cannot be appended to and a resumed upload
+   needs an exact byte offset. The limit is 2 GiB.
+3. **Finish.** Nothing becomes `READY` from the browser. Run `npm run dev:finish-video -- <local video id>` (in the compose
+   stack: `docker compose exec backend node dist/scripts/dev-finish-video.js <id>`; the id is the `upload.videoId` the
+   upload call returned and the `bunnyVideoId` column). The script checks every byte arrived, then posts the webhook body
+   Bunny posts to `/api/videos/bunny-webhook`, signed with a local key, so the real handler verifies it and flips the row.
+   `--fail` reports a failed encode. Running it again changes nothing.
+4. **Play.** `GET /videos/:id/stream` runs the same enrolment and paid-month gate as production (an unpaid student gets `402`)
+   and only then returns a same-origin `embedUrl`: `/api/dev/video/embed/<id>?token=…&expires=…`. The token is an HMAC bound
+   to that video and an expiry (four hours, like Bunny's); it opens the playback page and the file behind it, and nothing else.
+   The page is a plain `<video>` and supports range requests, so seeking works.
+
+**Same origin only.** The upload target and the playback link are paths (`/api/dev/...`), so they work when the page and `/api`
+share one origin: the compose stack (nginx) or any rewrite of `/api`. A frontend started with `npm run dev` that calls the
+API on another port resolves them against the frontend and gets 404 (and cross-origin TUS would also need CORS); use the
+compose stack for anything that uploads or plays a recording.
+
+What is different from Bunny: **no DRM, no encoding, no adaptive bitrate, and a per-student watermark that is only the client
+overlay.** The playback page does not speak the Player.js protocol, so the "watched 30 seconds" attendance in
+`VideoPlayer` is not triggered offline (a Wave 2 task will add it when recording attendance is built). A recording row
+created while the driver was `bunny` cannot be played after switching to `local` (and the reverse): the API answers
+`404 LOCAL_VIDEO_UNAVAILABLE` or a Bunny error instead of a broken player.
+
+The routes under `/api/dev` exist only when `VIDEO_DRIVER=local` and `NODE_ENV` is not production, and the process refuses to
+boot in production with the driver on (§4). Through nginx the overlay mounts `docker/local/nginx-video.conf`, which lifts the
+10 MB body limit for the upload route and lets the same site frame the playback page (the production `nginx.conf` only
+gains an `include` that matches nothing). Files vanish with the volume (`docker compose down -v`) while the database rows
+stay: recreate a video after resetting the volume.
+
 ---
 
 ## 3. What local drivers do not give you
 
-- **No DRM.** Bunny's MediaCage and token-authenticated playback cannot run locally. The planned local
-  video driver reproduces the *contract* (create video, TUS upload, webhook to READY, signed embed URL)
+- **No DRM.** Bunny's MediaCage and token-authenticated playback cannot run locally. The local
+  video driver (§2.4) reproduces the *contract* (create video, TUS upload, webhook to READY, signed embed URL)
   so the application flow can be exercised, with no copy protection. Never describe local playback as
   DRM-protected, and verify DRM only against a real Bunny library.
 - Production requires `BUNNY_READ_ONLY_API_KEY` and `BUNNY_TOKEN_KEY` at boot; non-production does not require them at boot, but real Bunny webhook verification and playback need the respective keys.
