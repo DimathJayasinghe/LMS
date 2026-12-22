@@ -7,15 +7,18 @@
 export const STORAGE_DRIVERS = ['r2', 'local'] as const;
 export const SMS_DRIVERS = ['notify', 'log'] as const;
 export const CLOCK_DRIVERS = ['system', 'offset'] as const;
+export const VIDEO_DRIVERS = ['bunny', 'local'] as const;
 
 export type StorageDriver = (typeof STORAGE_DRIVERS)[number];
 export type SmsDriver = (typeof SMS_DRIVERS)[number];
 export type ClockDriver = (typeof CLOCK_DRIVERS)[number];
+export type VideoDriver = (typeof VIDEO_DRIVERS)[number];
 
 interface DriverSelection {
   STORAGE_DRIVER: StorageDriver;
   SMS_DRIVER: SmsDriver;
   CLOCK_DRIVER: ClockDriver;
+  VIDEO_DRIVER: VideoDriver;
 }
 
 /** Returns "VAR=value" for every driver that is a local/mock stand-in rather than the real provider. */
@@ -24,5 +27,6 @@ export const findLocalDrivers = (selection: DriverSelection): string[] => {
   if (selection.STORAGE_DRIVER !== 'r2') local.push(`STORAGE_DRIVER=${selection.STORAGE_DRIVER}`);
   if (selection.SMS_DRIVER !== 'notify') local.push(`SMS_DRIVER=${selection.SMS_DRIVER}`);
   if (selection.CLOCK_DRIVER !== 'system') local.push(`CLOCK_DRIVER=${selection.CLOCK_DRIVER}`);
+  if (selection.VIDEO_DRIVER !== 'bunny') local.push(`VIDEO_DRIVER=${selection.VIDEO_DRIVER}`);
   return local;
 };

@@ -48,6 +48,27 @@ Production boot requires `BUNNY_READ_ONLY_API_KEY` for webhook verification and 
 - The older **`POST /`** (manual attach — paste an already-uploaded `bunnyVideoId`) still exists for
   dashboard-uploaded or migrated videos; those go straight to `READY`.
 
+## Local video driver (development only, 2026-12-22)
+
+With `VIDEO_DRIVER=local` (see `context/documents/16-local-development.md` section 2.4) the endpoints above behave the same
+but Bunny is replaced by the backend, so the flow runs offline. Nothing here exists in production: the process refuses to boot
+with the driver on and `NODE_ENV=production`, and the `/api/dev` routes are mounted only for the local driver.
+
+- `POST /uploads` returns `upload.endpoint` as a **path** (`/api/dev/video-tus`), `upload.libraryId` `"local"`, and the usual
+  `AuthorizationSignature`, `AuthorizationExpire` and `VideoId` headers to send. The provider id is `local-<uuid>`.
+- **`/api/dev/video-tus`** is a minimal TUS 1.0.0 server: `OPTIONS` (discovery), `POST` (creation; `Upload-Length`, `filetype` in
+  `Upload-Metadata`; repeating an untouched creation is allowed), `HEAD /:id` (offset), `PATCH /:id`
+  (`application/offset+octet-stream`, `Upload-Offset` must equal the stored size, else `409`; more bytes than declared is `413`).
+  Every call needs the three authorization headers for that one video (`401` otherwise) and `Tus-Resumable: 1.0.0` (`412`
+  otherwise). Files up to 2 GiB.
+- **`npm run dev:finish-video -- <local video id> [--fail]`** posts the webhook, signed with a local key (not Bunny's), to
+  `POST /bunny-webhook`; the real handler verifies it and flips the row (`READY`, or `FAILED` with `--fail`). It refuses while
+  the upload is incomplete.
+- `GET /:id/stream` keeps the same gate (enrolled, paid month, `409` until `READY`) and returns `embedUrl` as a **path**
+  `/api/dev/video/embed/<id>?token=…&expires=…`. The link is signed per video and expires after four hours; it opens
+  `/api/dev/video/embed/:id` (a `<video>` page) and `/api/dev/video/file/:id` (the bytes, range requests supported). A wrong,
+  expired or other-video link is `403`; an unfinished upload is `404`. There is no DRM.
+
 ## Video Record Shape
 
 Returned by most endpoints:
