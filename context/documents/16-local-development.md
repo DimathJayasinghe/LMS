@@ -43,11 +43,11 @@ real provider.
 | SMS | Notify.lk (`SMS_DRIVER=notify`) | Writes the message to the worker log; the `SmsLog` row becomes `SENT` (`SMS_DRIVER=log`) | `SMS_DRIVER` | **Done** |
 | Clock | The system clock (`CLOCK_DRIVER=system`) | A clock you can move to any day, to test the grace days and the month boundary without waiting (`CLOCK_DRIVER=offset`) | `CLOCK_DRIVER` | **Done** |
 | Video | Bunny Stream (DRM) | The backend itself: a minimal TUS upload target, a signed playback link and a plain `<video>` page; no DRM (`VIDEO_DRIVER=local`) | `VIDEO_DRIVER` | **Done** |
-| Payments | PayHere | PayHere sandbox with a tunnel today; a local mock checkout that posts a correctly signed notify is planned | `PAYHERE_DRIVER` | Planned |
+| Payments | PayHere | A mock checkout page on the backend that posts the same signed notify PayHere would, to the real handler (`PAYHERE_DRIVER=mock`); the PayHere sandbox with a tunnel still works | `PAYHERE_DRIVER` | **Done** |
 | Live class | Zoom | Mock meeting creation only; joining a meeting needs real Zoom | `ZOOM_DRIVER` | Planned |
 
-"Planned" rows are not implemented. Do not assume the variables exist until the row says Done. The
-next pull request adds the PayHere mock and updates this table.
+"Planned" rows are not implemented. Do not assume the variables exist until the row says Done. Zoom is the
+only driver still planned.
 
 ### 2.1 Storage (`STORAGE_DRIVER=local`)
 
@@ -145,6 +145,38 @@ boot in production with the driver on (§4). Through nginx the overlay mounts `d
 10 MB body limit for the upload route and lets the same site frame the playback page (the production `nginx.conf` only
 gains an `include` that matches nothing). Files vanish with the volume (`docker compose down -v`) while the database rows
 stay: recreate a video after resetting the volume.
+
+### 2.5 Payments (`PAYHERE_DRIVER=mock`)
+
+A stand-in for PayHere's hosted checkout (`backend/src/utils/payhere-mock.ts`, `controllers/dev-payhere.controller.ts`). It
+never changes the real notify handler: it only produces the input that handler expects, signed the way PayHere signs it,
+so the real signature, merchant, amount and idempotency checks run on a laptop.
+
+1. **Initiate.** A student's "Pay this month's fee" calls `POST /payments/initiate` as usual. With the mock on, `checkoutUrl` is
+   `/api/dev/payhere/pay/checkout`, the merchant is `LMS_MOCK` and the merchant secret is derived from `JWT_ACCESS_SECRET`
+   (your own sandbox `PAYHERE_MERCHANT_ID`, `PAYHERE_MERCHANT_SECRET` and callback URLs win when set). No PayHere account is needed.
+   The frontend goes to that page with the usual hidden form POST and never loads the PayHere SDK for it.
+2. **Checkout page.** It checks the payload `hash` the way PayHere does (a changed amount, order or merchant is `400`), shows the
+   order, and offers three buttons: **Succeed**, **Fail**, **Chargeback**. The page has no script, so the default CSP holds.
+3. **Notify.** A button posts the notification PayHere would send (`status_code` 2, -2 or -3, form-encoded, `md5sig` signed with
+   the merchant secret) to the notify URL, which defaults to the real `POST /api/payments/payhere/notify` on this API. The
+   real handler decides what the payment becomes. If it refuses, the page says so (`502` with the API's reason) instead of
+   returning the payer as if it had worked.
+4. **Return.** Success goes to the return URL, anything else to the cancel URL; both default to the site's own `/payments` page,
+   and the target is never read from the request.
+
+For tests without a browser: `npm run dev:payhere-notify -- <payment id> succeed` (or `fail`, `chargeback`, or a raw code; in
+the compose stack `docker compose exec backend node dist/scripts/dev-payhere-notify.js <payment id> succeed`). The payment id is
+the order id. It reads the amount from the payment row; `--amount 1.00` or `--currency USD` send a deliberately wrong one to see
+it refused. Posting a success twice leaves one `Payment` row.
+
+What is different from PayHere: no card form, no 3-D Secure, no fees or settlement, and a notification only when you press a
+button or run the script (the real PayHere also retries). Today a chargeback or failure after a success is ignored by the handler
+(the payment stays `SUCCESS`) and a repeated success is accepted again; Wave 2 T5 gives both a meaning, so do not read this
+mock's results as the final rules.
+
+The pages exist only when `PAYHERE_DRIVER=mock` and `NODE_ENV` is not production, and the process refuses to boot in production with
+the driver on (section 4). Same-origin only, like the video driver: use the compose stack.
 
 ---
 

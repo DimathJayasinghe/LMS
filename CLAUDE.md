@@ -146,7 +146,7 @@ classes get the same watermark treatment but the Web Meeting SDK has no OS-level
   The open owner decisions from that audit were settled on 2026-11-20 (57 decisions, configurable and reversible):
   `context/documents/19-owner-decisions-2026-11-20.md`; the fix-wave plans are `docs/superpowers/plans/2026-11-20-wave-*.md`.
   Where a rule in doc 17 or 18 differs from doc 19 or a plan, doc 19 and the plan win.
-- Offline local development uses provider **drivers** (`STORAGE_DRIVER`, `SMS_DRIVER`, `CLOCK_DRIVER`, `VIDEO_DRIVER`, more planned) that default to the real providers and are refused when `NODE_ENV=production`; run `docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build`. See `context/documents/16-local-development.md`. The local video driver has no DRM (verify DRM only against a real Bunny library).
+- Offline local development uses provider **drivers** (`STORAGE_DRIVER`, `SMS_DRIVER`, `CLOCK_DRIVER`, `VIDEO_DRIVER`, `PAYHERE_DRIVER`, more planned) that default to the real providers and are refused when `NODE_ENV=production`; run `docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build`. See `context/documents/16-local-development.md`. The local video driver has no DRM (verify DRM only against a real Bunny library).
 
 ### Invariants (see `context/documents/02-architecture.md §5` for the full list)
 

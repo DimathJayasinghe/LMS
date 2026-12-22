@@ -2,6 +2,8 @@
  * Payment System — End-to-End Smoke Test
  * Run: npx tsx src/scripts/test-payments.ts
  * The server must be running on port 5000.
+ * It posts to the real PayHere notify route signed with PAYHERE_MERCHANT_SECRET. With PAYHERE_DRIVER=mock use that secret
+ * only if you set one; otherwise use `npm run dev:payhere-notify` (see context/documents/16-local-development.md section 2.5).
  */
 
 import * as dotenv from 'dotenv';

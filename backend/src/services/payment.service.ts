@@ -22,6 +22,7 @@ import {
 	generatePayhereSignature,
 	isPayhereSignatureValid,
 } from '@/utils/payhere';
+import { getMockPayhereConfig, isPayhereMockDriver } from '@/utils/payhere-mock';
 import { getCurrentPaymentMonth } from '@/services/access.service';
 import { countOutstanding } from '@/services/outstanding.service';
 import { organizationClockForUser } from '@/services/organization-clock.service';
@@ -161,6 +162,9 @@ const paymentSelect = {
 } satisfies Prisma.PaymentSelect;
 
 const getPayhereConfig = (): PayhereConfig => {
+	// PAYHERE_DRIVER=mock (development only): no PayHere account; checkout is the local mock page. Notify is not branched.
+	if (isPayhereMockDriver()) return getMockPayhereConfig();
+
 	const { PAYHERE_MERCHANT_ID, PAYHERE_MERCHANT_SECRET, PAYHERE_BASE_URL } = env;
 	const { PAYHERE_RETURN_URL, PAYHERE_CANCEL_URL, PAYHERE_NOTIFY_URL } = env;
 
