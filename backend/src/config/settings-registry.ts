@@ -18,6 +18,8 @@ export const settingsRegistry = {
   'bulk.maxRows': int(1, 10000, 300),
   'attendance.scan.unpaidPolicy': policy(),
   'attendance.scan.notEnrolledPolicy': policy(),
+  'attendance.code.length': int(8, 16, 10),
+  'attendance.code.acceptLegacyFormat': bool(true),
   'roster.showPaidState': bool(true),
   'roster.attendanceWindowSessions': int(1, 365, 8),
   'roster.pageSize': int(1, 500, 100),

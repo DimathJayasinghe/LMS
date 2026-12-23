@@ -146,6 +146,28 @@ describe("StaffScanner — wedge scan", () => {
     expect(await screen.findByText("No student found for this code.")).toBeInTheDocument();
   });
 
+  it("shows a prominent red alert for a code that was reported lost, and says nothing about who held it", async () => {
+    post.mockRejectedValueOnce(new ApiError(409, "This card was reported lost or replaced. Ask for ID.", "CARD_REPORTED_LOST"));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await pickSession(user);
+
+    await user.type(screen.getByLabelText("Scan code"), "OLD0CODE12{Enter}");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Card reported lost, ask for ID.");
+    expect(alert.className).toMatch(/font-semibold/);
+  });
+
+  it("tells the desk a legacy card is no longer accepted once the owner switched them off", async () => {
+    post.mockRejectedValueOnce(new ApiError(409, "legacy", "LEGACY_CODE_NOT_ACCEPTED"));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await pickSession(user);
+
+    await user.type(screen.getByLabelText("Scan code"), "LMS-000012{Enter}");
+    expect(await screen.findByText(/no longer accepted/)).toBeInTheDocument();
+  });
+
   it("maps AMBIGUOUS_CODE to a message that sends the desk to name or index search", async () => {
     post.mockRejectedValueOnce(new ApiError(409, "dup", "AMBIGUOUS_CODE"));
     const user = userEvent.setup();

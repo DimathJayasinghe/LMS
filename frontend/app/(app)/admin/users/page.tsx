@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { UserFilters } from "./_components/UserFilters";
+import { GenerateMissingCodesDialog } from "./_components/GenerateMissingCodesDialog";
 import { UsersTable } from "./_components/UsersTable";
 import { CreateStaffDialog } from "./_components/CreateStaffDialog";
 import { RegisterStudentDialog } from "./_components/RegisterStudentDialog";
@@ -75,6 +76,7 @@ export default async function UsersPage({
         action={
           <div className="flex flex-wrap gap-2">
             <RegisterStudentDialog />
+            {viewer.role === "SUPER_ADMIN" && <GenerateMissingCodesDialog />}
             {viewer.role === "SUPER_ADMIN" && <CreateStaffDialog />}
           </div>
         }

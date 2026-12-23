@@ -154,6 +154,8 @@ desk the desk view (name, index, role, and a student's phone and code).
 | PATCH | `/:id/barcode` | ADMIN, STAFF | Assign a barcode to a user. |
 | POST | `/staff` | SUPER_ADMIN | Create a teacher, front-desk or marker account with a one-time temporary password, shown once. |
 | POST | `/students` | SUPER_ADMIN, ADMIN | Register a walk-in student at the front desk, with a card and a one-time temporary password, shown once. |
+| POST | `/:id/report-lost` | SUPER_ADMIN, ADMIN | A student's card or phone is lost: new random code, old one retired, sessions ended. |
+| POST | `/generate-missing-codes` | SUPER_ADMIN | Random codes for students who have none, returned for printing. |
 | POST | `/:id/reset-password` | SUPER_ADMIN, ADMIN | Staff-assisted reset: one-time temporary password, shown once. |
 | GET | `/resolve-barcode` | ADMIN, STAFF | Resolve a scanned barcode to a student. |
 | GET | `/lookup?q=` | SUPER_ADMIN, ADMIN | Find students by name, index number or phone, returning only what the desk needs to pick one. |
@@ -268,6 +270,8 @@ A deactivated or non-student holder is still returned, as before.
 - 403 forbidden (role guard)
 - 404 `BARCODE_NOT_FOUND` — no `StudentBarcode` or `User.barcode` matches the code.
 - 409 `AMBIGUOUS_CODE` — the code matches more than one student.
+- 409 `CARD_REPORTED_LOST` — the code was retired (card or phone reported lost, or the code replaced). Staff only; it never says who held it.
+- 409 `LEGACY_CODE_NOT_ACCEPTED` — an older `LMS-<number>` card while `attendance.code.acceptLegacyFormat` is off.
 
 ### GET `/lookup`
 
@@ -526,6 +530,38 @@ The account is created active with `mustChangePassword = true` and `setupComplet
 - 403 `FORBIDDEN_ROLE`
 - 409 `EMAIL_ALREADY_EXISTS`, `POSSIBLE_DUPLICATE`, `CODE_UNAVAILABLE` (the card could not be allocated; retry)
 
+### POST `/:id/report-lost`
+
+A student's card or phone is lost. `ADMIN` or `SUPER_ADMIN`, target a `STUDENT` (`403 FORBIDDEN` for any other account, `409 ACCOUNT_DEACTIVATED` for a deactivated one). In one transaction: a new random code is drawn (`attendance.code.length`), the old code is retired for good, every session of the student ends (`tokenVersion` bump, refresh tokens deleted), and one `CARD_REPORTED_LOST` audit row records who asked, the reason and how identity was confirmed (never a code). Concurrent reissues of one student are serialized.
+
+**Required header:** `Idempotency-Key: <uuid>`, bound to the caller, the method and the URL (a repeat by the same caller replays the answer; another caller's identical key does not). A replayed answer is `Cache-Control: no-store`, like the original.
+
+**Request body** (strict: staff cannot choose the new code)
+
+```json
+{ "reason": "LOST_CARD", "identityCheck": "IN_PERSON_CARD" }
+```
+
+`reason`: `LOST_CARD` | `LOST_PHONE` | `STOLEN` | `OTHER`. `identityCheck`: `IN_PERSON_CARD` | `GUARDIAN_PHONE` | `OWNER_KNOWS` (as for a staff-assisted password reset).
+
+**Success (200, `Cache-Control: no-store`)**
+
+```json
+{ "status": "success", "data": { "user": { "id": "uuid", "name": "Kasun", "indexNumber": 12 }, "barcode": "7Q2M9XK4TD" }, "message": "Card reissued. The old card no longer works." }
+```
+
+The reissue fee is a counter matter; no ledger entry is written.
+
+### POST `/generate-missing-codes`
+
+`SUPER_ADMIN` only. Gives every active student who has no card code a random one and returns the list to print (idempotent: a second call finds nobody; serialized by a lock; at most 200 students per call, `remaining: true` means call again).
+
+```json
+{ "status": "success", "data": [ { "id": "uuid", "name": "Kasun", "indexNumber": 12, "barcode": "7Q2M9XK4TD" } ], "count": 1, "remaining": false }
+```
+
+Writes one `MISSING_CODES_GENERATED` audit row with the count. The answer is `Cache-Control: no-store`. The Users page has an owner dialog ("Generate missing codes") that calls this, lists who got which code and prints one card per page.
+
 ### POST `/:id/reset-password`
 
 Staff-assisted password reset for an account holder who forgot the password. Generates a one-time temporary password, forces a change at next sign-in, and ends every session of the target.
@@ -563,7 +599,7 @@ The temporary password has `identity.tempPassword.length` characters (default 10
 
 ### PATCH `/:id/barcode`
 
-Assigns a barcode to a user. The code is trimmed printable ASCII, 3–50 characters. The user’s own default `LMS-<index padded to 6 digits>` card can be restored.
+Assigns a specific barcode to a user (a pre-printed card). The code is trimmed printable ASCII, 3–50 characters, never the closed `LMS-<number>` format and never a code that was retired. When it **replaces** an existing code, the previous code is retired for good (scanning it answers `CARD_REPORTED_LOST` to staff) and the account's sessions end; saving the same code again changes nothing. For a lost card or phone use `POST /:id/report-lost`, which draws a new random code.
 
 **Required header:** `Idempotency-Key: <uuid>` — a fresh v4 UUID per request. Missing or malformed
 keys return 400. The key is bound to the caller, the method and the URL: the same caller repeating the same request gets the

@@ -187,6 +187,8 @@ payment" report are separate, later work; the snapshot columns are what the repo
 - 404 `INSTITUTE_NOT_FOUND`
 - 404 `BARCODE_NOT_FOUND`
 - 409 `AMBIGUOUS_CODE` (the code matches more than one student; no attendance is written)
+- 409 `CARD_REPORTED_LOST` (the code was retired because the card or phone was reported lost or the code was replaced; staff only, it names nobody: ask the student for ID)
+- 409 `LEGACY_CODE_NOT_ACCEPTED` (an older `LMS-<number>` card, refused once the owner sets `attendance.code.acceptLegacyFormat` to false)
 - 409 `SESSION_INSTITUTE_MISMATCH`
 
 Structural refusals (identity, institute) are decided before any enrollment or fee check.

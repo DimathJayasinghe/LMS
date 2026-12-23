@@ -23,7 +23,7 @@ const adult: RegisterInput = { email: 'kasun@example.com', password: 'Passw0rd!x
 const tx = { user: mocks.prisma.user };
 
 beforeEach(() => {
-  Object.assign(mocks.settings, {
+  Object.assign(mocks.settings, { 'attendance.code.length': 10,
     'identity.register.selfRegistrationEnabled': true, 'identity.minorAgeYears': 18, 'identity.register.perPhonePerDay': 5,
   });
   mocks.prisma.user.findUnique.mockReset().mockResolvedValue(null);

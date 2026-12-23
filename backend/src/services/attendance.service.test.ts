@@ -12,6 +12,7 @@ const {
 	attendanceCount,
 	evaluateScan,
 	getNow,
+	retiredFind,
 } = vi.hoisted(() => ({
 	classSessionFindUnique: vi.fn(),
 	courseFindUnique: vi.fn(),
@@ -23,9 +24,12 @@ const {
 	attendanceCount: vi.fn().mockResolvedValue(0),
 	evaluateScan: vi.fn(),
 	getNow: vi.fn(),
+	retiredFind: vi.fn(),
 }));
 
 vi.mock('@/services/clock.service', () => ({ getNow }));
+// The scan reads the owner's legacy-card switch; this file exercises scanning, not that setting.
+vi.mock('@/services/settings.service', () => ({ createSettingsReader: () => async () => true }));
 vi.mock('@/services/scan-context.service', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@/services/scan-context.service')>()),
 	evaluateScan,
@@ -38,6 +42,7 @@ vi.mock('@/config/database', () => ({
 		course: { findUnique: courseFindUnique },
 		institute: { findUnique: instituteFindUnique },
 		user: { findUnique: userFindUnique },
+		retiredBarcode: { findFirst: retiredFind },
 		attendance: {
 			upsert: attendanceUpsert,
 			findMany: attendanceFindMany,
@@ -112,6 +117,14 @@ describe('scanBarcode - institute-aware resolution', () => {
 				create: expect.objectContaining({ userId: student.id, source: AttendanceSource.QR }),
 			}),
 		);
+	});
+
+	it('answers CARD_REPORTED_LOST for a retired code, and records no attendance', async () => {
+		queryRaw.mockResolvedValue([]);
+		retiredFind.mockResolvedValueOnce({ id: 'r1' });
+
+		await expect(scanBarcode({ ...scanInput, barcode: 'OLD0CODE12' })).rejects.toMatchObject({ code: 'CARD_REPORTED_LOST', statusCode: 409 });
+		expect(attendanceUpsert).not.toHaveBeenCalled();
 	});
 
 	it('rejects an unknown or inactive institute before resolving the barcode', async () => {

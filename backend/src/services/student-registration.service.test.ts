@@ -28,7 +28,7 @@ const walkIn = { email: 'kasun@example.com', name: 'Kasun Silva', dateOfBirth: '
 const tx = {};
 
 beforeEach(() => {
-  Object.assign(mocks.settings, { 'identity.minorAgeYears': 18, 'identity.tempPassword.length': 10, 'identity.register.duplicateWarning': true });
+  Object.assign(mocks.settings, { 'identity.minorAgeYears': 18, 'attendance.code.length': 10, 'identity.tempPassword.length': 10, 'identity.register.duplicateWarning': true });
   mocks.prisma.user.findUnique.mockReset().mockResolvedValue(null);
   mocks.prisma.$transaction.mockReset().mockImplementation(async (fn: (client: unknown) => unknown) => fn(tx));
   mocks.createStudentAccount.mockReset().mockResolvedValue({ id: 'u1', indexNumber: 12, barcode: 'LMS-000012' });

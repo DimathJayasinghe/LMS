@@ -189,6 +189,7 @@ model Organization {
   institutes                  Institute[]
   timetableSlots              TimetableSlot[]
   studentBarcodes             StudentBarcode[]
+  retiredBarcodes             RetiredBarcode[]
 }
 
 model User {
@@ -231,6 +232,7 @@ model User {
   subjectAssignments                SubjectTeacher[]             @relation("SubjectTeacher")
   courseProgress                    CourseContentProgress[]
   studentBarcodes                   StudentBarcode[] // per-institute barcodes
+  retiredBarcodes                   RetiredBarcode[] // scan codes taken out of use (lost card, reassigned)
   attendance                        Attendance[]
   attendanceMarked                  Attendance[]  @relation("AttendanceMarkedBy")
   attendanceVoided                  Attendance[]  @relation("AttendanceVoidedBy")
@@ -1239,6 +1241,33 @@ model StudentBarcode {
   @@unique([userId, instituteId]) // one barcode per student per institute
   @@index([userId])
   @@index([instituteId])
+  @@index([organizationId])
+}
+
+/// Why a scan code was taken out of use. A retired code is never issued again and tells staff "reported lost" when scanned.
+enum RetiredBarcodeReason {
+  LOST_CARD
+  LOST_PHONE
+  STOLEN
+  OTHER
+  REASSIGNED
+}
+
+model RetiredBarcode {
+  id        String               @id @default(uuid())
+  barcode   String // stored upper-cased: scan codes compare case-insensitively
+  reason    RetiredBarcodeReason
+  retiredAt DateTime             @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  // Tenant owner (ADR 14). Nullable with a default until M3 makes it required; services set it explicitly from M2.
+  organizationId String?       @default("00000000-0000-4000-8000-000000000001")
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, barcode]) // a code is retired once and never reused
+  @@index([userId])
   @@index([organizationId])
 }
 

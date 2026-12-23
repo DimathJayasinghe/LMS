@@ -11,6 +11,7 @@ import { canResetPassword } from "@/lib/password-reset";
 import { accountActions } from "@/lib/account-actions";
 import { AccountChangeDialog } from "./AccountChangeDialog";
 import { ResetPasswordDialog } from "./ResetPasswordDialog";
+import { ReportLostDialog } from "./ReportLostDialog";
 import type { Role, UserListRow } from "@/lib/types";
 
 interface Props {
@@ -87,6 +88,7 @@ export function UsersTable({ users, viewerId, viewerRole }: Props) {
                 <td className="px-4 py-3">
                   {/* A code the API did not send (the desk does not see a staff account's) is neither shown nor editable blind. */}
                   {u.barcode === undefined ? null : editingId === u.id ? (
+                    <div>
                     <div className="flex items-center gap-1">
                       <input
                         autoFocus
@@ -108,6 +110,12 @@ export function UsersTable({ users, viewerId, viewerRole }: Props) {
                       <Button size="icon" variant="ghost" className="size-7" onClick={() => setEditingId(null)} aria-label="Cancel">
                         <X className="size-4" aria-hidden />
                       </Button>
+                    </div>
+                    {u.barcode && draft.trim().toUpperCase() !== u.barcode.toUpperCase() && (
+                      <p role="note" className="mt-1 max-w-52 text-xs text-destructive">
+                        A different code retires the old card for good and signs this student out. For a lost card use &ldquo;Report lost card&rdquo;.
+                      </p>
+                    )}
                     </div>
                   ) : (
                     <button
@@ -138,6 +146,7 @@ export function UsersTable({ users, viewerId, viewerRole }: Props) {
                       {active ? "Active" : "Inactive"}
                     </Badge>
                     {canResetPassword({ id: viewerId, role: viewerRole }, u) && <ResetPasswordDialog user={u} />}
+                    {u.role === "STUDENT" && active && <ReportLostDialog user={u} onDone={() => router.refresh()} />}
                     {canChangeRole && <AccountChangeDialog kind="role" user={u} />}
                     {canChangeStatus && (active ? (
                       <AccountChangeDialog kind="deactivate" user={u} />

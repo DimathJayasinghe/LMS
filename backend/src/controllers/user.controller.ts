@@ -6,6 +6,7 @@ import * as UserReadService from '@/services/user-read.service';
 import { viewOfSafeUserFor } from '@/services/user-view';
 import * as StudentLookupService from '@/services/student-lookup.service';
 import * as PasswordResetService from '@/services/password-reset.service';
+import * as CardReissueService from '@/services/card-reissue.service';
 import * as StaffAccountService from '@/services/staff-account.service';
 import * as StudentRegistrationService from '@/services/student-registration.service';
 import * as AccountChangeService from '@/services/account-change.service';
@@ -23,6 +24,7 @@ import {
 	type AssignBarcodeInput,
 	type CreateStaffInput,
 	type HandoverOrphanedInput,
+	type ReportLostInput,
 	type ResetPasswordInput,
 	type UpdateRoleInput,
 	type UpdateStatusInput,
@@ -222,6 +224,22 @@ export const resetPassword = asyncHandler(async (req: Request, res: Response): P
 		data: { temporaryPassword, mustChangePassword: true },
 		message: 'Password reset. Give the temporary password to the account holder; it is not shown again.',
 	});
+});
+
+export const reportLost = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+	const { id } = userIdParamSchema.parse(req.params);
+	const card = await CardReissueService.reportLost(id, req.body as ReportLostInput, req.user!, extractAuditContext(req));
+
+	// A card code is a credential: the answer is never cached.
+	res.set('Cache-Control', 'no-store');
+	res.status(200).json({ status: 'success', data: card, message: 'Card reissued. The old card no longer works.' });
+});
+
+export const generateMissingCodes = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+	const result = await CardReissueService.generateMissingCodes(req.user!, extractAuditContext(req));
+
+	res.set('Cache-Control', 'no-store');
+	res.status(200).json({ status: 'success', data: result.generated, count: result.generated.length, remaining: result.remaining });
 });
 
 export const createStudent = asyncHandler(async (req: Request, res: Response): Promise<void> => {

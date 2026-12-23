@@ -15,15 +15,17 @@ http://localhost:5000/api/users/me
 
 | Identifier | Field | Issued by | Scope | Purpose |
 |---|---|---|---|---|
-| **LMS QR** | `User.barcode` | The LMS itself, **automatically at registration** (decision 2026-07-10) | Globally unique; the `LMS-<number>` format is reserved for this writer | Shown as a QR in-app (`/attendance`); scanned at any LMS-operated entrance. |
+| **LMS QR** | `User.barcode` | The LMS itself, **automatically at registration** (decision 2026-07-10), as a random code since 2026-12-23 | Globally unique; the `LMS-<number>` format is closed: no writer issues it any more | Shown as a QR in-app (`/attendance`); scanned at any LMS-operated entrance. |
 | **Institute barcode** | `StudentBarcode` | Each physical institute's own pre-existing card system | The database constraint is per institute (`@@unique([instituteId, barcode])`), but the service refuses any value another student already holds, at any institute or as an LMS card (2026-11-21, audit F-07) | A student types in a code an institute *already gave them* on a physical card — this is a plain text field, never a scan/photo, in our UI. |
 
-`User.barcode` is derived from the student's `indexNumber` (`LMS-<indexNumber padded to 6 digits>`,
-e.g. `LMS-000123`) — guaranteed collision-free with no generate-and-retry loop, since `indexNumber`
-is already a unique autoincrement, and the registration write now checks it against both code tables in
-the same transaction as the account (a collision fails the registration; a retry gets the next index).
-An Admin can still reassign it later via the existing
-`PATCH /api/users/:id/barcode` (e.g. a lost card) — auto-generation only sets the initial value.
+`User.barcode` is a **random 10-character Crockford base32 code** (`attendance.code.length`, 8 to 16), drawn from the system CSPRNG
+when the account is created and checked against every live and retired code in the same transaction (a collision is redrawn,
+never returned). The index number is printed beside the QR so a clerk can still find a student by hand. Cards issued before
+2026-12-23 carry the sequential `LMS-<indexNumber padded to 6 digits>` code (for example `LMS-000123`); they keep working while
+`attendance.code.acceptLegacyFormat` is on (the default) and are replaced lazily when a card is reissued, not by a forced
+reprint. The owner switches the setting off once cards have been replaced. A lost card or phone is handled by
+`POST /users/:id/report-lost` (see `users.endpoints.md`): it retires the old code for good and signs the student out. Staff can
+still set a specific code on `PATCH /api/users/:id/barcode` (a pre-printed card); that retires the previous code too.
 
 ## When is a profile complete?
 

@@ -41,6 +41,10 @@ function scanErrorMessage(e: unknown): string {
   switch (e.code) {
     case "BARCODE_NOT_FOUND":
       return "No student found for this code.";
+    case "CARD_REPORTED_LOST":
+      return "Card reported lost, ask for ID.";
+    case "LEGACY_CODE_NOT_ACCEPTED":
+      return "This older card is no longer accepted. Ask for ID and issue a new card.";
     case "AMBIGUOUS_CODE":
       return "This code matches more than one student. Search by name or index number instead.";
     case "STUDENT_DEACTIVATED":
@@ -69,7 +73,7 @@ export function StaffScanner({ classes, institutes }: Props) {
 
   const [scanValue, setScanValue] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; msg: string; alert?: boolean } | null>(null);
   const [scanContext, setScanContext] = useState<ScanContext | null>(null);
 
   const [cameraOn, setCameraOn] = useState(false);
@@ -162,7 +166,7 @@ export function StaffScanner({ classes, institutes }: Props) {
       });
     } catch (e) {
       setScanContext(null);
-      setResult({ ok: false, msg: scanErrorMessage(e) });
+      setResult({ ok: false, msg: scanErrorMessage(e), alert: e instanceof ApiError && e.code === "CARD_REPORTED_LOST" });
     } finally {
       setBusy(false);
       setScanValue("");
@@ -307,9 +311,10 @@ export function StaffScanner({ classes, institutes }: Props) {
 
           {result && (
             <p
+              role={result.alert ? "alert" : undefined}
               className={`mt-2 flex items-center gap-1.5 text-sm ${
                 result.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"
-              }`}
+              } ${result.alert ? "rounded-lg bg-destructive/10 px-3 py-2 text-base font-semibold" : ""}`}
             >
               {result.ok ? <Check className="size-4" aria-hidden /> : <X className="size-4" aria-hidden />}
               {result.msg}

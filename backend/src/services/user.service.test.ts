@@ -14,6 +14,7 @@ const {
 	withAdvisoryLock,
 	assertScanCodeFree,
 	resolveStudentByCode,
+	retireScanCode,
 } = vi.hoisted(() => ({
 	findUnique: vi.fn(),
 	update: vi.fn(),
@@ -26,6 +27,7 @@ const {
 	withAdvisoryLock: vi.fn(),
 	assertScanCodeFree: vi.fn(),
 	resolveStudentByCode: vi.fn(),
+	retireScanCode: vi.fn(),
 }));
 
 const txClient = {
@@ -47,6 +49,7 @@ vi.mock('@/config/database', () => ({
 vi.mock('@/utils/advisory-lock', () => ({ withAdvisoryLock }));
 
 vi.mock('@/services/scan-code.service', () => ({ assertScanCodeFree, resolveStudentByCode }));
+vi.mock('@/services/card-reissue.service', () => ({ retireScanCode }));
 
 import {
 	assignBarcode,
@@ -72,6 +75,7 @@ beforeEach(() => {
 	deleteMany.mockReset().mockResolvedValue({ count: 1 });
 	withAdvisoryLock.mockReset().mockResolvedValue(undefined);
 	update.mockReset();
+	retireScanCode.mockReset().mockResolvedValue(undefined);
 	instituteFindUnique.mockReset();
 	studentBarcodeFindUnique.mockReset();
 	studentBarcodeCreate.mockReset();
@@ -130,6 +134,14 @@ describe('assignBarcode — privileged-target guard and code uniqueness', () => 
 		for (const field of ['nic', 'address', 'city']) expect(owner.user).not.toHaveProperty(field);
 	});
 
+	it('takes the per-student reissue lock before reading the row, so it cannot interleave with a reported loss', async () => {
+		withAdvisoryLock.mockImplementation(async () => { expect(findUnique).not.toHaveBeenCalled(); });
+		findUnique.mockResolvedValueOnce(baseUser());
+		update.mockResolvedValueOnce(baseUser({ barcode: 'BC-1' }));
+		await assignBarcode('target-id', { barcode: 'BC-1' }, Role.ADMIN);
+		expect(withAdvisoryLock).toHaveBeenCalledWith(txClient, 'card-reissue', '00000000-0000-4000-8000-000000000001', 'target-id');
+	});
+
 	it('runs the check and the write in one transaction', async () => {
 		findUnique.mockResolvedValueOnce(baseUser());
 		update.mockResolvedValueOnce(baseUser({ barcode: 'BC-1' }));
@@ -158,18 +170,47 @@ describe('assignBarcode — privileged-target guard and code uniqueness', () => 
 		expect(assertScanCodeFree).not.toHaveBeenCalled();
 	});
 
-	it('checks an already-held code and allows the user’s own default card', async () => {
-		findUnique.mockResolvedValueOnce(baseUser({ barcode: 'LMS-000005' }));
-		update.mockResolvedValueOnce(baseUser({ barcode: 'lms-000005' }));
-		await assignBarcode('target-id', { barcode: 'lms-000005' }, Role.ADMIN);
-		expect(assertScanCodeFree).toHaveBeenCalledWith(txClient, 'lms-000005', { exceptUserId: 'target-id', allowLmsFormat: true });
+	it('retires the previous code and ends the student\'s sessions when the code is replaced', async () => {
+		findUnique.mockResolvedValueOnce(baseUser({ barcode: 'OLD-1' }));
+		update.mockResolvedValueOnce(baseUser({ barcode: 'BC-1' }));
+		await assignBarcode('target-id', { barcode: 'BC-1' }, Role.ADMIN);
+		expect(retireScanCode).toHaveBeenCalledWith(txClient, expect.objectContaining({ id: 'target-id', barcode: 'OLD-1' }), 'REASSIGNED');
+		expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: { barcode: 'BC-1', tokenVersion: { increment: 1 } } }));
+		expect(deleteMany).toHaveBeenCalledWith({ where: { userId: 'target-id' } });
+		expect(retireScanCode.mock.invocationCallOrder[0]).toBeLessThan(update.mock.invocationCallOrder[0]!);
 	});
 
-	it('checks a restored default card', async () => {
+	it('changes no session when the same code is saved again, even in another letter case', async () => {
+		findUnique.mockResolvedValueOnce(baseUser({ barcode: 'BC-1' }));
+		update.mockResolvedValueOnce(baseUser({ barcode: 'bc-1' }));
+		await assignBarcode('target-id', { barcode: 'bc-1' }, Role.ADMIN);
+		expect(retireScanCode).not.toHaveBeenCalled();
+		expect(deleteMany).not.toHaveBeenCalled();
+		expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: { barcode: 'bc-1' } }));
+	});
+
+	it('lets an older LMS-number card be saved again unchanged: it is the student\'s own code, not a new one', async () => {
+		findUnique.mockResolvedValueOnce(baseUser({ barcode: 'LMS-000012' }));
+		update.mockResolvedValueOnce(baseUser({ barcode: 'LMS-000012' }));
+		await assignBarcode('target-id', { barcode: 'lms-000012' }, Role.ADMIN);
+		expect(assertScanCodeFree).not.toHaveBeenCalled();
+		expect(retireScanCode).not.toHaveBeenCalled();
+		expect(deleteMany).not.toHaveBeenCalled();
+	});
+
+	it('first code for an account that has none: nothing to retire, no session change', async () => {
+		findUnique.mockResolvedValueOnce(baseUser({ barcode: null }));
+		update.mockResolvedValueOnce(baseUser({ barcode: 'BC-1' }));
+		await assignBarcode('target-id', { barcode: 'BC-1' }, Role.ADMIN);
+		expect(retireScanCode).not.toHaveBeenCalled();
+		expect(deleteMany).not.toHaveBeenCalled();
+	});
+
+	it('no longer lets staff type an LMS-number code, not even the student\'s old default: that format is closed', async () => {
 		findUnique.mockResolvedValueOnce(baseUser({ barcode: 'CUSTOM-1' }));
 		update.mockResolvedValueOnce(baseUser({ barcode: 'LMS-000005' }));
 		await assignBarcode('target-id', { barcode: 'LMS-000005' }, Role.ADMIN);
-		expect(assertScanCodeFree).toHaveBeenCalledWith(txClient, 'LMS-000005', { exceptUserId: 'target-id', allowLmsFormat: true });
+		expect(assertScanCodeFree).toHaveBeenCalledWith(txClient, 'LMS-000005', { exceptUserId: 'target-id' });
 	});
 
 	it('checks a case variant of another user’s code', async () => {

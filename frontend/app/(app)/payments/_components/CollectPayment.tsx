@@ -93,7 +93,7 @@ export function CollectPayment({ timezone, institutes = [] }: { timezone: string
     api
       .get<ApiSuccess<ResolvedBarcodeStudent>>(`/users/resolve-barcode?code=${encodeURIComponent(text)}`)
       .then((r) => selectStudent(r.data.user, r.data.instituteId, r.data.matchedBarcode))
-      .catch((e) => setScanError(e instanceof ApiError ? e.message : "Couldn't resolve that code."));
+      .catch((e) => setScanError(e instanceof ApiError ? (e.code === "CARD_REPORTED_LOST" ? "Card reported lost, ask for ID." : e.message) : "Couldn't resolve that code."));
   };
 
   const selectedEnrollment = useMemo(
@@ -215,7 +215,7 @@ export function CollectPayment({ timezone, institutes = [] }: { timezone: string
               </Button>
             </div>
 
-            {scanError && <p className="text-xs text-destructive">{scanError}</p>}
+            {scanError && <p role="alert" className={scanError.startsWith("Card reported lost") ? "rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive" : "text-xs text-destructive"}>{scanError}</p>}
 
             {cameraOn && (
               <div>
