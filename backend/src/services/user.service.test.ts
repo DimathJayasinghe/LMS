@@ -245,6 +245,13 @@ describe('createMyInstituteBarcode — code uniqueness', () => {
 		);
 	});
 
+	it('takes the per-student reissue lock before reading anything, so it cannot interleave with a reissue', async () => {
+		withAdvisoryLock.mockImplementation(async () => { expect(instituteFindUnique).not.toHaveBeenCalled(); });
+		await createMyInstituteBarcode('u1', input);
+		expect(withAdvisoryLock).toHaveBeenCalledWith(txClient, 'card-reissue', '00000000-0000-4000-8000-000000000001', 'u1');
+		expect(withAdvisoryLock.mock.invocationCallOrder[0]).toBeLessThan(assertScanCodeFree.mock.invocationCallOrder[0]!);
+	});
+
 	it('refuses the student\'s own card code as an institute card, in any letter case: it would outlive the card if that is retired', async () => {
 		findUnique.mockResolvedValueOnce({ barcode: 'ABC12DEF34' });
 		await expect(createMyInstituteBarcode('u1', { ...input, barcode: 'abc12def34' })).rejects.toMatchObject({ code: 'CODE_UNAVAILABLE', statusCode: 409 });

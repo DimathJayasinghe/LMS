@@ -103,6 +103,9 @@ export const createMyInstituteBarcode = async (
 	input: CreateStudentBarcodeInput,
 ): Promise<StudentBarcodeSummary> => {
 	return prisma.$transaction(async (tx) => {
+		// The lock a reissue and a hand-assigned code take (always before the per-code locks): an institute card cannot slip in
+		// with the student's own card code while that code is being retired.
+		await withAdvisoryLock(tx, 'card-reissue', DEFAULT_ORGANIZATION_ID, userId);
 		const institute = await tx.institute.findUnique({ where: { id: input.instituteId } });
 
 		if (!institute || !institute.isActive) {
