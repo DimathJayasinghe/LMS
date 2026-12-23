@@ -3,7 +3,7 @@
 > Profile completion for students, plus optional per-institute barcode registration. **NIC photos are no longer
 > collected** (decision D-IDENTITY-1, 2026-11-20; removed in Wave 1b Task 6): nothing read them, and identity is
 > established by the front-desk visit. `User.setupCompleted` is now a **profile-completeness flag computed on write**, and
-> it is enforced by the API (`PROFILE_INCOMPLETE`), not only by the browser redirect in `(app)/layout.tsx`.
+> it is enforced by the API (`PROFILE_INCOMPLETE`); the browser only shows a banner.
 
 ## Base URL
 
@@ -52,10 +52,9 @@ shipped, so nobody was locked out. A guardian's details and consent are captured
 Not gated, on purpose or not yet: the exam list, class material links (`/classes/:id/modules/...`, a follow-up), and the other read-only lists. **The API never blocks payment initiation** (a parent must always be able to pay), finishing an exam upload that
 was already started, or any staff role.
 
-> **Known limit:** the frontend `(app)` layout still redirects an incomplete student to `/auth/account-setup` ("Complete your
-> profile") before any other screen, including Payments, so a student who is incomplete cannot open the payments page until
-> the profile is finished. Exempting `/payments` from that redirect is a follow-up. Also, gating `GET /exams/:id` hides past
-> exam detail and results from an incomplete student.
+> The frontend does not redirect an incomplete student: the `(app)` shell shows a "Complete your profile" banner above every screen
+> (Payments, the profile and the exam list stay open) and the API answers `PROFILE_INCOMPLETE` for the four actions above. Gating
+> `GET /exams/:id` also hides past exam detail and results from an incomplete student.
 
 ## Endpoints Summary
 

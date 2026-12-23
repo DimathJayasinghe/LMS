@@ -30,11 +30,8 @@ export default async function AppLayout({
     redirect("/auth/change-password");
   }
 
-  // A student whose profile is incomplete is sent to finish it. This is a convenience: the API refuses enrolling, live
-  // classes, recordings and exams for them on its own (PROFILE_INCOMPLETE) — see context/api_endpoints/account-setup.endpoints.md.
-  if (user.role === "STUDENT" && !user.setupCompleted) {
-    redirect("/auth/account-setup");
-  }
+  // An incomplete student is not redirected: the API refuses enrolling, live classes, recordings and exams on its own
+  // (PROFILE_INCOMPLETE) and never blocks payment, so the shell shows a banner that links to the profile page instead.
 
   return <AppShell user={user}>{children}</AppShell>;
 }

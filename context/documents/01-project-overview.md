@@ -116,7 +116,7 @@ Physical classes are held at **pre-configured physical centers ("institutes")** 
    **NIC photos are no longer collected**: identity is established by the front-desk visit, and the NIC number is optional
    and recorded only by the owner.
 3. An incomplete profile blocks enrolling, live classes, recordings and exams in the API (`PROFILE_INCOMPLETE`); the frontend
-   also redirects the student to `/auth/account-setup` ("Complete your profile"). The API never blocks payment (the browser redirect still does, a known limit). Institute
+   the shell shows a "Complete your profile" banner linking to `/auth/account-setup` (no redirect). The API never blocks payment, and neither does the browser. Institute
    barcodes stay optional and do not affect completion (see `account-setup.endpoints.md`).
 
 ---
