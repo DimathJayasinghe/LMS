@@ -1,7 +1,10 @@
 import bcrypt from 'bcryptjs';
+import { Prisma, Role } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
+import { withAdvisoryLock } from '@/utils/advisory-lock';
+import { sameMobile } from '@/utils/sri-lanka-mobile';
 import {
 	createR2PresignedPutUrl,
 	r2HeadObject,
@@ -10,7 +13,8 @@ import {
 } from '@/utils/r2';
 import { issueTokenPair, revokeAllRefreshTokens } from '@/services/auth.service';
 import { refreshSetupCompleted } from '@/services/profile-completeness.service';
-import { BCRYPT_SALT_ROUNDS, CREDENTIAL_CHANGE_COOLDOWN_MS } from '@/utils/constants';
+import { createSettingsReader } from '@/services/settings.service';
+import { BCRYPT_SALT_ROUNDS, CREDENTIAL_CHANGE_COOLDOWN_MS, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import type {
 	UpdateProfileInput,
 	AvatarUploadUrlInput,
@@ -40,6 +44,20 @@ const selfSelect = {
 	createdAt: true,
 } as const;
 
+/**
+ * A student cannot swap or clear the mobile number on file (it decides who is told about fees, results and attendance, so a
+ * borrowed or stolen session must not redirect it): that goes through the front desk. They may add a first number when none is on
+ * file, which is how an incomplete profile is finished, and may send the current number back unchanged (in either spelling).
+ * Staff are not restricted. Runs inside the write's transaction, under the lock the desk's change takes, so a number the desk set
+ * a moment ago cannot be overwritten by a first-number write that checked before it.
+ */
+const assertMayEditOwnPhone = async (tx: Prisma.TransactionClient, userId: string, next: string | null, restricted: boolean): Promise<void> => {
+	const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, phone: true } });
+	if (!restricted || !user || user.role !== Role.STUDENT) return;
+	if (!user.phone?.trim() || sameMobile(user.phone, next)) return;
+	throw new AppError('CONTACT_CHANGE_BY_STAFF', 403, 'To change your mobile number, ask the front desk.');
+};
+
 export const updateProfile = async (userId: string, input: UpdateProfileInput) => {
 	// Only contact fields. `.strict()` on the schema rejects extras, but we also
 	// build `data` explicitly so nothing else can ever reach Prisma.
@@ -48,10 +66,16 @@ export const updateProfile = async (userId: string, input: UpdateProfileInput) =
 	if (input.address !== undefined) data.address = input.address;
 	if (input.city !== undefined) data.city = input.city;
 
-	const updated = await prisma.user.update({ where: { id: userId }, data, select: selfSelect });
+	if (data.phone === undefined) return prisma.user.update({ where: { id: userId }, data, select: selfSelect });
+
+	const restricted = await createSettingsReader(DEFAULT_ORGANIZATION_ID)('identity.contactChange.byStaffOnly');
+	const updated = await prisma.$transaction(async (tx) => {
+		await withAdvisoryLock(tx, 'contact-change', DEFAULT_ORGANIZATION_ID, userId);
+		await assertMayEditOwnPhone(tx, userId, data.phone ?? null, restricted);
+		return tx.user.update({ where: { id: userId }, data, select: selfSelect });
+	});
 
 	// A changed mobile can complete or break the profile; the flag is recomputed here, not trusted from the client.
-	if (data.phone === undefined) return updated;
 	return { ...updated, setupCompleted: await refreshSetupCompleted(userId) };
 };
 

@@ -154,6 +154,7 @@ desk the desk view (name, index, role, and a student's phone and code).
 | PATCH | `/:id/barcode` | ADMIN, STAFF | Assign a barcode to a user. |
 | POST | `/staff` | SUPER_ADMIN | Create a teacher, front-desk or marker account with a one-time temporary password, shown once. |
 | POST | `/students` | SUPER_ADMIN, ADMIN | Register a walk-in student at the front desk, with a card and a one-time temporary password, shown once. |
+| PATCH | `/:id/contact` | SUPER_ADMIN, ADMIN | Change a student's or guardian's mobile after confirming identity; the old number is notified. |
 | POST | `/:id/report-lost` | SUPER_ADMIN, ADMIN | A student's card or phone is lost: new random code, old one retired, sessions ended. |
 | POST | `/generate-missing-codes` | SUPER_ADMIN | Random codes for students who have none, returned for printing. |
 | POST | `/:id/reset-password` | SUPER_ADMIN, ADMIN | Staff-assisted reset: one-time temporary password, shown once. |
@@ -529,6 +530,24 @@ The account is created active with `mustChangePassword = true` and `setupComplet
 - 401 auth middleware error
 - 403 `FORBIDDEN_ROLE`
 - 409 `EMAIL_ALREADY_EXISTS`, `POSSIBLE_DUPLICATE`, `CODE_UNAVAILABLE` (the card could not be allocated; retry)
+
+### PATCH `/:id/contact`
+
+`ADMIN` or `SUPER_ADMIN`, target a `STUDENT` (`403 FORBIDDEN` for any other account, `409 ACCOUNT_DEACTIVATED` for a deactivated one). Changes the student's own mobile (`phone`) and/or the guardian's (`guardianMobile`). Numbers decide who hears about fees, results and attendance, so a student cannot swap theirs (see `profile.endpoints.md`); the front desk does it in person or after calling the number on file. Each number is validated as a Sri Lankan mobile and stored as `+947XXXXXXXX`; `null` removes it.
+
+In one transaction, serialized per student, the number is saved and one `CONTACT_CHANGED_BY_STAFF` audit row names who changed which fields and how identity was checked (it holds no phone numbers). After it commits, the **old** number (student's or guardian's) is sent an SMS notice that it was changed (`identity.notifyOldPhoneOnChange`, on by default; a missing old number or a failed notice never undoes the change) and the student's profile-complete flag is recomputed (clearing the only way to reach a family makes the profile incomplete).
+
+**Required header:** `Idempotency-Key: <uuid>`, bound to the caller, the method and the URL.
+
+**Request body** (strict; at least one of `phone`, `guardianMobile`)
+
+```json
+{ "phone": "077 222 0002", "guardianMobile": null, "identityCheck": "IN_PERSON_CARD" }
+```
+
+`identityCheck`: `IN_PERSON_CARD` | `GUARDIAN_PHONE` | `OWNER_KNOWS`.
+
+**Success (200, `Cache-Control: no-store`)**: `{ "status": "success", "data": { "user": { "id", "name", "indexNumber" }, "changed": ["phone"] } }`. `409 CONTACT_UNCHANGED` when the number is already on file (an older `07x` row matches the same number typed as `+94`).
 
 ### POST `/:id/report-lost`
 

@@ -51,8 +51,28 @@ export const sendSms = async (input: SendSmsInput): Promise<void> => {
 		return;
 	}
 
-	const message = renderTemplate(templateKey, variables);
+	await deliver(phoneNumber, renderTemplate(templateKey, variables), userId);
+};
 
+interface SendNoticeInput {
+	phoneNumber: string;
+	message: string;
+	userId?: string;
+}
+
+/**
+ * A one-off notice with its own text (for example "your number was changed"), not tied to a notification type or an owner
+ * toggle. Same log row and queue as `sendSms`; the caller decides whether to send it.
+ */
+export const sendNotice = async (input: SendNoticeInput): Promise<void> => {
+	if (!input.phoneNumber?.trim()) {
+		logger.warn({ userId: input.userId }, 'SMS notice skipped — no phone number');
+		return;
+	}
+	await deliver(input.phoneNumber, input.message, input.userId);
+};
+
+const deliver = async (phoneNumber: string, message: string, userId?: string): Promise<void> => {
 	// Persist the SmsLog row before enqueuing so we track every attempt
 	const smsLog = await prisma.smsLog.create({
 		data: {

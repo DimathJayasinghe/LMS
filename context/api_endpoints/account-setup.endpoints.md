@@ -65,8 +65,8 @@ was already started, or any staff role.
 | `POST` | `/institute-barcodes` | `STUDENT` | Registers a barcode for one institute. |
 | `DELETE` | `/institute-barcodes/:barcodeId` | `STUDENT` | Removes one of the caller's own barcodes. |
 
-A student adds or changes their own mobile through `PATCH /api/users/me/profile` (`profile.endpoints.md`); the answer
-carries the recomputed `setupCompleted`.
+A student adds their **first** mobile through `PATCH /api/users/me/profile` (`profile.endpoints.md`); the answer carries the recomputed
+`setupCompleted`. Once a number is on file the student cannot change it themselves: the setup page shows it read-only and says to ask the front desk.
 
 `GET /api/institutes` (any authenticated user, auto-filtered to `isActive: true` for non–`SUPER_ADMIN`
 — see `institutes.endpoints.md`) is what the frontend's institute picker calls; nothing new was added there.

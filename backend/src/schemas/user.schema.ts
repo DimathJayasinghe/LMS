@@ -1,5 +1,6 @@
 import { Role } from '@prisma/client';
 import { z } from 'zod';
+import { mobile } from '@/schemas/student-registration.schema';
 import { scanCodeSchema } from './scan-code.schema';
 
 // ─── List Users ─────────────────────────────────────────────
@@ -147,3 +148,17 @@ export const reportLostSchema = z
 	.strict();
 
 export type ReportLostInput = z.infer<typeof reportLostSchema>;
+
+// ─── Staff-verified contact change ──────────────────────────
+/** The front desk or owner changes a student's or guardian's mobile: in person, or after calling the number on file. */
+export const changeContactSchema = z
+	.object({
+		/** `null` removes the student's own number. A Sri Lankan mobile, stored as `+947XXXXXXXX`. */
+		phone: mobile('Mobile number').nullable().optional(),
+		guardianMobile: mobile('Guardian mobile number').nullable().optional(),
+		identityCheck: z.enum(IDENTITY_CHECKS),
+	})
+	.strict()
+	.refine((body) => body.phone !== undefined || body.guardianMobile !== undefined, { message: 'Give a mobile number to change.', path: ['phone'] });
+
+export type ChangeContactInput = z.infer<typeof changeContactSchema>;

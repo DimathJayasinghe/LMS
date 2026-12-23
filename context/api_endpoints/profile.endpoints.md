@@ -31,7 +31,7 @@ unset, the avatar endpoints return `503 R2_NOT_CONFIGURED`.
 
 | Method | Path | Roles | Description |
 |--------|------|-------|-------------|
-| `PATCH` | `/profile` | any auth | Update own contact details (`phone`, `address`, `city`). `phone` must be a Sri Lankan mobile (`077 123 4567`, `+94 77 123 4567`; stored as `+947XXXXXXXX`) or `null` to clear it. Changing it recomputes `setupCompleted`, returned in the answer. |
+| `PATCH` | `/profile` | any auth | Update own contact details (`phone`, `address`, `city`). `phone` must be a Sri Lankan mobile (`077 123 4567`, `+94 77 123 4567`; stored as `+947XXXXXXXX`) or `null` to clear it. Changing it recomputes `setupCompleted`, returned in the answer. **A student** may add a first number when none is on file, and may send the current number back unchanged, but cannot replace or clear it (`403 CONTACT_CHANGE_BY_STAFF`, setting `identity.contactChange.byStaffOnly`, on by default): the front desk changes it (`PATCH /users/:id/contact`). Staff roles edit their own number freely. |
 | `POST` | `/avatar/upload-url` | any auth | Presign a direct-to-public-R2 PUT for the avatar. Persists nothing. |
 | `POST` | `/avatar/confirm` | any auth | HeadObject-verify the avatar landed, then persist its public URL. |
 | `DELETE` | `/avatar` | any auth | Remove own avatar (`profileImage = null`, best-effort object delete). |

@@ -141,9 +141,11 @@ describe("UsersTable — shows only what the API returned", () => {
   it("offers 'Report lost card' for an active student only: not for staff, not for a deactivated student", () => {
     const { rerender } = render(<UsersTable users={[deskStudent]} viewerId="desk-1" viewerRole="ADMIN" />);
     expect(screen.getByRole("button", { name: "Report lost card or phone for Kasun" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change mobile numbers for Kasun" })).toBeInTheDocument();
 
     rerender(<UsersTable users={[deskStaff]} viewerId="desk-1" viewerRole="ADMIN" />);
     expect(screen.queryByRole("button", { name: /Report lost card/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Change mobile numbers/ })).not.toBeInTheDocument();
 
     rerender(<UsersTable users={[{ ...deskStudent, deletedAt: "2026-11-01T00:00:00Z" } as UserListRow]} viewerId="desk-1" viewerRole="ADMIN" />);
     expect(screen.queryByRole("button", { name: /Report lost card/ })).not.toBeInTheDocument();
