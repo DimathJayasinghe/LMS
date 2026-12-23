@@ -35,6 +35,7 @@ vi.mock('@/services/staff-account.service', () => ({}));
 vi.mock('@/services/student-registration.service', () => ({}));
 vi.mock('@/services/handover.service', () => ({}));
 vi.mock('@/services/contact-change.service', () => ({}));
+vi.mock('@/services/institute-card.service', () => ({}));
 vi.mock('@/services/card-reissue.service', () => ({}));
 vi.mock('@/controllers/profile.controller', () => ({
   updateProfile: vi.fn(), getAvatarUploadUrl: vi.fn(), confirmAvatar: vi.fn(), removeAvatar: vi.fn(), changeEmail: vi.fn(), changePassword: vi.fn(),

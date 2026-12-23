@@ -55,7 +55,12 @@ export const assignBarcode = async (
 		// tells staff to ask for ID) and the account's sessions end, as for a reported loss. Saving the same code again changes
 		// nothing, and is not checked as a new code (an older LMS-number card the student already holds must still save).
 		const unchanged = user.barcode !== null && user.barcode.trim().toUpperCase() === input.barcode.trim().toUpperCase();
-		if (!unchanged) await assertScanCodeFree(tx, input.barcode, { exceptUserId: id });
+		if (!unchanged) {
+			await assertScanCodeFree(tx, input.barcode, { exceptUserId: id });
+			// Not a code the student already holds as an institute card: retiring either one would leave the other alive.
+			const sharedWithInstituteCard = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "StudentBarcode" WHERE "userId" = ${id} AND upper("barcode") = upper(${input.barcode.trim()})`;
+			if (sharedWithInstituteCard.length > 0) throw new AppError('CODE_UNAVAILABLE', 409, 'This code is unavailable.');
+		}
 		const replaced = user.barcode !== null && !unchanged;
 		if (replaced) await retireScanCode(tx, user, 'REASSIGNED');
 

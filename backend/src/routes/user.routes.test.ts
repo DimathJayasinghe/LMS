@@ -28,6 +28,8 @@ vi.mock('@/controllers/user.controller', () => ({
   reportLost: vi.fn(),
   generateMissingCodes: vi.fn(),
   changeContact: vi.fn(),
+  listInstituteCards: vi.fn(),
+  retireInstituteCard: vi.fn(),
 }));
 vi.mock('@/controllers/profile.controller', () => ({
   updateProfile: vi.fn(),
@@ -266,5 +268,16 @@ describe('staff contact change route', () => {
     const stack = handlesFor(userRoutes, 'patch', '/:id/contact');
     expect(stack).not.toContain(checkIdempotency);
     expect(stack.indexOf(checkActorIdempotency)).toBe(stack.indexOf(UserController.changeContact) - 1);
+  });
+});
+
+describe('institute card routes', () => {
+  it('retiring a card keeps the caller-bound idempotency key right before the controller', () => {
+    const stack = handlesFor(userRoutes, 'post', '/:id/institute-cards/:cardId/retire');
+    expect(stack.indexOf(checkActorIdempotency)).toBe(stack.indexOf(UserController.retireInstituteCard) - 1);
+  });
+
+  it('listing is a plain GET with no idempotency key', () => {
+    expect(handlesFor(userRoutes, 'get', '/:id/institute-cards')).not.toContain(checkActorIdempotency);
   });
 });

@@ -8,6 +8,7 @@ import * as StudentLookupService from '@/services/student-lookup.service';
 import * as PasswordResetService from '@/services/password-reset.service';
 import * as CardReissueService from '@/services/card-reissue.service';
 import * as ContactChangeService from '@/services/contact-change.service';
+import * as InstituteCardService from '@/services/institute-card.service';
 import * as StaffAccountService from '@/services/staff-account.service';
 import * as StudentRegistrationService from '@/services/student-registration.service';
 import * as AccountChangeService from '@/services/account-change.service';
@@ -18,6 +19,7 @@ import {
 	listUsersQuerySchema,
 	academicStaffQuerySchema,
 	userIdParamSchema,
+	instituteCardParamSchema,
 	createStudentBarcodeSchema,
 	studentBarcodeIdParamSchema,
 	resolveBarcodeQuerySchema,
@@ -27,6 +29,7 @@ import {
 	type CreateStaffInput,
 	type HandoverOrphanedInput,
 	type ReportLostInput,
+	type RetireInstituteCardInput,
 	type ResetPasswordInput,
 	type UpdateRoleInput,
 	type UpdateStatusInput,
@@ -234,6 +237,23 @@ export const changeContact = asyncHandler(async (req: Request, res: Response): P
 
 	res.set('Cache-Control', 'no-store');
 	res.status(200).json({ status: 'success', data: result, message: 'Contact details updated.' });
+});
+
+export const listInstituteCards = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+	const { id } = userIdParamSchema.parse(req.params);
+	const cards = await InstituteCardService.listInstituteCards(id, req.user!);
+
+	// Card codes are credentials: never cached.
+	res.set('Cache-Control', 'no-store');
+	res.status(200).json({ status: 'success', data: cards, count: cards.length });
+});
+
+export const retireInstituteCard = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+	const { id, cardId } = instituteCardParamSchema.parse(req.params);
+	await InstituteCardService.retireInstituteCard(id, cardId, req.body as RetireInstituteCardInput, req.user!, extractAuditContext(req));
+
+	res.set('Cache-Control', 'no-store');
+	res.status(200).json({ status: 'success', data: { retired: true }, message: 'Institute card retired. It no longer works.' });
 });
 
 export const reportLost = asyncHandler(async (req: Request, res: Response): Promise<void> => {

@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import type { Server } from 'node:http';
 import { Role } from '@prisma/client';
 
-const m = vi.hoisted(() => ({ reportLost: vi.fn(), generate: vi.fn(), contact: vi.fn(), cache: new Map<string, unknown>() }));
+const m = vi.hoisted(() => ({ reportLost: vi.fn(), generate: vi.fn(), contact: vi.fn(), cards: vi.fn(), retire: vi.fn(), cache: new Map<string, unknown>() }));
 const db = vi.hoisted(() => ({ user: { findUnique: vi.fn() }, idempotencyRecord: { findUnique: vi.fn(), create: vi.fn() } }));
 
 vi.mock('@/config/database', () => ({ prisma: db }));
@@ -15,6 +15,7 @@ vi.mock('@/config/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), erro
 vi.mock('@/config/sentry', () => ({ captureException: vi.fn() }));
 vi.mock('@/services/card-reissue.service', () => ({ reportLost: m.reportLost, generateMissingCodes: m.generate }));
 vi.mock('@/services/contact-change.service', () => ({ changeContact: m.contact }));
+vi.mock('@/services/institute-card.service', () => ({ listInstituteCards: m.cards, retireInstituteCard: m.retire }));
 vi.mock('@/services/user.service', () => ({}));
 vi.mock('@/services/user-read.service', () => ({}));
 vi.mock('@/services/student-lookup.service', () => ({}));
@@ -33,6 +34,7 @@ import { errorHandler } from '@/middleware/error.middleware';
 import { COOKIE_ACCESS_TOKEN } from '@/utils/constants';
 
 const TARGET = '6f1b6e0e-1d6f-4c55-8d3b-0a5d6f0d4a11';
+const CARD = '7a2c7f1f-2e70-4d66-9e4c-1b6e7a1e5b22';
 const card = { user: { id: TARGET, name: 'Kasun', indexNumber: 12 }, barcode: '7Q2M9XK4TD' };
 const body = { reason: 'LOST_CARD', identityCheck: 'IN_PERSON_CARD' };
 let server: Server;
@@ -43,6 +45,8 @@ beforeEach(async () => {
   vi.clearAllMocks();
   m.cache.clear();
   m.reportLost.mockResolvedValue(card);
+  m.cards.mockResolvedValue([{ id: CARD, barcode: 'NUG-4821', institute: { id: 'i1', name: 'Nugegoda', code: 'NUG' } }]);
+  m.retire.mockResolvedValue(undefined);
   m.contact.mockResolvedValue({ user: { id: TARGET, name: 'Kasun', indexNumber: 12 }, changed: ['phone'] });
   m.generate.mockResolvedValue({ generated: [{ id: TARGET, name: 'Kasun', indexNumber: 12, barcode: 'AAAAAAAAAA' }], remaining: false });
   db.idempotencyRecord.findUnique.mockImplementation(async ({ where }: { where: { key: string } }) => m.cache.get(where.key) ?? null);
@@ -61,6 +65,7 @@ afterEach(async () => {
 });
 
 const call = async (role: Role | null, path: string, payload?: unknown, key?: string, method = 'POST') => {
+  const withBody = method !== 'GET';
   db.user.findUnique.mockResolvedValue({ role: role ?? Role.ADMIN, deletedAt: null, tokenVersion: 0, mustChangePassword: false, setupCompleted: true });
   const token = role ? jwt.sign({ userId: `actor-${role}`, role }, 'http-test-secret') : null;
   keyCounter += 1;
@@ -71,7 +76,7 @@ const call = async (role: Role | null, path: string, payload?: unknown, key?: st
       'Idempotency-Key': key ?? `40000000-0000-4000-8000-${String(keyCounter).padStart(12, '0')}`,
       ...(token ? { Cookie: `${COOKIE_ACCESS_TOKEN}=${token}` } : {}),
     },
-    body: JSON.stringify(payload ?? {}),
+    ...(withBody ? { body: JSON.stringify(payload ?? {}) } : {}),
   });
   return { status: response.status, headers: response.headers, json: (await response.json()) as { data?: unknown; code?: string; remaining?: boolean } };
 };
@@ -187,5 +192,52 @@ describe('PATCH /users/:id/contact', () => {
     expect(m.contact).toHaveBeenCalledTimes(1);
     await patch(Role.SUPER_ADMIN, change, key);
     expect(m.contact).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('institute cards (front desk)', () => {
+  const retireBody = { reason: 'LOST_CARD', identityCheck: 'IN_PERSON_CARD' };
+  const retire = (role: Role | null, payload: unknown, key?: string) => call(role, `/${TARGET}/institute-cards/${CARD}/retire`, payload, key);
+
+  it.each([Role.TEACHER, Role.MARKER, Role.STUDENT])('stops %s at both routes', async (role) => {
+    expect((await call(role, `/${TARGET}/institute-cards`, undefined, undefined, 'GET')).status).toBe(403);
+    expect((await retire(role, retireBody)).status).toBe(403);
+    expect(m.cards).not.toHaveBeenCalled();
+    expect(m.retire).not.toHaveBeenCalled();
+  });
+
+  it.each([Role.ADMIN, Role.SUPER_ADMIN])('lets %s list the cards, never cached', async (role) => {
+    const response = await call(role, `/${TARGET}/institute-cards`, undefined, undefined, 'GET');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(m.cards).toHaveBeenCalledWith(TARGET, expect.objectContaining({ role }));
+  });
+
+  it.each([Role.ADMIN, Role.SUPER_ADMIN])('lets %s retire a card, never cached', async (role) => {
+    const response = await retire(role, retireBody);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(m.retire).toHaveBeenCalledWith(TARGET, CARD, retireBody, expect.objectContaining({ role }), expect.objectContaining({ actorId: `actor-${role}` }));
+  });
+
+  it.each([
+    ['no identity check', { reason: 'LOST_CARD' }],
+    ['no reason', { identityCheck: 'IN_PERSON_CARD' }],
+    ['REASSIGNED, which is not something staff report', { reason: 'REASSIGNED', identityCheck: 'IN_PERSON_CARD' }],
+    ['a smuggled field', { ...retireBody, barcode: 'X' }],
+  ])('refuses %s (400)', async (_label, payload) => {
+    expect((await retire(Role.ADMIN, payload)).status).toBe(400);
+    expect(m.retire).not.toHaveBeenCalled();
+  });
+
+  it('refuses a card id that is not a uuid', async () => {
+    expect((await call(Role.ADMIN, `/${TARGET}/institute-cards/not-a-uuid/retire`, retireBody)).status).toBe(400);
+  });
+
+  it('replays one answer for the same caller and key', async () => {
+    const key = '40000000-0000-4000-8000-0000000000ee';
+    await retire(Role.ADMIN, retireBody, key);
+    await retire(Role.ADMIN, retireBody, key);
+    expect(m.retire).toHaveBeenCalledTimes(1);
   });
 });
