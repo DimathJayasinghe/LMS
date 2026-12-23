@@ -22,7 +22,7 @@ const submission: ExamSubmission = {
   feedback: "Initial feedback",
   submittedAt: "2026-08-19T00:00:00.000Z",
   gradedAt: "2026-08-20T00:00:00.000Z",
-  user: { id: "student-1", name: "Nimal", email: "nimal@example.com", indexNumber: 42 },
+  user: { id: "student-1", name: "Nimal", indexNumber: 42 },
 };
 
 const renderRow = async (viewerRole: Role, published: boolean) => {

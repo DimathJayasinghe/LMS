@@ -10,7 +10,7 @@ import { CreateStaffDialog } from "./_components/CreateStaffDialog";
 import { RegisterStudentDialog } from "./_components/RegisterStudentDialog";
 import { OrphanedClassesCard } from "./_components/OrphanedClassesCard";
 import { api } from "@/lib/api-server";
-import type { AcademicStaff, ApiList, OrphanedClassGroup, Role, User } from "@/lib/types";
+import type { AcademicStaff, ApiList, OrphanedClassGroup, Role, UserListRow } from "@/lib/types";
 
 export const metadata = { title: "Users · LMS" };
 
@@ -39,8 +39,8 @@ export default async function UsersPage({
   if (role) query.set("role", role);
 
   const res = await guard401(api
-    .get<ApiList<User>>(`/users?${query.toString()}`, { cookie }))
-    .catch((error) => { unstable_rethrow(error); return ({ data: [] as User[], count: 0 }) as ApiList<User>; });
+    .get<ApiList<UserListRow>>(`/users?${query.toString()}`, { cookie }))
+    .catch((error) => { unstable_rethrow(error); return ({ data: [] as UserListRow[], count: 0 }) as ApiList<UserListRow>; });
 
   // The owner also sees classes left without a teacher, with the working teachers who could take them.
   const [orphaned, teachers] = viewer.role === "SUPER_ADMIN"
@@ -79,7 +79,7 @@ export default async function UsersPage({
 
       <OrphanedClassesCard groups={orphaned} teachers={teachers} />
 
-      <UserFilters search={sp.search ?? ""} role={role ?? "all"} status={status} roles={ROLES} />
+      <UserFilters search={sp.search ?? ""} role={role ?? "all"} status={status} roles={ROLES} viewerRole={viewer.role} />
 
       <UsersTable users={res.data} viewerId={viewer.id} viewerRole={viewer.role} />
 

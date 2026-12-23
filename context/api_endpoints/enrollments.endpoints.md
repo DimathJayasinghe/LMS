@@ -61,7 +61,7 @@ All endpoints require the `access_token` cookie.
   The content gate (`assertStudentContentAccess`) currently checks enrollment and payment only, not `classType`.
 - `isActive` — `false` means cancelled/dropped; history (payments) is retained.
 - The admin list (`GET /`) additionally embeds a `user` summary
-  (`{ id, name, indexNumber, email }`).
+  (`{ id, name, indexNumber }`: no email, since 2026-12-23).
 
 ## Endpoints Summary
 

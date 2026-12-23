@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { UsersTable } from "./UsersTable";
-import type { Role, User } from "@/lib/types";
+import type { Role, User, UserListRow } from "@/lib/types";
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 const { patch } = vi.hoisted(() => ({ patch: vi.fn() }));
@@ -99,5 +99,42 @@ describe("UsersTable — reset password action", () => {
     const self = { ...nimal, id: "admin-1", name: "Me" } as User;
     render(<UsersTable {...baseProps} users={[kamal, self]} viewerRole="ADMIN" />);
     expect(screen.queryByRole("button", { name: /Reset password for/ })).toBeNull();
+  });
+});
+
+describe("UsersTable — shows only what the API returned", () => {
+  const deskStudent = { id: "u3", name: "Kasun", role: "STUDENT", indexNumber: 6, phone: "0771110001", barcode: "LMS-DEMO-01", isMinor: true, guardianName: "Nimal", guardianMobile: "+94771110009", deletedAt: null } as UserListRow;
+  const deskStaff = { id: "u4", name: "Physics Teacher", role: "TEACHER", indexNumber: 3, deletedAt: null } as UserListRow;
+
+  it("shows a student's mobile, a minor chip and the guardian when the desk view carries them, and no email", () => {
+    render(<UsersTable users={[deskStudent]} viewerId="desk-1" viewerRole="ADMIN" />);
+    expect(screen.getByText("0771110001")).toBeInTheDocument();
+    expect(screen.getByText("Minor")).toBeInTheDocument();
+    expect(screen.getByText(/Guardian: Nimal · \+94771110009/)).toBeInTheDocument();
+    expect(screen.queryByText(/@/)).not.toBeInTheDocument();
+  });
+
+  it("shows a staff account as a name, index and role only", () => {
+    render(<UsersTable users={[deskStaff]} viewerId="desk-1" viewerRole="ADMIN" />);
+    expect(screen.getByText("Physics Teacher")).toBeInTheDocument();
+    expect(screen.queryByText("Minor")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Guardian/)).not.toBeInTheDocument();
+  });
+
+  it("shows the owner the email, as before", () => {
+    render(<UsersTable {...baseProps} users={[nimal]} />);
+    expect(screen.getByText("nimal@x.lk")).toBeInTheDocument();
+    expect(screen.queryByText("Minor")).not.toBeInTheDocument();
+  });
+
+  it("neither shows nor lets the desk edit an entrance code the API did not send (a staff account's)", () => {
+    render(<UsersTable users={[deskStaff]} viewerId="desk-1" viewerRole="ADMIN" />);
+    expect(screen.queryByRole("button", { name: /—/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("—")).not.toBeInTheDocument();
+  });
+
+  it("still shows and lets the desk edit a student's code", () => {
+    render(<UsersTable users={[deskStudent]} viewerId="desk-1" viewerRole="ADMIN" />);
+    expect(screen.getByText("LMS-DEMO-01")).toBeInTheDocument();
   });
 });

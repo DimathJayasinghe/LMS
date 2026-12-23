@@ -45,7 +45,7 @@ interface SubmissionListItem {
   feedback: string | null;
   submittedAt: Date;
   gradedAt: Date | null;
-  user: { id: string; name: string; email: string; indexNumber: number };
+  user: { id: string; name: string; indexNumber: number };
 }
 
 interface SubmissionResult {
@@ -128,7 +128,7 @@ const submissionListSelect = {
   feedback: true,
   submittedAt: true,
   gradedAt: true,
-  user: { select: { id: true, name: true, email: true, indexNumber: true } },
+  user: { select: { id: true, name: true, indexNumber: true } },
 } satisfies Prisma.SubmissionSelect;
 
 // ─── MCQ Auto-grading ─────────────────────────────────────

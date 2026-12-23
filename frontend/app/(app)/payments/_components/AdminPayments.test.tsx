@@ -38,7 +38,7 @@ const payment = (id: string, name: string, status: PaymentStatus): Payment => ({
     id: `e-${id}`,
     classType: "ONLINE",
     userId: `u-${id}`,
-    user: { id: `u-${id}`, name, email: "x@y.lk", indexNumber: 42 },
+    user: { id: `u-${id}`, name, indexNumber: 42 },
     course: { id: "c1", name: "Physics", year: 2026, monthlyFee: "2500" },
   },
 });

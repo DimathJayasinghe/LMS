@@ -21,7 +21,7 @@ interface AttendanceRecord {
   classSessionId: string;
   createdAt: Date;
   updatedAt: Date;
-  user?: { id: string; name: string; email: string; indexNumber: number; barcode: string | null };
+  user?: { id: string; name: string; indexNumber: number; profileImage?: string | null };
   classSession?: { id: string; title: string; date: Date; courseId: string };
 }
 
@@ -50,7 +50,8 @@ const attendanceStudentViewSelect = {
 
 const attendanceWithRelationsSelect = {
   ...attendanceSelect,
-  user: { select: { id: true, name: true, email: true, indexNumber: true, barcode: true } },
+  // Whose attendance it is, nothing more: contact details and the card code are not part of an attendance list.
+  user: { select: { id: true, name: true, indexNumber: true } },
   classSession: { select: { id: true, title: true, date: true, courseId: true } },
 } satisfies Prisma.AttendanceSelect;
 

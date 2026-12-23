@@ -223,7 +223,9 @@ Registered **before** `GET /:id`, with the two routes below.
   > course `monthlyFee`; D-MONEY-2 swaps that one call). `inGrace` follows the content-gate rule: only for the current month, inside the first
   > `fees.graceDays` days, with the previous month paid when `fees.graceRequiresPreviousMonthPaid` is on, and never after a refund of the current month;
   > `graceUntil` is the last grace day (null for past months or when grace is off). `phone` is the student's own mobile until guardians exist (D-IDENTITY-2).
-  > Rows are ordered by course name then index number and carry no email, NIC or address. The branch filter waits for `Course.instituteId` (Wave 2).
+  > Rows are ordered by course name then index number and carry no email, NIC or address.
+
+Every payment record's `enrollment.user` is `{ id, name, indexNumber }` since 2026-12-23: payment lists, details and the initiate answer no longer carry the student's email, phone, address or city. The branch filter waits for `Course.instituteId` (Wave 2).
 
 #### GET `/outstanding/export` (Super Admin only)
 

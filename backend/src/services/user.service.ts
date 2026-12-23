@@ -6,69 +6,15 @@ import { createR2PresignedPutUrl, r2HeadObject } from '@/utils/r2';
 import { assertScanCodeFree, resolveStudentByCode } from '@/services/scan-code.service';
 import { formatLmsBarcode } from '@/utils/scan-code';
 import { assertCanManagePrivilegedTarget } from '@/services/account-change-policy';
-import { userSelect, type SafeUser } from '@/services/user-select';
+import { userSelect } from '@/services/user-select';
+import { viewOfSafeUserFor, type UserView } from '@/services/user-view';
 import type {
-	ListUsersQuery,
 	AssignBarcodeInput,
 	AcademicStaffQuery,
 	NicUploadUrlInput,
 	NicConfirmInput,
 	CreateStudentBarcodeInput,
 } from '@/schemas/user.schema';
-
-interface PaginatedResult<T> {
-	data: T[];
-	count: number;
-}
-
-const buildSearchFilter = (search: string): Prisma.UserWhereInput => {
-	const numericValue = Number(search);
-	const hasNumber = Number.isFinite(numericValue);
-
-	return {
-		OR: [
-			{ name: { contains: search, mode: 'insensitive' } },
-			{ email: { contains: search, mode: 'insensitive' } },
-			{ nic: { contains: search, mode: 'insensitive' } },
-			{ barcode: { contains: search, mode: 'insensitive' } },
-			...(hasNumber ? [{ indexNumber: numericValue }] : []),
-		],
-	};
-};
-
-const buildStatusFilter = (status: ListUsersQuery['status']): Prisma.UserWhereInput => {
-	if (status === 'all') {
-		return {};
-	}
-
-	return status === 'active'
-		? { deletedAt: null }
-		: { deletedAt: { not: null } };
-};
-
-export const listUsers = async (query: ListUsersQuery): Promise<PaginatedResult<SafeUser>> => {
-	const { page, limit, role, status, search } = query;
-	const skip = (page - 1) * limit;
-
-	const where: Prisma.UserWhereInput = {
-		...(role ? { role } : {}),
-		...buildStatusFilter(status),
-		...(search ? buildSearchFilter(search) : {}),
-	};
-
-	const [data, count] = await Promise.all([
-		prisma.user.findMany({
-			where,
-			select: userSelect,
-			orderBy: { createdAt: 'desc' },
-			skip,
-			take: limit,
-		}),
-		prisma.user.count({ where }),
-	]);
-
-	return { data, count };
-};
 
 export const listAcademicStaff = async (
 	query: AcademicStaffQuery,
@@ -86,24 +32,15 @@ export const listAcademicStaff = async (
 	});
 };
 
-export const getUserById = async (id: string): Promise<SafeUser> => {
-	const user = await prisma.user.findUnique({
-		where: { id },
-		select: userSelect,
-	});
-
-	if (!user) {
-		throw new AppError('USER_NOT_FOUND', 404, 'User not found.');
-	}
-
-	return user;
-};
-
+/**
+ * Sets a student's or staff member's entrance code. `actorRole` decides both who may and what is returned: the owner gets the
+ * full record, anyone else the desk view. `previousBarcode` is for the audit row.
+ */
 export const assignBarcode = async (
 	id: string,
 	input: AssignBarcodeInput,
 	actorRole: Role,
-): Promise<SafeUser> => {
+): Promise<{ user: UserView; previousBarcode: string | null }> => {
 	return prisma.$transaction(async (tx) => {
 		const user = await tx.user.findUnique({ where: { id } });
 
@@ -119,11 +56,12 @@ export const assignBarcode = async (
 			...(ownDefault ? { allowLmsFormat: true } : {}),
 		});
 
-		return tx.user.update({
+		const updated = await tx.user.update({
 			where: { id },
 			data: { barcode: input.barcode },
 			select: userSelect,
 		});
+		return { user: viewOfSafeUserFor(actorRole, updated), previousBarcode: user.barcode };
 	});
 };
 

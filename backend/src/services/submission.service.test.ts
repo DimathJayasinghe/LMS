@@ -170,6 +170,15 @@ describe('published-result immutability and correction', () => {
 	});
 });
 
+describe('listSubmissions — what it says about the student', () => {
+	it('asks for id, name and index number only, never an email', async () => {
+		examFindUnique.mockResolvedValueOnce(examRow);
+		await listSubmissions('exam-1', query, teacher);
+		const select = (submissionFindMany.mock.calls.at(-1)?.[0] as { select: { user: { select: Record<string, boolean> } } }).select;
+		expect(Object.keys(select.user.select).sort()).toEqual(['id', 'indexNumber', 'name']);
+	});
+});
+
 describe('listSubmissions — TEACHER course-ownership scoping', () => {
 	it("calls assertCourseAccess with the exam's courseId for a TEACHER caller", async () => {
 		examFindUnique.mockResolvedValueOnce(examRow);

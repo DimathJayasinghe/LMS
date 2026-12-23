@@ -8,14 +8,14 @@ import { api, ApiError } from "@/lib/api";
 import { CHANGEABLE_ROLES, needsActorPassword } from "@/lib/account-actions";
 import { readHandoverBlock, type HandoverBlock, type HandoverCourse } from "@/lib/handover";
 import { roleLabel } from "@/lib/roles";
-import type { AcademicStaff, ApiList, Role, User } from "@/lib/types";
+import type { AcademicStaff, AccountTarget, ApiList, Role } from "@/lib/types";
 import { HandoverSection } from "./HandoverSection";
 
 const field = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
 interface Props {
   kind: "role" | "deactivate";
-  user: User;
+  user: AccountTarget;
 }
 
 /**

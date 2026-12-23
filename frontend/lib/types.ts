@@ -420,7 +420,7 @@ export interface ExamSubmission {
   feedback: string | null;
   submittedAt: string;
   gradedAt: string | null;
-  user: { id: string; name: string; email: string; indexNumber: number };
+  user: { id: string; name: string; indexNumber: number };
 }
 
 /** Result of POST /submissions/exam/:examId/publish. */
@@ -543,15 +543,7 @@ export interface Payment {
     id: string;
     classType: EnrollmentMode;
     userId: string;
-    user: {
-      id: string;
-      name: string;
-      email: string;
-      indexNumber: number;
-      phone?: string | null;
-      address?: string | null;
-      city?: string | null;
-    };
+    user: { id: string; name: string; indexNumber: number };
     course: { id: string; name: string; year: number; monthlyFee: string };
   };
 }
@@ -693,6 +685,20 @@ export interface BulkUploadResult {
   /** Rows that turn an unpaid or failed payment into a paid one. */
   updated: number;
   errors: { row: number; message: string }[];
+}
+
+/** The account an owner or desk action is about: enough to name it and decide what may be done. */
+export type AccountTarget = Pick<User, "id" | "name" | "role">;
+
+/**
+ * One row of `GET /users`. The owner gets the full record; the front desk gets a student's name, index number, own mobile,
+ * entrance code, guardian and a minor flag, and a staff account as a name and role only. A field is shown only when the API sent it.
+ */
+export interface UserListRow extends Omit<User, "email"> {
+  email?: string;
+  isMinor?: boolean | null;
+  guardianName?: string | null;
+  guardianMobile?: string | null;
 }
 
 /** GET /users/lookup: the little a desk needs to pick a student. No contact details or identity numbers. */

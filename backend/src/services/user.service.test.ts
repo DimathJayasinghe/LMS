@@ -114,6 +114,22 @@ describe('assignBarcode — privileged-target guard and code uniqueness', () => 
 		expect(assertScanCodeFree.mock.invocationCallOrder[0]).toBeLessThan(update.mock.invocationCallOrder[0]!);
 	});
 
+	it('answers the front desk with the desk view and the owner without identity data, and reports the old code for the audit row', async () => {
+		const stored = { id: 'target-id', indexNumber: 5, email: 'k@x.test', name: 'Kasun', role: Role.STUDENT, phone: '0771110001', nic: '123456789V', address: '12 Main St', city: 'Colombo', barcode: 'BC-1', deletedAt: null, createdAt: new Date() };
+		findUnique.mockResolvedValue(baseUser({ role: Role.STUDENT, barcode: 'OLD-1' }));
+		update.mockResolvedValue(stored);
+
+		const desk = await assignBarcode('target-id', { barcode: 'BC-1' }, Role.ADMIN);
+		expect(desk.previousBarcode).toBe('OLD-1');
+		expect(desk.user).toMatchObject({ id: 'target-id', phone: '0771110001', barcode: 'BC-1' });
+		for (const field of ['email', 'nic', 'address', 'city']) expect(desk.user).not.toHaveProperty(field);
+
+		// The owner also gets contact details, but never the identity data: that comes only from the audited by-id read.
+		const owner = await assignBarcode('target-id', { barcode: 'BC-1' }, Role.SUPER_ADMIN);
+		expect(owner.user).toMatchObject({ email: 'k@x.test', phone: '0771110001', barcode: 'BC-1' });
+		for (const field of ['nic', 'address', 'city']) expect(owner.user).not.toHaveProperty(field);
+	});
+
 	it('runs the check and the write in one transaction', async () => {
 		findUnique.mockResolvedValueOnce(baseUser());
 		update.mockResolvedValueOnce(baseUser({ barcode: 'BC-1' }));
@@ -144,12 +160,14 @@ describe('assignBarcode — privileged-target guard and code uniqueness', () => 
 
 	it('checks an already-held code and allows the user’s own default card', async () => {
 		findUnique.mockResolvedValueOnce(baseUser({ barcode: 'LMS-000005' }));
+		update.mockResolvedValueOnce(baseUser({ barcode: 'lms-000005' }));
 		await assignBarcode('target-id', { barcode: 'lms-000005' }, Role.ADMIN);
 		expect(assertScanCodeFree).toHaveBeenCalledWith(txClient, 'lms-000005', { exceptUserId: 'target-id', allowLmsFormat: true });
 	});
 
 	it('checks a restored default card', async () => {
 		findUnique.mockResolvedValueOnce(baseUser({ barcode: 'CUSTOM-1' }));
+		update.mockResolvedValueOnce(baseUser({ barcode: 'LMS-000005' }));
 		await assignBarcode('target-id', { barcode: 'LMS-000005' }, Role.ADMIN);
 		expect(assertScanCodeFree).toHaveBeenCalledWith(txClient, 'LMS-000005', { exceptUserId: 'target-id', allowLmsFormat: true });
 	});

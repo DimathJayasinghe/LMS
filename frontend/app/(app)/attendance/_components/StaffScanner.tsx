@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { api, ApiError } from "@/lib/api";
 import { QrCamera } from "@/components/custom/QrCamera";
 import { attendanceSourceLabel } from "@/lib/attendance";
+import { useStudentLookup } from "@/lib/student-lookup";
 import { ScanResultCard } from "./ScanResultCard";
 import type {
   ApiList,
@@ -18,7 +19,7 @@ import type {
   Institute,
   ScanAttendanceRecord,
   ScanContext,
-  User,
+  StudentLookupRow,
 } from "@/lib/types";
 
 interface Props {
@@ -75,7 +76,6 @@ export function StaffScanner({ classes, institutes }: Props) {
   const [cameraError, setCameraError] = useState<string | null>(null);
 
   const [manualTerm, setManualTerm] = useState("");
-  const [manualResults, setManualResults] = useState<User[]>([]);
 
   const scanInputRef = useRef<HTMLInputElement>(null);
   const lastDecoded = useRef<{ value: string; at: number }>({ value: "", at: 0 });
@@ -121,18 +121,8 @@ export function StaffScanner({ classes, institutes }: Props) {
     };
   }, [sessionId]);
 
-  // Debounced student search for the manual fallback (results gated in render).
-  useEffect(() => {
-    const term = manualTerm.trim();
-    if (term.length < 2) return;
-    const t = setTimeout(() => {
-      api
-        .get<ApiList<User>>(`/users?search=${encodeURIComponent(term)}&role=STUDENT&limit=8`)
-        .then((r) => setManualResults(r.data))
-        .catch(() => setManualResults([]));
-    }, 300);
-    return () => clearTimeout(t);
-  }, [manualTerm]);
+  // The desk's slim student search (name, index or phone): no contact details come back, only enough to pick the right child.
+  const manualResults = useStudentLookup(manualTerm);
 
   const selectClass = (id: string): void => {
     setClassId(id);
@@ -187,7 +177,7 @@ export function StaffScanner({ classes, institutes }: Props) {
     void submitScan(text, "QR");
   };
 
-  const markManual = async (u: User): Promise<void> => {
+  const markManual = async (u: StudentLookupRow): Promise<void> => {
     if (!sessionId) return;
     try {
       const res = await api.post<ApiSuccess<AttendanceRecord>>("/attendance/manual", {
@@ -198,7 +188,6 @@ export function StaffScanner({ classes, institutes }: Props) {
       setScanContext(null);
       setResult({ ok: true, msg: `${res.data.user?.name ?? u.name} checked in (manual)` });
       setManualTerm("");
-      setManualResults([]);
     } catch (e) {
       setResult({ ok: false, msg: e instanceof ApiError ? e.message : "Couldn't mark attendance." });
     }

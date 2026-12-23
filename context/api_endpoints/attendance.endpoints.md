@@ -31,6 +31,7 @@ Enum: `SUPER_ADMIN/TEACHER/ADMIN/MARKER/STUDENT`. In the tables below, `ADMIN` =
   student; a `TEACHER` sees only rows from their own courses; a `STUDENT` only their own history;
   `MARKER` is refused. The route now has a role gate (`FORBIDDEN_ROLE`), the target must be a student,
   and history rows omit the student's email and barcode.
+- **Attendance lists name the student by `id`, `name` and `indexNumber` only (2026-12-23, D-IDENTITY-8).** Session and course lists no longer carry the student's email or card code, for any role; the scan and manual-mark answers add only the photo.
 - **Zoom reconciliation is available to `SUPER_ADMIN` and the owning `TEACHER` (2026-08-17).**
   A read-only preview compares Zoom's completed-meeting participants with LMS attendance; the
   idempotent apply endpoint inserts only missing, actively enrolled students and writes an audit
@@ -88,9 +89,7 @@ Returned in most endpoints:
 	"user": {
 		"id": "uuid",
 		"name": "Student Name",
-		"email": "student@example.com",
-		"indexNumber": 123,
-		"barcode": "ABC-123"
+		"indexNumber": 123
 	},
 	"classSession": {
 		"id": "uuid",
