@@ -39,4 +39,9 @@ describe('settings registry', () => {
     expect(settingsRegistry['attendance.code.length'].schema.safeParse(16).success).toBe(true);
     expect(settingsRegistry['attendance.code.acceptLegacyFormat'].default).toBe(true);
   });
+
+  it('has the contact change settings, both on by default: a student changes a mobile through the front desk, and the old number is told', () => {
+    expect(settingsRegistry['identity.contactChange.byStaffOnly'].default).toBe(true);
+    expect(settingsRegistry['identity.notifyOldPhoneOnChange'].default).toBe(true);
+  });
 });

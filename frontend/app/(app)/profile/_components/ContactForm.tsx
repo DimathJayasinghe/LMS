@@ -24,6 +24,8 @@ export function ContactForm({ user }: { user: User }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  // A student's number is changed by the front desk (it decides who is told about fees and results); an empty one can be added here.
+  const phoneLocked = user.role === "STUDENT" && Boolean(user.phone);
 
   const submit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
@@ -85,8 +87,15 @@ export function ContactForm({ user }: { user: User }) {
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="0771234567"
-            className={field}
+            disabled={phoneLocked}
+            aria-describedby={phoneLocked ? "phone-locked" : undefined}
+            className={`${field} ${phoneLocked ? "text-muted-foreground" : ""}`}
           />
+          {phoneLocked && (
+            <p id="phone-locked" className="text-xs text-muted-foreground">
+              To change your mobile number, ask the front desk.
+            </p>
+          )}
         </div>
         <div className="space-y-1.5">
           <label htmlFor="city" className="text-sm font-medium text-foreground">

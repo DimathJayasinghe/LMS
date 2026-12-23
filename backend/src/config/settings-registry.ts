@@ -47,6 +47,8 @@ export const settingsRegistry = {
   'identity.adminCanSeeAddress': bool(false),
   'identity.adminCanSearchNic': bool(false),
   'identity.auditFullRecordReads': bool(true),
+  'identity.contactChange.byStaffOnly': bool(true),
+  'identity.notifyOldPhoneOnChange': bool(true),
   'console.lookbackDays': int(1, 3650, 30),
 } as const;
 

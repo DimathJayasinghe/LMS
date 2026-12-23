@@ -46,6 +46,13 @@ export function MobileSection({ initialPhone, onCompleteChange }: MobileSectionP
         </p>
       </div>
 
+      {initialPhone ? (
+        <div className="space-y-1.5">
+          <p className="text-sm font-medium text-foreground">Mobile number</p>
+          <p className="text-sm" data-testid="mobile-on-file">{initialPhone}</p>
+          <p className="text-xs text-muted-foreground">To change your mobile number, ask the front desk.</p>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-48 flex-1 space-y-1.5">
           <label htmlFor="mobile" className="text-sm font-medium text-foreground">
@@ -67,6 +74,7 @@ export function MobileSection({ initialPhone, onCompleteChange }: MobileSectionP
           Save
         </Button>
       </div>
+      )}
 
       {saved && !error && (
         <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400" role="status">

@@ -44,4 +44,18 @@ describe("ContactForm", () => {
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
     expect(patch.mock.calls[1]![1]).toMatchObject({ phone: null });
   });
+
+  it("locks a student's number once one is on file, and says who changes it", () => {
+    render(<ContactForm user={{ ...user, role: "STUDENT", phone: "+94771110001" } as User} />);
+    expect(screen.getByLabelText(/mobile|phone/i)).toBeDisabled();
+    expect(screen.getByText("To change your mobile number, ask the front desk.")).toBeInTheDocument();
+  });
+
+  it("lets a student with no number add one, and leaves staff free to edit theirs", () => {
+    const { unmount } = render(<ContactForm user={{ ...user, role: "STUDENT", phone: null } as User} />);
+    expect(screen.getByLabelText(/mobile|phone/i)).toBeEnabled();
+    unmount();
+    render(<ContactForm user={{ ...user, role: "TEACHER", phone: "+94771110001" } as User} />);
+    expect(screen.getByLabelText(/mobile|phone/i)).toBeEnabled();
+  });
 });

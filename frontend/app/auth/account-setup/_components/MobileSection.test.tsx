@@ -26,16 +26,12 @@ describe("MobileSection", () => {
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
   });
 
-  it("sends null when the box is emptied, so the profile can be judged by the guardian", async () => {
-    patch.mockResolvedValue({ data: { setupCompleted: false } });
-    const onCompleteChange = vi.fn();
-    render(<MobileSection initialPhone="+94771234567" onCompleteChange={onCompleteChange} />);
-
-    await userEvent.clear(screen.getByLabelText("Mobile number"));
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(patch).toHaveBeenCalledWith("/users/me/profile", { phone: null }));
-    expect(onCompleteChange).toHaveBeenCalledWith(false);
+  it("shows a number already on file as text, with no box and no Save: changing it is the front desk's job", () => {
+    render(<MobileSection initialPhone="+94771234567" onCompleteChange={vi.fn()} />);
+    expect(screen.getByTestId("mobile-on-file")).toHaveTextContent("+94771234567");
+    expect(screen.getByText(/ask the front desk/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Mobile number")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
   it("shows the server's message for a number that is not a mobile, and reports nothing as complete", async () => {

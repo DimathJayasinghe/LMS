@@ -27,6 +27,7 @@ vi.mock('@/controllers/user.controller', () => ({
   handOverOrphaned: vi.fn(),
   reportLost: vi.fn(),
   generateMissingCodes: vi.fn(),
+  changeContact: vi.fn(),
 }));
 vi.mock('@/controllers/profile.controller', () => ({
   updateProfile: vi.fn(),
@@ -257,5 +258,13 @@ describe('lost card routes', () => {
     const layers = (userRoutes as unknown as { stack: Array<{ route?: { path: string; methods: Record<string, boolean> } }> }).stack;
     const paths = layers.filter((layer) => layer.route?.methods.post).map((layer) => layer.route!.path);
     expect(paths.indexOf('/generate-missing-codes')).toBeLessThan(paths.indexOf('/:id/reset-password'));
+  });
+});
+
+describe('staff contact change route', () => {
+  it('keeps the caller-bound idempotency key right before the controller', () => {
+    const stack = handlesFor(userRoutes, 'patch', '/:id/contact');
+    expect(stack).not.toContain(checkIdempotency);
+    expect(stack.indexOf(checkActorIdempotency)).toBe(stack.indexOf(UserController.changeContact) - 1);
   });
 });

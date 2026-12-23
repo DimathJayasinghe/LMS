@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import type { Server } from 'node:http';
 import { Role } from '@prisma/client';
 
-const m = vi.hoisted(() => ({ reportLost: vi.fn(), generate: vi.fn(), cache: new Map<string, unknown>() }));
+const m = vi.hoisted(() => ({ reportLost: vi.fn(), generate: vi.fn(), contact: vi.fn(), cache: new Map<string, unknown>() }));
 const db = vi.hoisted(() => ({ user: { findUnique: vi.fn() }, idempotencyRecord: { findUnique: vi.fn(), create: vi.fn() } }));
 
 vi.mock('@/config/database', () => ({ prisma: db }));
@@ -14,6 +14,7 @@ vi.mock('@/config/redis', () => ({ redis: { set: vi.fn().mockResolvedValue('OK')
 vi.mock('@/config/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock('@/config/sentry', () => ({ captureException: vi.fn() }));
 vi.mock('@/services/card-reissue.service', () => ({ reportLost: m.reportLost, generateMissingCodes: m.generate }));
+vi.mock('@/services/contact-change.service', () => ({ changeContact: m.contact }));
 vi.mock('@/services/user.service', () => ({}));
 vi.mock('@/services/user-read.service', () => ({}));
 vi.mock('@/services/student-lookup.service', () => ({}));
@@ -42,6 +43,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   m.cache.clear();
   m.reportLost.mockResolvedValue(card);
+  m.contact.mockResolvedValue({ user: { id: TARGET, name: 'Kasun', indexNumber: 12 }, changed: ['phone'] });
   m.generate.mockResolvedValue({ generated: [{ id: TARGET, name: 'Kasun', indexNumber: 12, barcode: 'AAAAAAAAAA' }], remaining: false });
   db.idempotencyRecord.findUnique.mockImplementation(async ({ where }: { where: { key: string } }) => m.cache.get(where.key) ?? null);
   db.idempotencyRecord.create.mockImplementation(async ({ data }: { data: { key: string } }) => { m.cache.set(data.key, data); return data; });
@@ -58,12 +60,12 @@ afterEach(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
-const call = async (role: Role | null, path: string, payload?: unknown, key?: string) => {
+const call = async (role: Role | null, path: string, payload?: unknown, key?: string, method = 'POST') => {
   db.user.findUnique.mockResolvedValue({ role: role ?? Role.ADMIN, deletedAt: null, tokenVersion: 0, mustChangePassword: false, setupCompleted: true });
   const token = role ? jwt.sign({ userId: `actor-${role}`, role }, 'http-test-secret') : null;
   keyCounter += 1;
   const response = await fetch(`${base}/api/users${path}`, {
-    method: 'POST',
+    method,
     headers: {
       'Content-Type': 'application/json',
       'Idempotency-Key': key ?? `40000000-0000-4000-8000-${String(keyCounter).padStart(12, '0')}`,
@@ -140,5 +142,50 @@ describe('POST /users/generate-missing-codes', () => {
   it('is not mistaken for a student id', async () => {
     const response = await call(Role.SUPER_ADMIN, '/generate-missing-codes');
     expect(response.status).not.toBe(400);
+  });
+});
+
+describe('PATCH /users/:id/contact', () => {
+  const change = { phone: '077 222 0002', identityCheck: 'IN_PERSON_CARD' };
+  const patch = (role: Role | null, payload: unknown, key?: string) => call(role, `/${TARGET}/contact`, payload, key, 'PATCH');
+
+  it('needs a signed-in user', async () => {
+    expect((await patch(null, change)).status).toBe(401);
+  });
+
+  it.each([Role.TEACHER, Role.MARKER, Role.STUDENT])('stops %s at the route', async (role) => {
+    expect((await patch(role, change)).status).toBe(403);
+    expect(m.contact).not.toHaveBeenCalled();
+  });
+
+  it.each([Role.ADMIN, Role.SUPER_ADMIN])('lets %s change a number, normalised to +94, never cached', async (role) => {
+    const response = await patch(role, change);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(m.contact).toHaveBeenCalledWith(TARGET, { phone: '+94772220002', identityCheck: 'IN_PERSON_CARD' }, expect.objectContaining({ role }), expect.objectContaining({ actorId: `actor-${role}` }));
+  });
+
+  it.each([
+    ['no number at all', { identityCheck: 'IN_PERSON_CARD' }],
+    ['no identity check', { phone: '077 222 0002' }],
+    ['a number that is not a mobile', { phone: '0112345678', identityCheck: 'IN_PERSON_CARD' }],
+    ['a smuggled field', { ...change, role: 'SUPER_ADMIN' }],
+  ])('refuses %s (400) without calling the service', async (_label, payload) => {
+    expect((await patch(Role.ADMIN, payload)).status).toBe(400);
+    expect(m.contact).not.toHaveBeenCalled();
+  });
+
+  it('accepts null to clear a number', async () => {
+    expect((await patch(Role.ADMIN, { phone: null, identityCheck: 'GUARDIAN_PHONE' })).status).toBe(200);
+    expect(m.contact).toHaveBeenCalledWith(TARGET, { phone: null, identityCheck: 'GUARDIAN_PHONE' }, expect.anything(), expect.anything());
+  });
+
+  it('replays for the same caller and key, and not for another caller', async () => {
+    const key = '40000000-0000-4000-8000-0000000000dd';
+    await patch(Role.ADMIN, change, key);
+    await patch(Role.ADMIN, change, key);
+    expect(m.contact).toHaveBeenCalledTimes(1);
+    await patch(Role.SUPER_ADMIN, change, key);
+    expect(m.contact).toHaveBeenCalledTimes(2);
   });
 });

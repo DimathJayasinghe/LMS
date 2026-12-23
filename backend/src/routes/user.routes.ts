@@ -15,6 +15,7 @@ import {
     listUsersQuerySchema,
     resetPasswordSchema,
     reportLostSchema,
+    changeContactSchema,
     resolveBarcodeQuerySchema,
     studentBarcodeIdParamSchema,
     studentLookupQuerySchema,
@@ -237,6 +238,17 @@ userRoutes.post(
     requireRole(Role.SUPER_ADMIN),
     checkActorIdempotency,
     UserController.generateMissingCodes,
+);
+
+// PATCH /api/users/:id/contact — A student's or guardian's mobile, changed in person or after a call to the number on file (Admin + Super Admin)
+userRoutes.patch(
+    '/:id/contact',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN, Role.ADMIN),
+    validateParams(userIdParamSchema),
+    validateBody(changeContactSchema),
+    checkActorIdempotency,
+    UserController.changeContact,
 );
 
 // POST /api/users/:id/report-lost — A student's card or phone is lost: new random code, old one retired, sessions ended (Admin + Super Admin)

@@ -24,9 +24,12 @@ const {
 	issuePair: vi.fn(),
 }));
 
-vi.mock('@/config/database', () => ({
-	prisma: { user: { findUnique: userFindUnique, update: userUpdate } },
-}));
+const { lock } = vi.hoisted(() => ({ lock: vi.fn() }));
+vi.mock('@/utils/advisory-lock', () => ({ withAdvisoryLock: lock }));
+vi.mock('@/config/database', () => {
+	const tx = { user: { findUnique: userFindUnique, update: userUpdate } };
+	return { prisma: { user: tx.user, $transaction: async (run: (client: unknown) => Promise<unknown>) => run(tx) } };
+});
 
 vi.mock('@/utils/r2', () => ({
 	createR2PresignedPutUrl: r2Put,
@@ -37,7 +40,8 @@ vi.mock('@/utils/r2', () => ({
 
 vi.mock('bcryptjs', () => ({ default: { compare, hash } }));
 
-const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+const { refresh, staffOnly } = vi.hoisted(() => ({ refresh: vi.fn(), staffOnly: { value: true } }));
+vi.mock('@/services/settings.service', () => ({ createSettingsReader: () => async () => staffOnly.value }));
 vi.mock('@/services/profile-completeness.service', () => ({ refreshSetupCompleted: refresh }));
 
 vi.mock('@/services/auth.service', () => ({
@@ -57,6 +61,9 @@ beforeEach(() => {
 	hash.mockResolvedValue('new-hash');
 	issuePair.mockResolvedValue({ accessToken: 'a', refreshToken: 'r' });
 	userUpdate.mockResolvedValue({ id: 'u1' });
+	staffOnly.value = true;
+	lock.mockReset().mockResolvedValue(undefined);
+	userFindUnique.mockResolvedValue({ role: 'TEACHER', phone: '0771112222', organizationId: 'org-1' });
 });
 
 // ─── updateProfile ──────────────────────────────────────────
@@ -81,6 +88,68 @@ describe('updateProfile', () => {
 		userUpdate.mockResolvedValueOnce({ id: 'u1', phone: null, setupCompleted: true });
 		refresh.mockResolvedValueOnce(false);
 		await expect(updateProfile('u1', { phone: null })).resolves.toMatchObject({ setupCompleted: false });
+	});
+
+	describe('a student changing their own mobile (identity.contactChange.byStaffOnly)', () => {
+		const asStudent = (phone: string | null) => userFindUnique.mockResolvedValue({ role: 'STUDENT', phone, organizationId: 'org-1' });
+
+		it('may add a first mobile when none is on file: there is nothing to hijack', async () => {
+			asStudent(null);
+			await expect(updateProfile('u1', { phone: '+94771110001' })).resolves.toBeDefined();
+			expect(userUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: { phone: '+94771110001' } }));
+		});
+
+		it.each([
+			['replace the number on file', '+94772220002'],
+			['clear the number on file', null],
+		])('may not %s: that is the front desk\'s job, and nothing is written', async (_label, next) => {
+			asStudent('+94771110001');
+			await expect(updateProfile('u1', { phone: next })).rejects.toMatchObject({ code: 'CONTACT_CHANGE_BY_STAFF', statusCode: 403 });
+			expect(userUpdate).not.toHaveBeenCalled();
+		});
+
+		it('may send the number already on file back unchanged (saving an address with the form)', async () => {
+			asStudent('+94771110001');
+			await expect(updateProfile('u1', { phone: '+94771110001', address: 'A' })).resolves.toBeDefined();
+		});
+
+		it('may still change the address and city without touching the number', async () => {
+			asStudent('+94771110001');
+			await expect(updateProfile('u1', { address: 'A', city: 'C' })).resolves.toBeDefined();
+			expect(userFindUnique).not.toHaveBeenCalled();
+			expect(lock).not.toHaveBeenCalled();
+		});
+
+		it('takes the lock a desk change takes, before reading the stored number, in the same transaction as the write', async () => {
+			asStudent(null);
+			lock.mockImplementation(async () => { expect(userFindUnique).not.toHaveBeenCalled(); });
+			await updateProfile('u1', { phone: '+94771110001' });
+			expect(lock).toHaveBeenCalledWith(expect.anything(), 'contact-change', '00000000-0000-4000-8000-000000000001', 'u1');
+			expect(lock.mock.invocationCallOrder[0]).toBeLessThan(userUpdate.mock.invocationCallOrder[0]!);
+		});
+
+		it('refuses a first-number write that lost the race to the desk: the number the desk just set is now on file', async () => {
+			// The stored row is read under the lock, so a number the desk saved a moment earlier is seen.
+			asStudent('+94772220002');
+			await expect(updateProfile('u1', { phone: '+94771110001' })).rejects.toMatchObject({ code: 'CONTACT_CHANGE_BY_STAFF' });
+			expect(userUpdate).not.toHaveBeenCalled();
+		});
+
+		it('treats an older 07x number sent back as +94 as unchanged', async () => {
+			asStudent('0771110001');
+			await expect(updateProfile('u1', { phone: '+94771110001' })).resolves.toBeDefined();
+		});
+
+		it('is not restricted once the owner switches the rule off', async () => {
+			staffOnly.value = false;
+			asStudent('+94771110001');
+			await expect(updateProfile('u1', { phone: '+94772220002' })).resolves.toBeDefined();
+		});
+
+		it('does not restrict staff editing their own number', async () => {
+			userFindUnique.mockResolvedValue({ role: 'TEACHER', phone: '+94771110001', organizationId: 'org-1' });
+			await expect(updateProfile('u1', { phone: '+94772220002' })).resolves.toBeDefined();
+		});
 	});
 
 	it('leaves the flag alone when only the address changes', async () => {

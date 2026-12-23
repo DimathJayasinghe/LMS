@@ -7,6 +7,7 @@ import { viewOfSafeUserFor } from '@/services/user-view';
 import * as StudentLookupService from '@/services/student-lookup.service';
 import * as PasswordResetService from '@/services/password-reset.service';
 import * as CardReissueService from '@/services/card-reissue.service';
+import * as ContactChangeService from '@/services/contact-change.service';
 import * as StaffAccountService from '@/services/staff-account.service';
 import * as StudentRegistrationService from '@/services/student-registration.service';
 import * as AccountChangeService from '@/services/account-change.service';
@@ -22,6 +23,7 @@ import {
 	resolveBarcodeQuerySchema,
 	studentLookupQuerySchema,
 	type AssignBarcodeInput,
+	type ChangeContactInput,
 	type CreateStaffInput,
 	type HandoverOrphanedInput,
 	type ReportLostInput,
@@ -224,6 +226,14 @@ export const resetPassword = asyncHandler(async (req: Request, res: Response): P
 		data: { temporaryPassword, mustChangePassword: true },
 		message: 'Password reset. Give the temporary password to the account holder; it is not shown again.',
 	});
+});
+
+export const changeContact = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+	const { id } = userIdParamSchema.parse(req.params);
+	const result = await ContactChangeService.changeContact(id, req.body as ChangeContactInput, req.user!, extractAuditContext(req));
+
+	res.set('Cache-Control', 'no-store');
+	res.status(200).json({ status: 'success', data: result, message: 'Contact details updated.' });
 });
 
 export const reportLost = asyncHandler(async (req: Request, res: Response): Promise<void> => {
