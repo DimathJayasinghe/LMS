@@ -132,7 +132,7 @@
 | F-112 | medium | flow-gap | The 100 requests/minute/IP global limiter sits in front of the Zoom webhook and the front-desk scanner, so a class-start join burst or a busy branch network can silently drop attendance | S | no | live | ATT-22 | Open |
 | F-114 | medium | domain-mismatch | Gate scanning is session-centric, not student-centric: with several classes starting at the same time the clerk must pick one session by hand and every student is credited to it | M | yes | code | ATT-24 | Open |
 | F-115 | medium | ui-gap | Per-role trace: the front desk (ADMIN) can only scan; it has no roster, student-lookup or report screen even though the API would allow all three | M | no | live | ATT-25 | Open |
-| F-118 | medium | access-leak | Front-desk read scope on user records is broader than the daily job needs (details kept in the private audit notes) | S | no | code | OVR-14 | Open |
+| F-118 | medium | access-leak | Front-desk read scope on user records is broader than the daily job needs (details kept in the private audit notes) | S | no | code | OVR-14 | Fixed (#135, unreleased: user reads are shaped per role in the service, owner full-record reads are audited) |
 | F-119 | medium | ui-gap | Users screen: a role change is one click with no confirmation, SUPER_ADMIN is a casual option, and Deactivate and Barcode edit are offered on rows the backend rejects | S | yes | code | OVR-15, UXS-15(staff) | Fixed (#121, unreleased) |
 | F-120 | medium | flow-gap | SMS delivery log (SmsLog) is written but no endpoint or screen exposes status, failures or cost | M | no | code | OVR-18 | Open |
 | F-121 | medium | data-integrity | Security-relevant events are not audited: logins, failed logins, password/email change, registration, PII reads | S | no | code | OVR-20 | Open |
@@ -144,7 +144,7 @@
 | F-26 | low | doc-drift | Source comments and route docs still claim the stream token is IP-bound; it is not | S | - | code | EP-05, DEL-13 | Open |
 | F-33 | low | access-leak | Registration response hardening (details kept in the private audit notes) | S | - | code | ACC-19 | Fixed (#122, unreleased) |
 | F-34 | low | doc-drift | Doc 01 contradicts itself and the code on roles, onboarding and approval | S | - | code | ACC-20 | Open |
-| F-42 | low | access-leak | Staff scanner 'Mark by name' uses the full user search, handing front-desk NIC, phone and address of every student it types | S | - | code | ATT-15 | Open |
+| F-42 | low | access-leak | Staff scanner 'Mark by name' uses the full user search, handing front-desk NIC, phone and address of every student it types | S | - | code | ATT-15 | Fixed (#135, unreleased: the scanner searches through `/users/lookup`, and the desk read shape no longer carries NIC, address or birth date) |
 | F-45 | low | data-integrity | Soft-deleting or cancelling a session hides its attendance everywhere; there is no 'cancelled' state | M | - | code | ATT-18 | Open |
 | F-46 | low | ui-gap | MARKER: the Timetable and Classes nav items lead to a page the API refuses (the user bounces to login); Attendance nav item is hidden but the API and a dead 'ComingSoon' page branch remain; GET /timetable/sessions gives a confusing 400 without from/to | S | - | code | ATT-19, CAT-17, UXS-11(staff) | Open |
 | F-47 | low | data-integrity | Scan audit rows store the raw LMS barcode and one audit row is written per scan including repeats | S | - | code | ATT-20 | Open |
