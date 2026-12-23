@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
+import { ProfileIncompleteBanner } from "./ProfileIncompleteBanner";
 import { cn } from "@/lib/utils";
 import type { User } from "@/lib/types";
 
@@ -77,6 +78,7 @@ export default function AppShell({ user, children }: AppShellProps) {
       {/* Main column */}
       <div className="flex min-h-screen flex-col lg:pl-64">
         <TopBar user={user} onMenuClick={() => setMobileOpen(true)} />
+        <ProfileIncompleteBanner user={user} />
         <main className="flex-1 px-4 py-6 lg:px-8 lg:py-8">{children}</main>
       </div>
     </div>
