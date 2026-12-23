@@ -13,8 +13,6 @@ import {
     createStudentBarcodeSchema,
     handoverOrphanedSchema,
     listUsersQuerySchema,
-    nicUploadUrlSchema,
-    nicConfirmSchema,
     resetPasswordSchema,
     resolveBarcodeQuerySchema,
     studentBarcodeIdParamSchema,
@@ -91,25 +89,7 @@ userRoutes.patch(
     ProfileController.changePassword,
 );
 
-// ─── Account Setup (Student-only self-service) ─────────────
-
-// POST /api/users/me/nic/upload-url — Presign a direct-to-R2 NIC photo upload
-userRoutes.post(
-    '/me/nic/upload-url',
-    verifyToken,
-    requireRole(Role.STUDENT),
-    validateBody(nicUploadUrlSchema),
-    UserController.getNicUploadUrl,
-);
-
-// POST /api/users/me/nic/confirm — Confirm the NIC photo actually reached R2
-userRoutes.post(
-    '/me/nic/confirm',
-    verifyToken,
-    requireRole(Role.STUDENT),
-    validateBody(nicConfirmSchema),
-    UserController.confirmNicUpload,
-);
+// ─── Institute cards (Student-only self-service) ───────────
 
 // GET /api/users/me/institute-barcodes — List my per-institute barcodes
 userRoutes.get(

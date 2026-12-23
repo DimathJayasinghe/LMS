@@ -12,6 +12,8 @@ export interface JwtPayload {
 export interface AuthenticatedUser {
   userId: string;
   role: Role;
+  /** The account's profile-complete flag, read with the session check. Set by `verifyToken`; only `requireSetupCompleted` reads it. */
+  setupCompleted?: boolean;
 }
 
 /**

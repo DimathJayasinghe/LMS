@@ -1,6 +1,7 @@
 import { Prisma, Role } from '@prisma/client';
 import { AppError } from '@/utils/app-error';
 import { isMinorOn } from '@/utils/age';
+import { isProfileComplete } from '@/utils/profile-completeness';
 import { hasPrismaCode } from '@/utils/prisma-error';
 import { formatLmsBarcode } from '@/utils/scan-code';
 import { assertScanCodeFree } from '@/services/scan-code.service';
@@ -26,7 +27,8 @@ export interface NewStudent extends GuardianFields {
   phone?: string | undefined;
   address?: string | undefined;
   city?: string | undefined;
-  setupCompleted: boolean;
+  /** The organization's adult age and day: the profile-complete flag is computed from the data being stored. */
+  rules: RegistrationRules;
   mustChangePassword: boolean;
 }
 
@@ -68,6 +70,8 @@ export const assertRegistrationRules = (input: GuardianFields, rules: Registrati
  * of leaving a student without one.
  */
 export const createStudentAccount = async (tx: Prisma.TransactionClient, data: NewStudent): Promise<RegisteredStudent> => {
+  const birthDate = new Date(`${data.dateOfBirth}T00:00:00.000Z`);
+  const consentAt = data.guardianConsent ? new Date() : null;
   try {
     const created = await tx.user.create({
       data: {
@@ -79,11 +83,14 @@ export const createStudentAccount = async (tx: Prisma.TransactionClient, data: N
         phone: data.phone ?? null,
         address: data.address ?? null,
         city: data.city ?? null,
-        dateOfBirth: new Date(`${data.dateOfBirth}T00:00:00.000Z`),
+        dateOfBirth: birthDate,
         guardianName: data.guardianName ?? null,
         guardianMobile: data.guardianMobile ?? null,
-        guardianConsentAt: data.guardianConsent ? new Date() : null,
-        setupCompleted: data.setupCompleted,
+        guardianConsentAt: consentAt,
+        setupCompleted: isProfileComplete(
+          { phone: data.phone ?? null, guardianName: data.guardianName ?? null, guardianMobile: data.guardianMobile ?? null, guardianConsentAt: consentAt, dateOfBirth: birthDate },
+          data.rules,
+        ),
         mustChangePassword: data.mustChangePassword,
       },
       select: { id: true, indexNumber: true },

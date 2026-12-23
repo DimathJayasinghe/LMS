@@ -132,20 +132,6 @@ export const ANSWER_PDF_URL_TTL_SECONDS = 15 * 60;
 /** R2 object key prefix for student answer PDFs */
 export const ANSWER_PDF_KEY_PREFIX = 'answers';
 
-// ─── Student Account Setup (NIC photos, R2) ────────────────
-
-/** Allowed MIME types for NIC front/back photo uploads */
-export const NIC_IMAGE_CONTENT_TYPES = ['image/jpeg', 'image/png'] as const;
-
-/** Max upload size per NIC photo (10 MB) */
-export const NIC_IMAGE_MAX_SIZE_BYTES = 10 * 1024 * 1024;
-
-/** Presigned URL lifetime for NIC photo uploads (15 minutes) */
-export const NIC_IMAGE_URL_TTL_SECONDS = 15 * 60;
-
-/** R2 object key prefix for NIC photos */
-export const NIC_IMAGE_KEY_PREFIX = 'nic';
-
 // ─── Profile (avatar + credential cooldown) ────────────────
 
 /** Allowed content types for a profile avatar upload. */
@@ -263,6 +249,8 @@ export const AUDIT_ACTION = {
 	BARCODE_ASSIGNED: 'BARCODE_ASSIGNED',
 
 	// Account setup (NIC photos + institute barcodes)
+	NIC_PHOTOS_PURGED: 'NIC_PHOTOS_PURGED',
+	/** No longer written (NIC photo collection ended); kept so old audit rows still have a name and a filter. */
 	NIC_UPLOAD_URL: 'NIC_UPLOAD_URL',
 	STUDENT_BARCODE_ASSIGNED: 'STUDENT_BARCODE_ASSIGNED',
 	STUDENT_BARCODE_REMOVED: 'STUDENT_BARCODE_REMOVED',

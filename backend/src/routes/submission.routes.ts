@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { Role } from '@prisma/client';
 import * as SubmissionController from '@/controllers/submission.controller';
 import { verifyToken } from '@/middleware/auth.middleware';
+import { requireSetupCompleted } from '@/middleware/setup-completed.middleware';
 import { requireRole } from '@/middleware/role.middleware';
 import { validateBody, validateParams, validateQuery } from '@/middleware/validate.middleware';
 import { checkActorIdempotency, checkIdempotency } from '@/middleware/idempotency.middleware';
@@ -28,6 +29,7 @@ submissionRoutes.post(
   '/',
   verifyToken,
   requireRole(Role.STUDENT),
+  requireSetupCompleted,
   validateBody(startSubmissionSchema),
   SubmissionController.startSubmission,
 );

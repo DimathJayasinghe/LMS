@@ -9,6 +9,7 @@ import {
 	deleteR2Object,
 } from '@/utils/r2';
 import { issueTokenPair, revokeAllRefreshTokens } from '@/services/auth.service';
+import { refreshSetupCompleted } from '@/services/profile-completeness.service';
 import { BCRYPT_SALT_ROUNDS, CREDENTIAL_CHANGE_COOLDOWN_MS } from '@/utils/constants';
 import type {
 	UpdateProfileInput,
@@ -47,7 +48,11 @@ export const updateProfile = async (userId: string, input: UpdateProfileInput) =
 	if (input.address !== undefined) data.address = input.address;
 	if (input.city !== undefined) data.city = input.city;
 
-	return prisma.user.update({ where: { id: userId }, data, select: selfSelect });
+	const updated = await prisma.user.update({ where: { id: userId }, data, select: selfSelect });
+
+	// A changed mobile can complete or break the profile; the flag is recomputed here, not trusted from the client.
+	if (data.phone === undefined) return updated;
+	return { ...updated, setupCompleted: await refreshSetupCompleted(userId) };
 };
 
 export const generateAvatarUploadUrl = async (userId: string, input: AvatarUploadUrlInput) => {

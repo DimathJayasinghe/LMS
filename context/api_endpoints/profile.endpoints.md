@@ -31,7 +31,7 @@ unset, the avatar endpoints return `503 R2_NOT_CONFIGURED`.
 
 | Method | Path | Roles | Description |
 |--------|------|-------|-------------|
-| `PATCH` | `/profile` | any auth | Update own contact details (`phone`, `address`, `city`). |
+| `PATCH` | `/profile` | any auth | Update own contact details (`phone`, `address`, `city`). `phone` must be a Sri Lankan mobile (`077 123 4567`, `+94 77 123 4567`; stored as `+947XXXXXXXX`) or `null` to clear it. Changing it recomputes `setupCompleted`, returned in the answer. |
 | `POST` | `/avatar/upload-url` | any auth | Presign a direct-to-public-R2 PUT for the avatar. Persists nothing. |
 | `POST` | `/avatar/confirm` | any auth | HeadObject-verify the avatar landed, then persist its public URL. |
 | `DELETE` | `/avatar` | any auth | Remove own avatar (`profileImage = null`, best-effort object delete). |

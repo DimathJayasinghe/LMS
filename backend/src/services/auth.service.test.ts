@@ -112,13 +112,14 @@ describe('login — session version', () => {
 });
 
 describe('getSessionState', () => {
-  it('reads only the fields the per-request check needs, by primary key', async () => {
-    userFindUnique.mockResolvedValueOnce({ role: Role.TEACHER, deletedAt: null, tokenVersion: 1, mustChangePassword: false });
+  it('reads only the fields the per-request check needs, by primary key (the profile flag rides along so the setup guard costs no query)', async () => {
+    const row = { role: Role.TEACHER, deletedAt: null, tokenVersion: 1, mustChangePassword: false, setupCompleted: true };
+    userFindUnique.mockResolvedValueOnce(row);
     const { getSessionState } = await import('./auth.service');
-    expect(await getSessionState('user-9')).toEqual({ role: Role.TEACHER, deletedAt: null, tokenVersion: 1, mustChangePassword: false });
+    expect(await getSessionState('user-9')).toEqual(row);
     expect(userFindUnique).toHaveBeenCalledWith({
       where: { id: 'user-9' },
-      select: { role: true, deletedAt: true, tokenVersion: true, mustChangePassword: true },
+      select: { role: true, deletedAt: true, tokenVersion: true, mustChangePassword: true, setupCompleted: true },
     });
   });
 });

@@ -16,8 +16,6 @@ import {
 	listUsersQuerySchema,
 	academicStaffQuerySchema,
 	userIdParamSchema,
-	nicUploadUrlSchema,
-	nicConfirmSchema,
 	createStudentBarcodeSchema,
 	studentBarcodeIdParamSchema,
 	resolveBarcodeQuerySchema,
@@ -144,35 +142,7 @@ export const getMe = asyncHandler(async (req: Request, res: Response): Promise<v
 	});
 });
 
-// ─── Account Setup (NIC upload + institute barcodes) ─────────
-
-export const getNicUploadUrl = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-	const input = nicUploadUrlSchema.parse(req.body);
-	const upload = await UserService.generateNicUploadUrl(req.user!.userId, input);
-
-	void AuditService.log({
-		action: AUDIT_ACTION.NIC_UPLOAD_URL,
-		description: `NIC ${input.side.toLowerCase()} photo upload URL issued`,
-		targetType: 'User',
-		targetId: req.user!.userId,
-		context: extractAuditContext(req),
-	});
-
-	res.status(200).json({
-		status: 'success',
-		data: upload,
-	});
-});
-
-export const confirmNicUpload = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-	const input = nicConfirmSchema.parse(req.body);
-	const result = await UserService.confirmNicUpload(req.user!.userId, input);
-
-	res.status(200).json({
-		status: 'success',
-		data: result,
-	});
-});
+// ─── Institute cards ─────────────────────────────────────────
 
 export const listMyInstituteBarcodes = asyncHandler(async (req: Request, res: Response): Promise<void> => {
 	const barcodes = await UserService.listMyInstituteBarcodes(req.user!.userId);

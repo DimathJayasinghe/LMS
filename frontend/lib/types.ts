@@ -52,11 +52,8 @@ export interface User {
   barcode?: string | null;
   /** Public CDN URL of the profile avatar (see profile.endpoints.md). */
   profileImage?: string | null;
-  /** Account-setup gate: both NIC photos uploaded (see account-setup.endpoints.md). */
+  /** Profile complete: somebody can be reached on a mobile and, for a minor, a guardian has consented. Incomplete students cannot enrol, join, watch or sit exams. */
   setupCompleted?: boolean;
-  /** Presence-only flags — never a raw R2 key or signed URL. */
-  nicFrontUploaded?: boolean;
-  nicBackUploaded?: boolean;
   /** Cooldown anchors for self email/password changes (see profile.endpoints.md). */
   emailChangedAt?: string | null;
   passwordChangedAt?: string | null;
@@ -74,15 +71,6 @@ export interface StudentBarcode {
   institute: { id: string; name: string; code: string; city?: string | null };
   createdAt: string;
   updatedAt: string;
-}
-
-/** Signed direct-to-R2 NIC photo upload (POST /users/me/nic/upload-url). */
-export interface NicUploadUrlResult {
-  uploadUrl: string;
-  key: string;
-  expiresAt: string;
-  /** Reflects the account *after* this write — true once both sides are on file. */
-  setupCompleted: boolean;
 }
 
 /** Signed direct-to-public-R2 avatar upload (POST /users/me/avatar/upload-url). */

@@ -42,7 +42,7 @@ describe('createStudentAsStaff', () => {
 
     expect(result.temporaryPassword).toHaveLength(10);
     expect(mocks.createStudentAccount).toHaveBeenCalledWith(tx, expect.objectContaining({
-      organizationId: 'org-1', passwordHash: `hash:${result.temporaryPassword}`, mustChangePassword: true, setupCompleted: true,
+      organizationId: 'org-1', passwordHash: `hash:${result.temporaryPassword}`, mustChangePassword: true, rules: { minorAgeYears: 18, today: expect.any(String) },
     }));
     expect(result.user).toMatchObject({ id: 'u1', barcode: 'LMS-000012' });
   });

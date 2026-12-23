@@ -97,7 +97,7 @@ trusting a role table in an endpoint doc.
 
 ### Direct-to-cloud file transfers (no file bytes ever hit the API server)
 
-- **Cloudflare R2** (NIC photos, exam PDFs, etc.): backend presigns a PUT via
+- **Cloudflare R2** (exam PDFs, avatars, etc.; NIC photos are no longer collected): backend presigns a PUT via
   `createR2PresignedPutUrl` (`backend/src/utils/r2.ts`), eagerly writes the DB row at
   presign-time (server never confirms the upload happened), client PUTs directly to R2.
   R2 bucket **CORS is configured in the Cloudflare dashboard**, not in code — the S3-compatible

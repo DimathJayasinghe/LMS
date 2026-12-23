@@ -18,6 +18,7 @@
     "dev:payhere-notify": "tsx src/scripts/dev-payhere-notify.ts",
     "owner:add": "node dist/scripts/owner-add.js",
     "owner:reset-password": "node dist/scripts/owner-reset-password.js",
+    "ops:purge-nic-photos": "node dist/scripts/purge-nic-photos.js",
     "scan-codes:report": "tsx src/scripts/report-scan-code-collisions.ts"
   },
   "keywords": [],

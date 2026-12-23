@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { Role } from '@prisma/client';
 import * as EnrollmentController from '@/controllers/enrollment.controller';
 import { verifyToken } from '@/middleware/auth.middleware';
+import { requireSetupCompleted } from '@/middleware/setup-completed.middleware';
 import { requireRole } from '@/middleware/role.middleware';
 import { validateBody, validateParams, validateQuery } from '@/middleware/validate.middleware';
 import {
@@ -34,6 +35,7 @@ enrollmentRoutes.post(
 	'/',
 	verifyToken,
 	requireRole(Role.STUDENT, Role.ADMIN, Role.SUPER_ADMIN),
+	requireSetupCompleted,
 	validateBody(createEnrollmentSchema),
 	EnrollmentController.createEnrollment,
 );

@@ -35,11 +35,11 @@ beforeEach(() => {
 });
 
 describe('registerSelf', () => {
-  it('creates an unfinished-setup student who is not asked to change the password', async () => {
+  it('creates a student whose profile flag is computed from the stored data, who is not asked to change the password', async () => {
     await registerSelf(adult, now);
 
     expect(mocks.createStudentAccount).toHaveBeenCalledWith(tx, expect.objectContaining({
-      email: 'kasun@example.com', passwordHash: 'hashed', setupCompleted: false, mustChangePassword: false, organizationId: '00000000-0000-4000-8000-000000000001',
+      email: 'kasun@example.com', passwordHash: 'hashed', rules: { minorAgeYears: 18, today: expect.any(String) }, mustChangePassword: false, organizationId: '00000000-0000-4000-8000-000000000001',
     }));
   });
 

@@ -65,7 +65,7 @@ export const verifyToken = async (req: Request, res: Response, next: NextFunctio
       return;
     }
 
-    req.user = { userId: decoded.userId, role: state.role };
+    req.user = { userId: decoded.userId, role: state.role, setupCompleted: state.setupCompleted };
     next();
   } catch (error) {
     next(error);

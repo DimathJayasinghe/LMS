@@ -5,7 +5,7 @@ import { normalizeSriLankanMobile } from '@/utils/sri-lanka-mobile';
 /** One space between words, so the name a clerk types in a search finds the name that was stored (and the slip prints cleanly). */
 const singleSpaced = (value: string): string => value.replace(/\s+/g, ' ');
 
-const mobile = (label: string) =>
+export const mobile = (label: string) =>
   z.string().trim().transform((value, ctx) => {
     const normalized = normalizeSriLankanMobile(value);
     if (!normalized) {

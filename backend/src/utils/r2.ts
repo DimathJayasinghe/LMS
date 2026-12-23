@@ -4,6 +4,7 @@ import {
   GetObjectCommand,
   HeadObjectCommand,
   DeleteObjectCommand,
+  ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '@/config/env';
@@ -205,4 +206,17 @@ export const deleteR2Object = async (
 ): Promise<void> => {
   const client = getR2Client();
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+};
+
+/** Every key under a prefix in the private bucket (paged). For one-off operator scripts; the API never lists the bucket. */
+export const listR2KeysByPrefix = async (prefix: string, bucket: string = env.R2_BUCKET_NAME): Promise<string[]> => {
+  const client = getR2Client();
+  const keys: string[] = [];
+  let token: string | undefined;
+  do {
+    const page = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }));
+    keys.push(...(page.Contents ?? []).flatMap((object) => (object.Key ? [object.Key] : [])));
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return keys;
 };

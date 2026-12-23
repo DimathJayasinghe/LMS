@@ -37,6 +37,9 @@ vi.mock('@/utils/r2', () => ({
 
 vi.mock('bcryptjs', () => ({ default: { compare, hash } }));
 
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock('@/services/profile-completeness.service', () => ({ refreshSetupCompleted: refresh }));
+
 vi.mock('@/services/auth.service', () => ({
 	revokeAllRefreshTokens: revokeAll,
 	issueTokenPair: issuePair,
@@ -59,12 +62,31 @@ beforeEach(() => {
 // ─── updateProfile ──────────────────────────────────────────
 describe('updateProfile', () => {
 	it('writes only contact fields', async () => {
-		userUpdate.mockResolvedValueOnce({ id: 'u1', phone: '123' });
-		await updateProfile('u1', { phone: '123', address: 'A', city: 'C' });
+		userUpdate.mockResolvedValueOnce({ id: 'u1', phone: '+94771110001' });
+		await updateProfile('u1', { phone: '+94771110001', address: 'A', city: 'C' });
 		const data = userUpdate.mock.calls[0]![0].data;
 		expect(Object.keys(data).sort()).toEqual(['address', 'city', 'phone']);
 		expect(data).not.toHaveProperty('role');
 		expect(data).not.toHaveProperty('nic');
+	});
+
+	it('recomputes the setup flag when the mobile changes and answers with the new value', async () => {
+		userUpdate.mockResolvedValueOnce({ id: 'u1', phone: '+94771110001', setupCompleted: false });
+		refresh.mockResolvedValueOnce(true);
+		await expect(updateProfile('u1', { phone: '+94771110001' })).resolves.toMatchObject({ setupCompleted: true });
+		expect(refresh).toHaveBeenCalledWith('u1');
+	});
+
+	it('also recomputes when the mobile is cleared', async () => {
+		userUpdate.mockResolvedValueOnce({ id: 'u1', phone: null, setupCompleted: true });
+		refresh.mockResolvedValueOnce(false);
+		await expect(updateProfile('u1', { phone: null })).resolves.toMatchObject({ setupCompleted: false });
+	});
+
+	it('leaves the flag alone when only the address changes', async () => {
+		userUpdate.mockResolvedValueOnce({ id: 'u1', setupCompleted: true });
+		await expect(updateProfile('u1', { address: 'A' })).resolves.toMatchObject({ setupCompleted: true });
+		expect(refresh).not.toHaveBeenCalled();
 	});
 });
 

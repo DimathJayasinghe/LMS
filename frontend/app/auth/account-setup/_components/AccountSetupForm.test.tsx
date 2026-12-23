@@ -1,75 +1,49 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AccountSetupForm } from "./AccountSetupForm";
 
-const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
-const { post, del } = vi.hoisted(() => ({ post: vi.fn(), del: vi.fn() }));
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+const { patch } = vi.hoisted(() => ({ patch: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
-  return { ...actual, api: { post, del, get: vi.fn(), patch: vi.fn(), upload: vi.fn() } };
+  return { ...actual, api: { patch, post: vi.fn(), del: vi.fn(), get: vi.fn() } };
 });
 
-const renderForm = () =>
-  render(
-    <AccountSetupForm
-      institutes={[]}
-      initialBarcodes={[]}
-      initialSetupCompleted={false}
-      initialNicFrontUploaded={false}
-      initialNicBackUploaded={false}
-    />,
-  );
+const renderForm = (complete: boolean) =>
+  render(<AccountSetupForm institutes={[]} initialBarcodes={[]} initialSetupCompleted={complete} initialPhone="" />);
 
-const fileInputs = (c: HTMLElement) =>
-  Array.from(c.querySelectorAll('input[type="file"]')) as HTMLInputElement[];
+beforeEach(() => vi.clearAllMocks());
 
-const jpg = () => new File([new Uint8Array([1, 2, 3])], "nic.jpg", { type: "image/jpeg" });
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  Object.defineProperty(URL, "createObjectURL", { value: vi.fn(() => "blob:preview"), writable: true });
-  Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), writable: true });
-});
-afterEach(() => vi.restoreAllMocks());
-
-describe("AccountSetupForm — NIC upload confirm", () => {
-  it("confirms after a successful PUT, then shows the preview", async () => {
-    post
-      .mockResolvedValueOnce({
-        data: { uploadUrl: "https://r2.example/put", key: "nic/u/front-nic.jpg", setupCompleted: false },
-      })
-      .mockResolvedValueOnce({ data: { setupCompleted: false } });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
-
-    const { container } = renderForm();
-    await userEvent.upload(fileInputs(container)[0]!, jpg());
-
-    await waitFor(() => {
-      expect(post).toHaveBeenCalledWith("/users/me/nic/upload-url", expect.objectContaining({ side: "FRONT" }));
-      expect(post).toHaveBeenCalledWith("/users/me/nic/confirm", {
-        side: "FRONT",
-        key: "nic/u/front-nic.jpg",
-      });
-    });
-    expect(await screen.findByAltText(/NIC — front preview/i)).toBeInTheDocument();
+describe("AccountSetupForm", () => {
+  it("no longer asks for any identity document", () => {
+    const { container } = renderForm(false);
+    expect(container.querySelectorAll('input[type="file"]')).toHaveLength(0);
+    expect(screen.queryByText(/NIC/)).not.toBeInTheDocument();
   });
 
-  it("does NOT confirm or mark done when the browser PUT fails", async () => {
-    post.mockResolvedValueOnce({
-      data: { uploadUrl: "https://r2.example/put", key: "nic/u/front-nic.jpg", setupCompleted: false },
-    });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+  it("explains what is missing and offers no way on while the profile is incomplete", () => {
+    renderForm(false);
+    expect(screen.getByText(/We need a mobile number/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Continue to dashboard/ })).not.toBeInTheDocument();
+  });
 
-    const { container } = renderForm();
-    await userEvent.upload(fileInputs(container)[0]!, jpg());
+  it("offers the dashboard once the server says the profile is complete", async () => {
+    patch.mockResolvedValue({ data: { setupCompleted: true } });
+    renderForm(false);
+    await userEvent.type(screen.getByLabelText("Mobile number"), "0771234567");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    await waitFor(() => expect(screen.getByText(/upload failed/i)).toBeInTheDocument());
-    // confirm was never called; no preview rendered
-    expect(post).toHaveBeenCalledTimes(1);
-    expect(post).not.toHaveBeenCalledWith("/users/me/nic/confirm", expect.anything());
-    expect(screen.queryByAltText(/NIC — front preview/i)).not.toBeInTheDocument();
+    const next = await screen.findByRole("button", { name: /Continue to dashboard/ });
+    await userEvent.click(next);
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    expect(screen.getByText(/Your profile is complete/)).toBeInTheDocument();
+  });
+
+  it("shows a complete profile as done", () => {
+    renderForm(true);
+    expect(screen.getByText(/Your profile is complete/)).toBeInTheDocument();
+    expect(screen.queryByText(/We need a mobile number/)).not.toBeInTheDocument();
   });
 });

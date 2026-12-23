@@ -143,7 +143,7 @@ Creates a new student account and sets auth cookies. Public sign-up always creat
 - `phone`, `guardianMobile`: Sri Lankan **mobile** numbers (`0712345678`, `+94 71 234 5678`, `94712345678` and spaced forms are accepted; landlines are not) and are stored as `+947XXXXXXXX`. At least one of the two is required, so somebody is reachable
 - `guardianName`: 2-100 chars; `address` max 500, `city` max 100 (all optional)
 - A student younger than `identity.minorAgeYears` (default 18) on the organization's day needs `guardianName` and `guardianMobile` (`GUARDIAN_REQUIRED`) and `guardianConsent: true` (`GUARDIAN_CONSENT_REQUIRED`); the moment of consent is stored (`guardianConsentAt`)
-- No NIC number is collected at sign-up. The student still completes account setup (NIC photos, institute cards) afterwards, as before
+- No NIC number is collected at sign-up. A student registered with a mobile (their own or a guardian's) and, for a minor, a guardian with consent, is complete from the start (`setupCompleted: true`); NIC photos are no longer collected (see `account-setup.endpoints.md`)
 
 **Success (201)**
 

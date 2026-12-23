@@ -20,7 +20,7 @@ const ROLES: Role[] = ["SUPER_ADMIN", "TEACHER", "ADMIN", "MARKER", "STUDENT"];
 export default async function UsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string; role?: string; status?: string; page?: string }>;
+  searchParams: Promise<{ search?: string; role?: string; status?: string; missingDetails?: string; page?: string }>;
 }) {
   const cookie = (await cookies()).toString();
   const sp = await searchParams;
@@ -37,6 +37,8 @@ export default async function UsersPage({
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE), status });
   if (sp.search) query.set("search", sp.search);
   if (role) query.set("role", role);
+  const missingDetails = sp.missingDetails === "true";
+  if (missingDetails) query.set("missingDetails", "true");
 
   const res = await guard401(api
     .get<ApiList<UserListRow>>(`/users?${query.toString()}`, { cookie }))
@@ -59,6 +61,7 @@ export default async function UsersPage({
     if (sp.search) q.set("search", sp.search);
     if (role) q.set("role", role);
     if (status !== "active") q.set("status", status);
+    if (missingDetails) q.set("missingDetails", "true");
     if (p > 1) q.set("page", String(p));
     const qs = q.toString();
     return qs ? `/admin/users?${qs}` : "/admin/users";
@@ -79,7 +82,7 @@ export default async function UsersPage({
 
       <OrphanedClassesCard groups={orphaned} teachers={teachers} />
 
-      <UserFilters search={sp.search ?? ""} role={role ?? "all"} status={status} roles={ROLES} viewerRole={viewer.role} />
+      <UserFilters search={sp.search ?? ""} role={role ?? "all"} status={status} missingDetails={missingDetails} roles={ROLES} viewerRole={viewer.role} />
 
       <UsersTable users={res.data} viewerId={viewer.id} viewerRole={viewer.role} />
 
