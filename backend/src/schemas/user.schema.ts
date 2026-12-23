@@ -1,7 +1,6 @@
 import { Role } from '@prisma/client';
 import { z } from 'zod';
 import { scanCodeSchema } from './scan-code.schema';
-import { NIC_IMAGE_CONTENT_TYPES, NIC_IMAGE_MAX_SIZE_BYTES } from '@/utils/constants';
 
 // ─── List Users ─────────────────────────────────────────────
 export const listUsersQuerySchema = z.object({
@@ -10,6 +9,8 @@ export const listUsersQuerySchema = z.object({
 	role: z.nativeEnum(Role).optional(),
 	status: z.enum(['active', 'inactive', 'all']).default('active'),
 	search: z.string().trim().min(1).optional(),
+	/** Students the front desk should finish: no birth date, or nobody to reach. Read from the stored data, never from the setup flag. */
+	missingDetails: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
 });
 
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
@@ -82,30 +83,7 @@ export const assignBarcodeSchema = z.object({
 
 export type AssignBarcodeInput = z.infer<typeof assignBarcodeSchema>;
 
-// ─── Account Setup (NIC upload + institute barcodes) ────────
-export const nicUploadUrlSchema = z.object({
-	side: z.enum(['FRONT', 'BACK']),
-	fileName: z
-		.string()
-		.trim()
-		.min(1)
-		.max(120)
-		.regex(/^[A-Za-z0-9._-]+\.(jpg|jpeg|png)$/i, 'File name must be a .jpg/.jpeg/.png without spaces.'),
-	contentType: z.enum(NIC_IMAGE_CONTENT_TYPES),
-	fileSizeBytes: z.coerce.number().int().positive().max(NIC_IMAGE_MAX_SIZE_BYTES),
-});
-
-export type NicUploadUrlInput = z.infer<typeof nicUploadUrlSchema>;
-
-// Confirms a NIC photo actually landed in R2 (the client calls this after the
-// browser PUT). `key` is the value handed back by the presign endpoint.
-export const nicConfirmSchema = z.object({
-	side: z.enum(['FRONT', 'BACK']),
-	key: z.string().trim().min(1).max(300),
-});
-
-export type NicConfirmInput = z.infer<typeof nicConfirmSchema>;
-
+// ─── Institute cards ────────────────────────────────────────
 export const createStudentBarcodeSchema = z.object({
 	instituteId: z.string().uuid(),
 	barcode: scanCodeSchema.min(1).max(50),

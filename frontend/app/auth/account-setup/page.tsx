@@ -10,7 +10,7 @@ export default async function AccountSetupPage() {
 
   const user = await requireUser(cookie);
 
-  // Setup is a student-only onboarding step — everyone else has nothing to do here.
+  // Profile completion is a student-only step — everyone else has nothing to do here.
   if (user.role !== "STUDENT") {
     redirect("/dashboard");
   }
@@ -22,17 +22,16 @@ export default async function AccountSetupPage() {
 
   return (
     <div className="mx-auto min-h-screen max-w-2xl px-6 py-12">
-      <h1 className="text-3xl font-bold tracking-tight">Account setup</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Complete your profile</h1>
       <p className="mt-2 mb-8 text-muted-foreground">
-        A quick, one-time step before you can access classes and content.
+        Classes, recordings and exams open once we can reach you or your guardian.
       </p>
 
       <AccountSetupForm
         institutes={institutes}
         initialBarcodes={barcodes}
         initialSetupCompleted={Boolean(user.setupCompleted)}
-        initialNicFrontUploaded={Boolean(user.nicFrontUploaded)}
-        initialNicBackUploaded={Boolean(user.nicBackUploaded)}
+        initialPhone={user.phone ?? ""}
       />
     </div>
   );

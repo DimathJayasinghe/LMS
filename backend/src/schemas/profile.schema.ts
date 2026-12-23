@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { AVATAR_IMAGE_CONTENT_TYPES, AVATAR_IMAGE_MAX_SIZE_BYTES } from '@/utils/constants';
+import { mobile } from '@/schemas/student-registration.schema';
 
 // Contact-only self edits. NIC, name, email, role are intentionally NOT accepted
 // here — identity fields are admin-managed. `.strict()` rejects any smuggled key.
 export const updateProfileSchema = z
 	.object({
-		phone: z.string().trim().min(3).max(30).nullish(),
+		// A mobile somebody can reach: it decides whether the profile is complete, so it is held to the same rule as registration.
+		phone: mobile('Mobile number').nullish(),
 		address: z.string().trim().min(1).max(300).nullish(),
 		city: z.string().trim().min(1).max(120).nullish(),
 	})

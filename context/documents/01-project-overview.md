@@ -109,24 +109,15 @@ Physical classes are held at **pre-configured physical centers ("institutes")** 
 > [18-flow-audit-findings-register.md](./18-flow-audit-findings-register.md) and
 > `context/api_endpoints/attendance.endpoints.md`'s "Attendance channels" section.
 
-**Account setup (mandatory, after registration; implemented 2026-07-10):**
-1. Register → account is **immediately active** (no pending/approval state — see below).
-2. Complete setup: upload **NIC front + back photos** (stored privately in R2, direct-to-R2 presigned
-   upload — server never touches the file) and, **only if attending physical classes**, select each
-   institute and enter its barcode (optional — doesn't gate completion).
-3. `setupCompleted` **auto-flips to `true` server-side** the instant both NIC photos are on file —
-   no separate Admin verification/approval step exists (see the decision note below). Content access
-   is gated on `setupCompleted` alone, enforced by `(app)/layout.tsx` redirecting an incomplete
-   `STUDENT` to `/auth/account-setup` before any other screen renders.
-
-> **Decision: no admin NIC-approval gate (2026-07-10).** This section previously described a
-> "pending → Admin verifies NIC → approves" flow. That state never actually existed anywhere in the
-> schema or code (only `setupCompleted` and `deletedAt` exist; `register()` always made accounts
-> immediately active) — it was written intent that was never built. Rather than build a real
-> approval queue now, the decision was to keep student self-service simple: NIC photos are stored
-> but not reviewed by anyone before the account counts as "set up." Revisit if/when there's a
-> concrete reason to gate on human review (see the fraud/abuse note in
-> `account-setup.endpoints.md`).
+**Account setup (profile completion; changed 2026-12-23, decision D-IDENTITY-1):**
+1. Register → account is **immediately active** (no pending/approval state).
+2. A student's profile is complete when somebody can be reached on a mobile (their own or a guardian's) and, for a minor, a
+   guardian has consented. `setupCompleted` is **computed by the server** on registration and whenever the mobile changes.
+   **NIC photos are no longer collected**: identity is established by the front-desk visit, and the NIC number is optional
+   and recorded only by the owner.
+3. An incomplete profile blocks enrolling, live classes, recordings and exams in the API (`PROFILE_INCOMPLETE`); the frontend
+   also redirects the student to `/auth/account-setup` ("Complete your profile"). The API never blocks payment (the browser redirect still does, a known limit). Institute
+   barcodes stay optional and do not affect completion (see `account-setup.endpoints.md`).
 
 ---
 

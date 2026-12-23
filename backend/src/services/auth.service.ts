@@ -38,9 +38,6 @@ interface SafeUser {
   /** Present on `/auth/me` — the caller's own account fields. */
   barcode?: string | null;
   setupCompleted?: boolean;
-  /** Presence-only flags — never the raw R2 key (see account-setup.endpoints.md). */
-  nicFrontUploaded?: boolean;
-  nicBackUploaded?: boolean;
   /** Self-only — credential-change cooldown anchors (see profile.endpoints.md). */
   emailChangedAt?: Date | null;
   passwordChangedAt?: Date | null;
@@ -336,8 +333,6 @@ export const getMe = async (userId: string): Promise<SafeUser> => {
       profileImage: true,
       barcode: true,
       setupCompleted: true,
-      nicFrontUrl: true,
-      nicBackUrl: true,
       emailChangedAt: true,
       passwordChangedAt: true,
       mustChangePassword: true,
@@ -349,17 +344,13 @@ export const getMe = async (userId: string): Promise<SafeUser> => {
     throw new AppError('USER_NOT_FOUND', 404, 'User not found.');
   }
 
-  // `/auth/me` returns the caller their own barcode (entrance QR) + setup gate,
-  // which the shared `toSafeUser` shape omits. NIC upload state is a
-  // presence flag only — never the raw R2 key — so every SSR page's auth
-  // check doesn't pay for a signed-URL round trip it doesn't need.
+  // `/auth/me` returns the caller their own barcode (entrance QR) and profile-complete flag,
+  // which the shared `toSafeUser` shape omits.
   return {
     ...toSafeUser(user),
     organization: user.organization,
     barcode: user.barcode,
     setupCompleted: user.setupCompleted,
-    nicFrontUploaded: Boolean(user.nicFrontUrl),
-    nicBackUploaded: Boolean(user.nicBackUrl),
     emailChangedAt: user.emailChangedAt,
     passwordChangedAt: user.passwordChangedAt,
   };
@@ -403,10 +394,10 @@ export const revokeAllRefreshTokens = async (userId: string): Promise<void> => {
 /** What the per-request session check needs about an account; read by primary key on every authenticated request. */
 export const getSessionState = async (
   userId: string,
-): Promise<{ role: Role; deletedAt: Date | null; tokenVersion: number; mustChangePassword: boolean } | null> =>
+): Promise<{ role: Role; deletedAt: Date | null; tokenVersion: number; mustChangePassword: boolean; setupCompleted: boolean } | null> =>
   prisma.user.findUnique({
     where: { id: userId },
-    select: { role: true, deletedAt: true, tokenVersion: true, mustChangePassword: true },
+    select: { role: true, deletedAt: true, tokenVersion: true, mustChangePassword: true, setupCompleted: true },
   });
 
 /**

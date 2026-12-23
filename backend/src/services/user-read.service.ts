@@ -76,7 +76,7 @@ const readContext = async (actor: AuthenticatedUser): Promise<ReadContext> => {
 
 export const listUsers = async (query: ListUsersQuery, actor: AuthenticatedUser): Promise<PaginatedResult<UserView>> => {
 	if (!mayReadOthers(actor.role)) throw forbidden();
-	const { page, limit, role, status, search } = query;
+	const { page, limit, role, status, search, missingDetails } = query;
 	const owner = actor.role === Role.SUPER_ADMIN;
 	const context = await readContext(actor);
 
@@ -84,6 +84,7 @@ export const listUsers = async (query: ListUsersQuery, actor: AuthenticatedUser)
 		...(role ? { role } : {}),
 		...buildStatusFilter(status),
 		...(search ? buildSearchFilter(search, { owner, nic: owner || context.canSearchNic }) : {}),
+		...(missingDetails ? { AND: [{ role: Role.STUDENT, OR: [{ dateOfBirth: null }, { phone: null, guardianMobile: null }] }] } : {}),
 	};
 	const paging = { orderBy: { createdAt: 'desc' as const }, skip: (page - 1) * limit, take: limit };
 

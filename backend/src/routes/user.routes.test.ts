@@ -11,8 +11,6 @@ vi.mock('@/controllers/user.controller', () => ({
   listUsers: vi.fn(),
   listAcademicStaff: vi.fn(),
   getMe: vi.fn(),
-  getNicUploadUrl: vi.fn(),
-  confirmNicUpload: vi.fn(),
   listMyInstituteBarcodes: vi.fn(),
   createMyInstituteBarcode: vi.fn(),
   deleteMyInstituteBarcode: vi.fn(),
@@ -235,5 +233,11 @@ describe('user routes — class hand-over', () => {
   it('wires the hand-over to its controller, behind idempotency', () => {
     const handles = handlesFor(userRoutes, 'post', '/:id/handover');
     expect(handles.indexOf(checkIdempotency)).toBe(handles.indexOf(UserController.handOverOrphaned) - 1);
+  });
+});
+
+describe('NIC photo collection has ended (decision D-IDENTITY-1)', () => {
+  it.each(['/me/nic/upload-url', '/me/nic/confirm'])('has no %s route', (path) => {
+    expect(() => handlesFor(userRoutes, 'post', path)).toThrow(/not found/);
   });
 });

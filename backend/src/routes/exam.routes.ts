@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import * as ExamController from '@/controllers/exam.controller';
 import * as HallMarksController from '@/controllers/hall-marks.controller';
 import { verifyToken } from '@/middleware/auth.middleware';
+import { requireSetupCompleted } from '@/middleware/setup-completed.middleware';
 import { requireRole } from '@/middleware/role.middleware';
 import { validateBody, validateParams, validateQuery } from '@/middleware/validate.middleware';
 import { checkActorIdempotency, checkIdempotency } from '@/middleware/idempotency.middleware';
@@ -140,6 +141,8 @@ examRoutes.get(
 	'/:id',
 	verifyToken,
 	requireRole(Role.SUPER_ADMIN, Role.TEACHER, Role.MARKER, Role.STUDENT),
+	// The exam paper and the MCQ questions are delivered here during the sitting window, so this read is the sitting.
+	requireSetupCompleted,
 	validateParams(examIdParamSchema),
 	ExamController.getExamById,
 );

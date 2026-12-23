@@ -31,8 +31,11 @@ export function ContactForm({ user }: { user: User }) {
     setError(null);
     setSaved(false);
     try {
+      // The mobile number is validated on its own (and decides whether the profile is complete), so it is sent only when it
+      // changed: saving an address must not be refused because of an older number that is not a mobile.
+      const nextPhone = toValue(phone);
       await api.patch<ApiSuccess<User>>("/users/me/profile", {
-        phone: toValue(phone),
+        ...(nextPhone !== (user.phone ?? null) ? { phone: nextPhone } : {}),
         address: toValue(address),
         city: toValue(city),
       });

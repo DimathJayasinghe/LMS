@@ -44,7 +44,8 @@ export const registerSelf = async (data: RegisterInput, now: Date = new Date()):
     setting('identity.register.perPhonePerDay'),
     prisma.organization.findUnique({ where: { id: organizationId }, select: { timezone: true } }),
   ]);
-  assertRegistrationRules(data, { minorAgeYears, today: colomboDayOf(now, organization?.timezone ?? 'Asia/Colombo') });
+  const rules = { minorAgeYears, today: colomboDayOf(now, organization?.timezone ?? 'Asia/Colombo') };
+  assertRegistrationRules(data, rules);
 
   if (await prisma.user.findUnique({ where: { email: data.email }, select: { id: true } })) throw duplicateEmail();
 
@@ -56,6 +57,6 @@ export const registerSelf = async (data: RegisterInput, now: Date = new Date()):
       await withAdvisoryLock(tx, 'register-phone', organizationId, number);
       await assertUnderPhoneCap(tx, organizationId, number, perPhonePerDay, now);
     }
-    return createStudentAccount(tx, { ...data, organizationId, passwordHash, setupCompleted: false, mustChangePassword: false });
+    return createStudentAccount(tx, { ...data, organizationId, passwordHash, rules, mustChangePassword: false });
   });
 };

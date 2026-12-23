@@ -19,7 +19,7 @@ import { userSelect } from './user-select';
 import { ownerListSelect, ownerUserSelect } from './user-view';
 
 const actor = (role: Role, userId = 'actor-1') => ({ userId, role, email: 'a@x.test' }) as never;
-const query = { page: 1, limit: 20, status: 'active' as const };
+const query = { page: 1, limit: 20, status: 'active' as const, missingDetails: false };
 const studentRow = {
   id: 's1', indexNumber: 12, name: 'Kasun Perera', role: Role.STUDENT, profileImage: null, phone: '0771110001', barcode: 'LMS-DEMO-01',
   guardianName: 'Nimal', guardianMobile: '+94771110009', dateOfBirth: new Date('2012-03-14'), deletedAt: null, createdAt: new Date('2026-09-04T00:00:00Z'),
@@ -173,6 +173,32 @@ describe('the desk view is built for the organization, not for the server', () =
   it('reads the clock through the organization clock, so the settable test clock applies', async () => {
     await listUsers(query, actor(Role.ADMIN));
     expect(vi.mocked(getNow)).toHaveBeenCalledWith('org-1');
+  });
+});
+
+describe('the missing-details list the front desk works from', () => {
+  const missing = { AND: [{ role: Role.STUDENT, OR: [{ dateOfBirth: null }, { phone: null, guardianMobile: null }] }] };
+
+  it.each([Role.ADMIN, Role.SUPER_ADMIN])('limits %s to students with no birth date or no way to reach the family, from the stored data', async (role) => {
+    await listUsers({ ...query, missingDetails: true }, actor(role));
+    expect(lastFindManyArgs().where).toMatchObject(missing);
+  });
+
+  it('adds nothing when the filter is off', async () => {
+    await listUsers({ ...query, missingDetails: false }, actor(Role.ADMIN));
+    expect(lastFindManyArgs().where).not.toHaveProperty('AND');
+  });
+
+  it('combines with a search without replacing its clauses', async () => {
+    await listUsers({ ...query, missingDetails: true, search: 'kasun' }, actor(Role.ADMIN));
+    expect(lastFindManyArgs().where).toMatchObject(missing);
+    expect(searchedFields()).toContain('name');
+  });
+
+  it('still shapes the rows for the caller: the desk gets no birth date back although the filter reads it', async () => {
+    db.user.findMany.mockResolvedValue([studentRow]);
+    const { data } = await listUsers({ ...query, missingDetails: true }, actor(Role.ADMIN));
+    expect(data[0]).not.toHaveProperty('dateOfBirth');
   });
 });
 

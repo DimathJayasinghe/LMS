@@ -10,6 +10,8 @@ interface Props {
   search: string;
   role: Role | "all";
   status: string;
+  /** Only students with no birth date or nobody to reach: the list the front desk finishes. */
+  missingDetails: boolean;
   roles: Role[];
   /** Decides what the search box promises: the owner may search email, NIC and card code; the front desk name, index number and phone. */
   viewerRole: Role;
@@ -18,12 +20,12 @@ interface Props {
 const inputClass =
   "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
 
-export function UserFilters({ search, role, status, roles, viewerRole }: Props) {
+export function UserFilters({ search, role, status, missingDetails, roles, viewerRole }: Props) {
   const router = useRouter();
   const [term, setTerm] = useState(search);
 
   // Rebuild the query from the current controls; any filter change resets page.
-  const go = (next: { search?: string; role?: string; status?: string }): void => {
+  const go = (next: { search?: string; role?: string; status?: string; missingDetails?: boolean }): void => {
     const q = new URLSearchParams();
     const s = next.search ?? term;
     const r = next.role ?? role;
@@ -31,6 +33,7 @@ export function UserFilters({ search, role, status, roles, viewerRole }: Props) 
     if (s) q.set("search", s);
     if (r && r !== "all") q.set("role", r);
     if (st && st !== "active") q.set("status", st);
+    if (next.missingDetails ?? missingDetails) q.set("missingDetails", "true");
     const qs = q.toString();
     router.push(qs ? `/admin/users?${qs}` : "/admin/users");
   };
@@ -78,6 +81,16 @@ export function UserFilters({ search, role, status, roles, viewerRole }: Props) 
         <option value="inactive">Inactive</option>
         <option value="all">All</option>
       </select>
+
+      <label className="flex items-center gap-2 text-sm text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={missingDetails}
+          onChange={(e) => go({ missingDetails: e.target.checked })}
+          className="size-4 rounded border-border"
+        />
+        Missing details
+      </label>
     </div>
   );
 }

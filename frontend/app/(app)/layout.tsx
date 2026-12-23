@@ -30,8 +30,8 @@ export default async function AppLayout({
     redirect("/auth/change-password");
   }
 
-  // Mandatory one-time onboarding (NIC photos) before any other screen —
-  // see context/api_endpoints/account-setup.endpoints.md.
+  // A student whose profile is incomplete is sent to finish it. This is a convenience: the API refuses enrolling, live
+  // classes, recordings and exams for them on its own (PROFILE_INCOMPLETE) — see context/api_endpoints/account-setup.endpoints.md.
   if (user.role === "STUDENT" && !user.setupCompleted) {
     redirect("/auth/account-setup");
   }

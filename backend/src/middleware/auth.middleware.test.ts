@@ -22,7 +22,7 @@ const run = async (token: string | undefined, method = 'GET', url = '/api/classe
   return { req, status, json, next };
 };
 
-const session = (overrides: Record<string, unknown> = {}) => ({ role: 'STUDENT', deletedAt: null, tokenVersion: 2, mustChangePassword: false, ...overrides });
+const session = (overrides: Record<string, unknown> = {}) => ({ role: 'STUDENT', deletedAt: null, tokenVersion: 2, mustChangePassword: false, setupCompleted: true, ...overrides });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -48,7 +48,15 @@ describe('verifyToken session state', () => {
     mocks.getSessionState.mockResolvedValue(session({ role: 'TEACHER' }));
     const { req, next } = await run(sign({ role: 'SUPER_ADMIN' }));
     expect(next).toHaveBeenCalledWith();
-    expect(req.user).toEqual({ userId: 'user-1', role: 'TEACHER' });
+    expect(req.user).toEqual({ userId: 'user-1', role: 'TEACHER', setupCompleted: true });
+  });
+
+  it('carries the profile-complete flag read in the same lookup, so the setup guard costs no query', async () => {
+    mocks.getSessionState.mockResolvedValue(session({ setupCompleted: false }));
+    const { req, next } = await run(sign({}));
+    expect(next).toHaveBeenCalledWith();
+    expect(req.user).toMatchObject({ role: 'STUDENT', setupCompleted: false });
+    expect(mocks.getSessionState).toHaveBeenCalledTimes(1);
   });
 
   it.each([

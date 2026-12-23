@@ -1,10 +1,9 @@
 # Account Setup API Endpoints
 
-> Mandatory one-time student onboarding: NIC front/back photo upload (direct-to-R2, same
-> "server never touches the file" principle as exam PDFs — architecture §5.6) plus optional
-> per-institute barcode registration. Gates `User.setupCompleted`, which the frontend's
-> `(app)/layout.tsx` enforces by redirecting an incomplete STUDENT to `/auth/account-setup`
-> before any other screen renders.
+> Profile completion for students, plus optional per-institute barcode registration. **NIC photos are no longer
+> collected** (decision D-IDENTITY-1, 2026-11-20; removed in Wave 1b Task 6): nothing read them, and identity is
+> established by the front-desk visit. `User.setupCompleted` is now a **profile-completeness flag computed on write**, and
+> it is enforced by the API (`PROFILE_INCOMPLETE`), not only by the browser redirect in `(app)/layout.tsx`.
 
 ## Base URL
 
@@ -26,92 +25,66 @@ the same transaction as the account (a collision fails the registration; a retry
 An Admin can still reassign it later via the existing
 `PATCH /api/users/:id/barcode` (e.g. a lost card) — auto-generation only sets the initial value.
 
-## Architecture decisions (2026-07-10)
+## When is a profile complete?
 
-**No admin NIC-approval gate.** `context/documents/01-project-overview.md` §4.1 (as originally
-written) described a "register → pending → Admin verifies NIC → approves" flow. That state never
-existed in the schema or code (no `isApproved`/`nicVerifiedAt` field anywhere — only
-`setupCompleted` and `deletedAt`), and `register()` always made accounts immediately active.
-Decision: keep it that way. **`setupCompleted` auto-flips to `true` server-side the moment both
-NIC photos are on file** — no blocking review step. Admins are not currently given a dedicated
-NIC-photo viewing UI either (out of scope for this pass; the photos exist as private R2 objects
-if that's added later).
+`setupCompleted` is `true` when somebody can be reached on a mobile (the student's own **or** a guardian's) and, for a
+minor (under `identity.minorAgeYears`, 18), a guardian with a name, a mobile and a recorded consent exists. The server
+recomputes it whenever any of that changes: at registration (self or front desk) and when the student saves their mobile on
+`PATCH /users/me/profile`. A student with no birth date on file (older rows) is judged on reachability alone and is listed
+for the front desk by the **Missing details** filter, `GET /users?missingDetails=true` (students with no birth date or
+nobody to reach, read from the stored data, not from this flag). Existing students were backfilled to `true` when this
+shipped, so nobody was locked out. A guardian's details and consent are captured on the signup form (`guardianConsent: true`, which the guardian is expected to give) or by the front desk (`POST /users/students`); a student with no guardian on record cannot become complete by editing their own profile.
 
-**Institute barcodes are optional, not part of the completion gate.** Only both NIC photos are
-required for `setupCompleted`. A purely-online student who never attends a physical institute has
-nothing to enter here and isn't blocked by it.
+## What an incomplete profile blocks
+
+`403 PROFILE_INCOMPLETE` (middleware `requireSetupCompleted`; the flag is read with the session check, so it costs no query):
+
+| Route | Why |
+|---|---|
+| `POST /enrollments` (as `STUDENT`) | enrolling |
+| `POST /class-sessions/:sessionId/live/token` | joining a live class |
+| `GET /videos/:id/stream` | playing a recording |
+| `POST /submissions` | starting an exam sitting |
+| `GET /exams/:id` (as `STUDENT`) | reading an exam: the paper link and the questions are delivered here during the sitting window |
+
+Not gated, on purpose or not yet: the exam list, class material links (`/classes/:id/modules/...`, a follow-up), and the other read-only lists. **The API never blocks payment initiation** (a parent must always be able to pay), finishing an exam upload that
+was already started, or any staff role.
+
+> **Known limit:** the frontend `(app)` layout still redirects an incomplete student to `/auth/account-setup` ("Complete your
+> profile") before any other screen, including Payments, so a student who is incomplete cannot open the payments page until
+> the profile is finished. Exempting `/payments` from that redirect is a follow-up. Also, gating `GET /exams/:id` hides past
+> exam detail and results from an incomplete student.
 
 ## Endpoints Summary
 
 | Method | Path | Roles | Description |
 |--------|------|-------|--------------|
-| `POST` | `/nic/upload-url` | `STUDENT` | Presigns a direct-to-R2 PUT for one NIC photo (front or back). Persists nothing. |
-| `POST` | `/nic/confirm` | `STUDENT` | Confirms the photo actually reached R2 (HeadObject), then stores the key + flips `setupCompleted`. |
 | `GET` | `/institute-barcodes` | `STUDENT` | Lists the caller's own per-institute barcodes. |
 | `POST` | `/institute-barcodes` | `STUDENT` | Registers a barcode for one institute. |
 | `DELETE` | `/institute-barcodes/:barcodeId` | `STUDENT` | Removes one of the caller's own barcodes. |
 
+A student adds or changes their own mobile through `PATCH /api/users/me/profile` (`profile.endpoints.md`); the answer
+carries the recomputed `setupCompleted`.
+
 `GET /api/institutes` (any authenticated user, auto-filtered to `isActive: true` for non–`SUPER_ADMIN`
-— see `institutes.endpoints.md`) is what the frontend's institute picker calls; nothing new was
-added there.
+— see `institutes.endpoints.md`) is what the frontend's institute picker calls; nothing new was added there.
+
+> **Removed (2026-12-23):** `POST /users/me/nic/upload-url` and `POST /users/me/nic/confirm`. `GET /auth/me` no longer
+> returns `nicFrontUploaded` / `nicBackUploaded`. The `nicFrontUrl` / `nicBackUrl` columns stay until the photos are purged
+> (below); a later migration drops them. The setting `identity.collectNicPhotos` was not added: with the endpoints gone it
+> would switch nothing, and a reviewer view must exist before any photo collection could return.
+
+## Purging the NIC photos collected earlier
+
+`npm run ops:purge-nic-photos` (in the stack: `docker compose exec backend node dist/scripts/purge-nic-photos.js`) is
+**report-only** by default: it counts students with photos, lists object keys (first 50, `--list-limit`), counts objects with
+no database pointer, and changes nothing. With `--enforce` it refuses to run unless a backup newer than
+`--max-backup-age-hours` (default 24) exists under `--backup-dir` (default `/backups`) and the storage key can delete (a probe
+on a key that does not exist). Then it deletes every object under `nic/`, clears `nicFrontUrl` / `nicBackUrl` only for students
+whose objects are all gone, and writes one `NIC_PHOTOS_PURGED` audit row. It is irreversible: run the report first, and the
+enforce run as a separate, owner-approved step. Runbook: `context/documents/12-data-backup-and-recovery.md`.
 
 ---
-
-## `POST /nic/upload-url`
-
-**Request**
-```json
-{
-  "side": "FRONT",
-  "fileName": "front.jpg",
-  "contentType": "image/jpeg",
-  "fileSizeBytes": 812345
-}
-```
-`side`: `"FRONT" | "BACK"`. `contentType`: `"image/jpeg" | "image/png"`. `fileName` must match
-`^[A-Za-z0-9._-]+\.(jpg|jpeg|png)$`. `fileSizeBytes` max 10 MB (`NIC_IMAGE_MAX_SIZE_BYTES`).
-
-**Success (200)**
-```json
-{
-  "status": "success",
-  "data": {
-    "uploadUrl": "https://<account>.r2.cloudflarestorage.com/...",
-    "key": "nic/<userId>/front-front.jpg",
-    "expiresAt": "2026-07-10T18:15:00.000Z",
-    "setupCompleted": false
-  }
-}
-```
-Presign **persists nothing** — no `nicFrontUrl`/`nicBackUrl`, no `setupCompleted` flip. The
-`setupCompleted` field here is the *current* account state, informational only. The server never
-receives the bytes; the client PUTs straight to R2, then confirms (below).
-
-> **Why a confirm step (changed 2026-07-13).** The presign used to write the key + flip
-> `setupCompleted` eagerly, before the browser PUT. A blocked/failed PUT (e.g. an R2 bucket CORS
-> rule that doesn't allow the app origin) then left a photo marked "uploaded" that never landed —
-> "Upload failed" in the UI but "done" after a refresh. Presign is now write-free; the DB reflects
-> a photo only once `/nic/confirm` HeadObject-verifies it in R2. (R2 bucket CORS is a Cloudflare
-> dashboard setting — the app's key can't set `PutBucketCors`; if browser PUTs 403 with no
-> `Access-Control-Allow-Origin`, fix the bucket CORS, not the code.)
-
-The client does `fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': contentType }, body: file })`
-straight to R2, then calls `/nic/confirm`.
-
-## `POST /nic/confirm`
-
-**Request**
-```json
-{ "side": "FRONT", "key": "nic/<userId>/front-front.jpg" }
-```
-`key` is the value returned by `/nic/upload-url`; the server re-validates its prefix is
-`nic/<callerId>/<side>-` (→ `403 FORBIDDEN_KEY` otherwise) before HeadObject-checking R2.
-
-**Success (200)** — `{ "status": "success", "data": { "setupCompleted": true } }`.
-`setupCompleted` flips to `true` once both sides are confirmed on file. Idempotent.
-
-**Errors** — `403 FORBIDDEN_KEY` (key not owned by caller), `409 UPLOAD_NOT_FOUND` (object not in
-R2 — the PUT never landed; re-upload).
 
 ## `GET /institute-barcodes` / `POST /institute-barcodes` / `DELETE /institute-barcodes/:barcodeId`
 
@@ -154,13 +127,8 @@ deleting student A's row — existence is deliberately not confirmed to a non-ow
 
 ## Known follow-ups (flagged, not built)
 
-- **Fraud / abnormal-account detection.** Nothing currently validates NIC *authenticity* beyond
-  the existing registration-time format check (old 9+`V`/`X` or new 12-digit, `auth.schema.ts`) and
-  DB-level `@unique` on `nic` (no two accounts can share the same NIC number). There is no
-  detection for: doctored/reused NIC photos, a name mismatch between the account and the NIC image,
-  or generally abnormal account-creation/activity patterns (e.g. many accounts from one device/IP
-  in a short window). Needs real usage data before designing — revisit once the platform has
-  actual registration volume to characterize what "abnormal" looks like here.
-- **Admin NIC-photo review UI.** The photos are uploaded and stored privately in R2, but there's no
-  admin screen to view them (see "No admin NIC-approval gate" above — this was a deliberate scope
-  cut, not an oversight).
+- **Fraud / abnormal-account detection.** Nothing validates identity beyond the front-desk visit and the database-level
+  `@unique` on `nic` (no two accounts can share an NIC number; only `SUPER_ADMIN` records one). There is no detection of
+  abnormal account-creation patterns (many accounts from one device or address in a short window). Needs real usage data
+  before designing.
+- **Dropping the photo columns.** After the enforce purge, a contract migration removes `nicFrontUrl` and `nicBackUrl`.

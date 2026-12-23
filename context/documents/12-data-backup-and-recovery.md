@@ -243,3 +243,24 @@ docker compose exec postgres psql -U lms -d lms
 # Rotate the DB password: ALTER ROLE, update backend/.env, then:
 docker compose up -d postgres backend worker backup
 ```
+
+## 13. One-off: purging the NIC photos (decision D-IDENTITY-1)
+
+NIC photos are no longer collected (Wave 1b Task 6). The ones uploaded earlier sit in the private bucket under `nic/<userId>/`
+and are pure liability, since nothing reads them. The purge is a separate, owner-approved action: **irreversible**.
+
+0. **Wait at least 15 minutes after the release that removed the upload endpoints went live**, so no presigned upload link handed out earlier can still land a new photo after the purge (links last 15 minutes).
+1. **Report (safe, changes nothing).** `docker compose exec backend node dist/scripts/purge-nic-photos.js`. It prints how many
+   students have photos, how many objects exist, how many of them have no database pointer (uploaded but never confirmed),
+   and the first 50 keys. Stored values outside `nic/` are reported and never deleted. Keep the output out of the repo and out of tickets.
+2. **Take a fresh backup.** `docker compose run --rm backup` (or wait for the nightly one), and confirm a `.sha256` file is
+   newer than 24 hours in `./backups/daily/`.
+3. **Confirm the storage key may delete.** Cloudflare dashboard, R2 API token: Object Read & Write includes delete. The script
+   also proves it by deleting a key that does not exist and refuses to run otherwise.
+4. **Enforce.** The backend container does not mount the backups folder, so mount it read-only:
+   `docker compose run --rm -v ./backups:/backups:ro backend node dist/scripts/purge-nic-photos.js --enforce`.
+   It refuses without a recent backup or delete permission. On success it prints the counts, clears `nicFrontUrl` and
+   `nicBackUrl` for the students whose objects are gone, and writes one `NIC_PHOTOS_PURGED` audit row (visible in the audit log).
+5. **Retry on failures.** If any object failed to delete the command exits non-zero and leaves that student's pointer in place;
+   run it again.
+6. **Afterwards**, a contract migration drops the two columns (a later change, not part of the purge).

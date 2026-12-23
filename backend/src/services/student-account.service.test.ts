@@ -42,7 +42,7 @@ describe('createStudentAccount', () => {
   const tx = { user: { create: vi.fn(), update: vi.fn() } };
   const student: NewStudent = {
     organizationId: 'org-1', email: 'kasun@example.com', name: 'Kasun Silva', passwordHash: 'hash', phone: '+94771234567',
-    dateOfBirth: '2005-03-04', setupCompleted: false, mustChangePassword: false,
+    dateOfBirth: '2005-03-04', rules: { minorAgeYears: 18, today: '2026-12-23' }, mustChangePassword: false,
   };
 
   beforeEach(() => {
@@ -60,6 +60,25 @@ describe('createStudentAccount', () => {
     });
     expect(mocks.assertScanCodeFree).toHaveBeenCalledWith(tx, 'LMS-000012', { exceptUserId: 'u1', allowLmsFormat: true });
     expect(tx.user.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'u1' }, data: { barcode: 'LMS-000012' } }));
+  });
+
+  it('computes the profile flag from what it stores: complete with a mobile and an adult', async () => {
+    await createStudentAccount(tx as never, student);
+    expect(tx.user.create.mock.calls[0]![0].data.setupCompleted).toBe(true);
+  });
+
+  it('stores a minor as complete only with the guardian, their mobile and consent', async () => {
+    const child = { ...student, dateOfBirth: '2012-03-14' };
+    await createStudentAccount(tx as never, child);
+    expect(tx.user.create.mock.calls[0]![0].data.setupCompleted).toBe(false);
+    tx.user.create.mockClear();
+    await createStudentAccount(tx as never, { ...child, guardianName: 'Nimal Silva', guardianMobile: '+94712345678', guardianConsent: true });
+    expect(tx.user.create.mock.calls[0]![0].data.setupCompleted).toBe(true);
+  });
+
+  it('stores a student nobody can reach as incomplete', async () => {
+    await createStudentAccount(tx as never, { ...student, phone: undefined });
+    expect(tx.user.create.mock.calls[0]![0].data.setupCompleted).toBe(false);
   });
 
   it('records the guardian and the moment of consent', async () => {

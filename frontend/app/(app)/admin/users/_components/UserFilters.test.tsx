@@ -1,10 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { UserFilters } from "./UserFilters";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
-const props = { search: "", role: "all" as const, status: "active", roles: ["STUDENT" as const] };
+const props = { search: "", role: "all" as const, status: "active", missingDetails: false, roles: ["STUDENT" as const] };
 
 describe("UserFilters — what the search box promises", () => {
   it("tells the owner they can search email, NIC and card code", () => {
@@ -16,5 +18,20 @@ describe("UserFilters — what the search box promises", () => {
     render(<UserFilters {...props} viewerRole="ADMIN" />);
     expect(screen.getByPlaceholderText("Search name, index number or phone…")).toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/email|NIC|barcode/i)).not.toBeInTheDocument();
+  });
+
+  it("turns the missing-details list on and keeps the other filters", async () => {
+    push.mockClear();
+    render(<UserFilters {...props} status="all" viewerRole="ADMIN" />);
+    await userEvent.click(screen.getByLabelText("Missing details"));
+    expect(push).toHaveBeenCalledWith("/admin/users?status=all&missingDetails=true");
+  });
+
+  it("turns it off again and drops the parameter", async () => {
+    push.mockClear();
+    render(<UserFilters {...props} missingDetails viewerRole="ADMIN" />);
+    expect(screen.getByLabelText("Missing details")).toBeChecked();
+    await userEvent.click(screen.getByLabelText("Missing details"));
+    expect(push).toHaveBeenCalledWith("/admin/users");
   });
 });

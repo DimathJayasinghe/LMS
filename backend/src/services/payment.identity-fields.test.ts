@@ -44,4 +44,23 @@ describe('the payment record the API returns (to the front desk, the owner and t
     const result = await initiatePayherePayment('u1', { enrollmentId: 'e1', paymentMonth: '2026-12' });
     expect(result.payload).toMatchObject({ email: 'student@example.test', phone: '0770000005', address: '12 Main St', city: 'Colombo', first_name: 'Demo' });
   });
+
+  it('lets a student registered with only a guardian\'s mobile pay, sending the guardian number to the checkout', async () => {
+    db.enrollment.findFirst.mockResolvedValue({
+      id: 'e1',
+      user: { name: 'Demo Student', email: 'student@example.test', phone: null, guardianMobile: '+94719876543', address: null, city: null },
+      course: { name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
+    });
+    const result = await initiatePayherePayment('u1', { enrollmentId: 'e1', paymentMonth: '2026-12' });
+    expect(result.payload).toMatchObject({ phone: '+94719876543' });
+  });
+
+  it('still refuses when nobody has a mobile at all', async () => {
+    db.enrollment.findFirst.mockResolvedValue({
+      id: 'e1',
+      user: { name: 'Demo Student', email: 'student@example.test', phone: null, guardianMobile: null, address: null, city: null },
+      course: { name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
+    });
+    await expect(initiatePayherePayment('u1', { enrollmentId: 'e1', paymentMonth: '2026-12' })).rejects.toMatchObject({ code: 'PHONE_REQUIRED' });
+  });
 });

@@ -21,11 +21,10 @@ Enum: `SUPER_ADMIN`, `TEACHER`, `ADMIN`, `MARKER`, `STUDENT`.
 
 > **Reading older tables below**: `ADMIN` now means **`SUPER_ADMIN`**, `STAFF` now means **`ADMIN`**.
 
-> **Account setup** (implemented 2026-07-10): `setupCompleted` (bool) is exposed on `/auth/me`
-> along with `nicFrontUploaded`/`nicBackUploaded` (presence-only booleans — `/auth/me` never
-> returns the raw R2 key or a signed URL, to keep every SSR page's auth check cheap). The
-> NIC-upload and institute-barcode endpoints themselves live under `/api/users/me/...` — see
-> the dedicated `account-setup.endpoints.md` rather than duplicating them here.
+> **Account setup**: `setupCompleted` (bool) is exposed on `/auth/me`; it is a profile-completeness flag the server
+> computes (mobile reachable, and a consenting guardian for a minor) and the API enforces (`PROFILE_INCOMPLETE`). NIC photos
+> are no longer collected and `/auth/me` no longer carries `nicFrontUploaded`/`nicBackUploaded`. The institute-barcode
+> endpoints live under `/api/users/me/...` — see `account-setup.endpoints.md`.
 >
 > **`User.barcode` (the LMS QR) is now auto-generated at registration** (`LMS-<indexNumber
 > padded to 6 digits>`), not left null until an admin assigns one. `PATCH /:id/barcode` below
@@ -176,6 +175,7 @@ List users with pagination and filters.
 - `limit`: integer, default `20`, max `100`
 - `role`: one of `SUPER_ADMIN`, `ADMIN`, `TEACHER`, `MARKER`, `STUDENT`
 - `status`: `active` | `inactive` | `all` (default `active`)
+- `missingDetails`: `true` | `false` (default `false`). `true` lists only students with no birth date or nobody to reach (no own mobile and no guardian mobile), read from the stored data. Combines with the other filters.
 - `search`: the owner matches name, email, NIC, card code, phone and index number (a match is not audited, and the NIC itself is not returned in the list). The front desk matches name and index number on any account, and phone on students only (typed as `077 111 0001`, `+94 77 111 0001` or part of a number, found under both stored spellings); NIC only on students and only while `identity.adminCanSearchNic` is on. Email and card code are not searchable for the desk. Text with fewer than three digits does not search by phone.
 
 **Success (200)**

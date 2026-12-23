@@ -45,7 +45,6 @@ vi.mock('@/services/class.service', () => ({ assertCourseAccess }));
 vi.mock('@/services/organization-clock.service', () => ({ organizationClockForUser: async () => ({ organizationId: 'org-1', timezone: 'Asia/Colombo' }) }));
 vi.mock('@/services/settings.service', () => ({ createSettingsReader: () => async () => 180 }));
 
-import { confirmNicUpload } from './user.service';
 import { confirmExamPaper } from './exam.service';
 import { completeSubmission } from './submission.service';
 
@@ -55,53 +54,6 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	r2Head.mockResolvedValue({ exists: true });
 	assertCourseAccess.mockResolvedValue({ id: 'course-1', teacherId: 'teacher-1' });
-});
-
-// ─── NIC confirm ────────────────────────────────────────────────────────────
-describe('confirmNicUpload', () => {
-	const key = (uid: string, side: string) => `nic/${uid}/${side}-photo.jpg`;
-
-	it('rejects a key that does not belong to the caller — before any HEAD', async () => {
-		await expect(
-			confirmNicUpload('user-1', { side: 'FRONT', key: key('someone-else', 'front') }),
-		).rejects.toMatchObject({ code: 'FORBIDDEN_KEY', statusCode: 403 });
-		expect(r2Head).not.toHaveBeenCalled();
-		expect(userUpdate).not.toHaveBeenCalled();
-	});
-
-	it('409s and writes nothing when the object is not in R2', async () => {
-		r2Head.mockResolvedValueOnce({ exists: false });
-		await expect(
-			confirmNicUpload('user-1', { side: 'FRONT', key: key('user-1', 'front') }),
-		).rejects.toMatchObject({ code: 'UPLOAD_NOT_FOUND', statusCode: 409 });
-		expect(userUpdate).not.toHaveBeenCalled();
-	});
-
-	it('stores the FRONT key but leaves setupCompleted false when BACK is missing', async () => {
-		userFindUnique.mockResolvedValueOnce({ nicFrontUrl: null, nicBackUrl: null });
-		userUpdate.mockResolvedValueOnce({ setupCompleted: false });
-
-		const res = await confirmNicUpload('user-1', { side: 'FRONT', key: key('user-1', 'front') });
-
-		expect(res).toEqual({ setupCompleted: false });
-		expect(userUpdate).toHaveBeenCalledWith(
-			expect.objectContaining({
-				data: expect.objectContaining({ nicFrontUrl: key('user-1', 'front') }),
-			}),
-		);
-		// setupCompleted not forced true
-		expect(userUpdate.mock.calls[0]![0].data.setupCompleted).toBeUndefined();
-	});
-
-	it('flips setupCompleted once the second side lands', async () => {
-		userFindUnique.mockResolvedValueOnce({ nicFrontUrl: 'nic/user-1/front-x.jpg', nicBackUrl: null });
-		userUpdate.mockResolvedValueOnce({ setupCompleted: true });
-
-		const res = await confirmNicUpload('user-1', { side: 'BACK', key: key('user-1', 'back') });
-
-		expect(res).toEqual({ setupCompleted: true });
-		expect(userUpdate.mock.calls[0]![0].data.setupCompleted).toBe(true);
-	});
 });
 
 // ─── Exam paper confirm ─────────────────────────────────────────────────────

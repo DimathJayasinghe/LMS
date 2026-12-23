@@ -233,8 +233,14 @@ const getEnrollmentForStudent = async (
 	return enrollment;
 };
 
-const ensurePayhereReady = (user: { phone: string | null; name: string }): void => {
-	if (!user.phone) {
+/**
+ * The number PayHere asks for: the student's own mobile, or the guardian's for a student registered with only a guardian's
+ * (a complete profile may have either). A payer must always be able to pay, so a guardian-only student is not turned away.
+ */
+const payerPhone = (user: { phone: string | null; guardianMobile: string | null }): string | null => user.phone || user.guardianMobile;
+
+const ensurePayhereReady = (user: { phone: string | null; guardianMobile: string | null; name: string }): void => {
+	if (!payerPhone(user)) {
 		throw new AppError('PHONE_REQUIRED', 400, 'Phone number is required for payments.');
 	}
 
@@ -307,7 +313,7 @@ export const initiatePayherePayment = async (
 		first_name: firstName,
 		last_name: lastName,
 		email: enrollment.user.email,
-		phone: enrollment.user.phone ?? '',
+		phone: payerPhone(enrollment.user) ?? '',
 		address: enrollment.user.address ?? 'N/A',
 		city: enrollment.user.city ?? 'N/A',
 		country: PAYHERE_COUNTRY,

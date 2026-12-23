@@ -3,6 +3,7 @@ import { Role } from '@prisma/client';
 import * as ClassSessionController from '@/controllers/class-session.controller';
 import * as LiveClassController from '@/controllers/live-class.controller';
 import { verifyToken } from '@/middleware/auth.middleware';
+import { requireSetupCompleted } from '@/middleware/setup-completed.middleware';
 import { requireRole } from '@/middleware/role.middleware';
 import { validateBody, validateParams, validateQuery } from '@/middleware/validate.middleware';
 import { checkIdempotency } from '@/middleware/idempotency.middleware';
@@ -77,6 +78,7 @@ classSessionRoutes.post(
 classSessionRoutes.post(
   '/:sessionId/live/token',
   verifyToken,
+  requireSetupCompleted,
   validateParams(classSessionParamsSchema),
   LiveClassController.issueLiveClassToken,
 );

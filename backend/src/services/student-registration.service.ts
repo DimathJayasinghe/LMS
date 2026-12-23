@@ -38,7 +38,8 @@ export const createStudentAsStaff = async (
     setting('identity.register.duplicateWarning'),
   ]);
 
-  assertRegistrationRules(input, { minorAgeYears, today: colomboDayOf(now, timezone) });
+  const rules = { minorAgeYears, today: colomboDayOf(now, timezone) };
+  assertRegistrationRules(input, rules);
 
   const possibleDuplicates = warnAboutDuplicates
     ? await findPossibleDuplicates(prisma, organizationId, { name: input.name, numbers: [input.phone, input.guardianMobile] })
@@ -53,8 +54,8 @@ export const createStudentAsStaff = async (
   const passwordHash = await bcrypt.hash(temporaryPassword, BCRYPT_SALT_ROUNDS);
 
   const user = await prisma.$transaction(async (tx) => {
-    // The clerk met the guardian, so the consent is the front desk's confirmation; setup needs no NIC photos here.
-    const created = await createStudentAccount(tx, { ...input, organizationId, passwordHash, setupCompleted: true, mustChangePassword: true });
+    // The clerk met the guardian, so the consent is the front desk's confirmation.
+    const created = await createStudentAccount(tx, { ...input, organizationId, passwordHash, rules, mustChangePassword: true });
     await logInTransaction(tx, {
       action: AUDIT_ACTION.STUDENT_REGISTERED_BY_STAFF,
       description: 'Student registered at the front desk',
