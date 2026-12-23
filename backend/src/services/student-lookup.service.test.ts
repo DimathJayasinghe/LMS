@@ -77,11 +77,19 @@ describe('lookupStudents — what it can find', () => {
     expect(whereOf()).not.toHaveProperty('id');
   });
 
-  it('matches a phone number without spaces or dashes, only when it looks like one', async () => {
+  it('finds a number typed the way a parent says it under both stored spellings, and only when the text looks like a number', async () => {
     await lookupStudents(desk, { q: '077 123-4567' });
-    expect(whereOf().OR).toContainEqual({ phone: { contains: '0771234567' } });
+    expect(whereOf().OR).toContainEqual({ phone: { in: ['+94771234567', '0771234567'] } });
+    m.findMany.mockClear();
+    await lookupStudents(desk, { q: '0771' });
+    expect(whereOf().OR).toContainEqual({ phone: { contains: '771' } });
     m.findMany.mockClear();
     await lookupStudents(desk, { q: 'nimal' });
+    expect(whereOf().OR).not.toContainEqual(expect.objectContaining({ phone: expect.anything() }));
+  });
+
+  it('never turns separators alone into a match-everything phone search', async () => {
+    await lookupStudents(desk, { q: '- - -' });
     expect(whereOf().OR).not.toContainEqual(expect.objectContaining({ phone: expect.anything() }));
   });
 });

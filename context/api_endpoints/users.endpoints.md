@@ -103,30 +103,48 @@ Beyond an expired token, `verifyToken` reads the account row on every request (p
 
 ## User Object Shape
 
-Returned in list and detail endpoints:
+What a user read returns depends on who asks (decision D-IDENTITY-8). The shape is built in the service
+(`user-view.ts`, `user-read.service.ts`), the database is not asked for the fields a role may not see, and every identity
+response is `Cache-Control: no-store`.
+
+**SUPER_ADMIN (owner), list and by id:** the full record, a superset of what the desk sees.
 
 ```json
 {
-	"id": "uuid",
-	"indexNumber": 1,
-	"email": "user@example.com",
-	"name": "User Name",
-	"role": "STUDENT",
-	"phone": "0771234567",
-	"nic": "200012345678",
-	"barcode": "BC-001",
-	"deletedAt": null,
-	"createdAt": "2026-05-12T06:00:00.000Z"
+	"id": "uuid", "indexNumber": 1, "email": "user@example.com", "name": "User Name", "role": "STUDENT",
+	"phone": "+94771234567", "nic": "200012345678", "address": "12 Main St", "city": "Colombo", "barcode": "LMS-000001",
+	"profileImage": null, "dateOfBirth": "2012-03-14T00:00:00.000Z", "guardianName": "Nimal", "guardianMobile": "+94771110009",
+	"guardianConsentAt": null, "isMinor": true, "deletedAt": null, "createdAt": "2026-05-12T06:00:00.000Z"
 }
 ```
+
+**ADMIN (front desk), list and by id:** a recognition-and-phone-a-parent view. A **student** row:
+
+```json
+{
+	"id": "uuid", "indexNumber": 12, "name": "Kasun Perera", "role": "STUDENT", "profileImage": null,
+	"phone": "0771110001", "barcode": "LMS-DEMO-01", "guardianName": "Nimal", "guardianMobile": "+94771110009",
+	"isMinor": true, "deletedAt": null, "createdAt": "2026-09-04T00:00:00.000Z"
+}
+```
+
+A **staff** row (teacher, marker, front desk, owner) is only `id`, `indexNumber`, `name`, `role`, `profileImage`, `deletedAt`,
+`createdAt`. The desk never receives email, NIC, date of birth, NIC photos or consent timestamps; `address` and `city` only
+for students and only while `identity.adminCanSeeAddress` is on. `isMinor` is `null` when no birth date is on file.
+
+**Anyone, their own record** (`GET /me`): the full own record, no audit row. The owner and the front desk reading their own id on `GET /:id` get the same.
+**TEACHER, MARKER, STUDENT** cannot list or open accounts through `GET /` or `GET /:id` (`403 FORBIDDEN`); they read their own record on `GET /me`.
+
+Answers to `PATCH /:id/status`, `/role` and `/barcode` follow the same rule: the owner gets the stored record, the desk the
+desk view (name, index, role, and a student's phone and code).
 
 ## Endpoints Summary
 
 | Method | Path | Roles | Description |
 | --- | --- | --- | --- |
-| GET | `/` | ADMIN, STAFF | List users (paginated, filterable). |
+| GET | `/` | SUPER_ADMIN, ADMIN | List users (paginated, filterable), shaped by the caller's role. |
 | GET | `/me` | Any authenticated | Get current user profile. |
-| GET | `/:id` | ADMIN, STAFF | Get a user by id. |
+| GET | `/:id` | SUPER_ADMIN, ADMIN | Get a user by id, shaped by the caller's role. An owner reading another account in full is audited (`USER_RECORD_VIEWED`). |
 | PATCH | `/:id/role` | SUPER_ADMIN | Change a staff member's role, with a reason, the owner's password and a class hand-over. |
 | PATCH | `/:id/status` | SUPER_ADMIN; ADMIN for students only | Activate or deactivate a user. |
 | GET | `/orphaned-classes` | SUPER_ADMIN | Running classes whose teacher left, grouped by teacher. |
@@ -153,9 +171,9 @@ List users with pagination and filters.
 
 - `page`: integer, default `1`
 - `limit`: integer, default `20`, max `100`
-- `role`: one of `ADMIN`, `STAFF`, `MARKER`, `STUDENT`
+- `role`: one of `SUPER_ADMIN`, `ADMIN`, `TEACHER`, `MARKER`, `STUDENT`
 - `status`: `active` | `inactive` | `all` (default `active`)
-- `search`: matches name, email, nic, barcode, and indexNumber
+- `search`: the owner matches name, email, NIC, card code, phone and index number. The front desk matches name and index number on any account, and phone on students only (typed as `077 111 0001`, `+94 77 111 0001` or part of a number, found under both stored spellings); NIC only on students and only while `identity.adminCanSearchNic` is on. Email and card code are not searchable for the desk. Text with fewer than three digits does not search by phone.
 
 **Success (200)**
 
@@ -545,7 +563,9 @@ The temporary password has `identity.tempPassword.length` characters (default 10
 Assigns a barcode to a user. The code is trimmed printable ASCII, 3–50 characters. The user’s own default `LMS-<index padded to 6 digits>` card can be restored.
 
 **Required header:** `Idempotency-Key: <uuid>` — a fresh v4 UUID per request. Missing or malformed
-keys return 400; replaying the same key returns the original stored response.
+keys return 400. The key is bound to the caller, the method and the URL: the same caller repeating the same request gets the
+stored response, and anyone else presenting the same key does not (the answer is shaped by role). The same applies to
+`PATCH /:id/status` and `PATCH /:id/role`.
 
 **Request body**
 

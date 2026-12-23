@@ -42,6 +42,9 @@ export const settingsRegistry = {
   'identity.register.perIpPerHour': int(1, 100000, 60),
   'identity.register.perPhonePerDay': int(1, 100, 5),
   'identity.register.duplicateWarning': bool(true),
+  'identity.adminCanSeeAddress': bool(false),
+  'identity.adminCanSearchNic': bool(false),
+  'identity.auditFullRecordReads': bool(true),
   'console.lookbackDays': int(1, 3650, 30),
 } as const;
 

@@ -770,6 +770,8 @@
 
 **Wave 1 implementation of the teacher part (#116, unreleased):** `GET /classes/:id/roster` is the one place a teacher reads student identity, and it carries only the student's id, name and index number besides the fields of D-EXAMS-7.
 
+**Wave 1b implementation of the user reads (Task 8, unreleased):** `GET /users`, `GET /users/:id` and the answers to status, role and barcode changes are built in the service per role (`user-view.ts`, `user-read.service.ts`), and the three settings above are in the registry. Choices the matrix left open: the front desk keeps a student's entrance code (the Users table prints and edits it until the lost-card flow, Task 9, replaces that); a staff account reads to the desk as name, index number, photo and role only, so phone and NIC search match students only; phone search accepts the number as typed (`077 123 4567`, `+94 77 123 4567`, a part of it) and finds both stored spellings; `isMinor` is `null` when no birth date is on file; the owner reading another account in full writes `USER_RECORD_VIEWED` (the row names the actor and the account, not the record). Student email, phone and address left payment records, and email and the entrance code left attendance, enrollment and submission lists. Not done here: marker anonymity of names on scripts (F-74) and the email in the Zoom reconciliation preview.
+
 **Rejected:** ADMIN sees everything; hide fields only in the frontend; teacher sees phone numbers.
 
 **Reversibility:** Yes. Select shapes and settings; widening is easy.

@@ -20,6 +20,14 @@ describe('settings registry', () => {
   it('accepts every registered default', () => {
     for (const entry of Object.values(settingsRegistry)) expect(entry.schema.safeParse(entry.default).success).toBe(true);
   });
+  it('defaults the front desk to the narrowest identity read, with full-record reads audited', () => {
+    expect(settingsRegistry['identity.adminCanSeeAddress'].default).toBe(false);
+    expect(settingsRegistry['identity.adminCanSearchNic'].default).toBe(false);
+    expect(settingsRegistry['identity.auditFullRecordReads'].default).toBe(true);
+    for (const key of ['identity.adminCanSeeAddress', 'identity.adminCanSearchNic', 'identity.auditFullRecordReads'] as const) {
+      expect(settingsRegistry[key].schema.safeParse('yes').success).toBe(false);
+    }
+  });
   it('preserves fixed marking policy', () => {
     expect(settingsRegistry['exams.marking.markerMayOverrideTeacher'].schema.safeParse(true).success).toBe(false);
   });

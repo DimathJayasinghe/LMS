@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StaffScanner } from "./StaffScanner";
 import { ApiError } from "@/lib/api";
-import type { AttendanceRecord, ClassSession, Course, Institute, ScanContext, User } from "@/lib/types";
+import type { AttendanceRecord, ClassSession, Course, Institute, ScanContext, StudentLookupRow } from "@/lib/types";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
@@ -59,9 +59,7 @@ const sessions: ClassSession[] = [
   },
 ];
 
-const students: User[] = [
-  { id: "u9", name: "Kamal", email: "k@x.lk", role: "STUDENT", indexNumber: 99, createdAt: "" } as User,
-];
+const students: StudentLookupRow[] = [{ id: "u9", name: "Kamal", indexNumber: 99, profileImage: null }];
 
 const rec = (id: string, userId: string, name: string, index: number): AttendanceRecord => ({
   id,
@@ -94,7 +92,7 @@ beforeEach(() => {
     if (path.startsWith("/classes/c1/sessions"))
       return Promise.resolve({ data: sessions, count: 1 });
     if (path.startsWith("/attendance/session/")) return Promise.resolve({ data: [], count: 0 });
-    if (path.startsWith("/users?")) return Promise.resolve({ data: students, count: 1 });
+    if (path.startsWith("/users/lookup?")) return Promise.resolve({ data: students, count: 1 });
     return Promise.resolve({ data: [], count: 0 });
   });
   post.mockReset();
@@ -264,6 +262,9 @@ describe("StaffScanner — manual mark", () => {
 
     await user.type(screen.getByLabelText("Search student"), "Kamal");
     const markBtn = await screen.findByRole("button", { name: "Mark" });
+    // The name search goes to the slim lookup, not the user list.
+    expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/users\/lookup\?q=Kamal/));
+    expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/users\?/));
     await user.click(markBtn);
 
     expect(post).toHaveBeenCalledWith("/attendance/manual", {

@@ -243,7 +243,7 @@ export const listEnrollments = async (query: ListEnrollmentsQuery) => {
 			where,
 			select: {
 				...enrollmentSelect,
-				user: { select: { id: true, name: true, indexNumber: true, email: true } },
+				user: { select: { id: true, name: true, indexNumber: true } },
 			},
 			orderBy: { createdAt: 'desc' },
 			skip: (query.page - 1) * query.limit,

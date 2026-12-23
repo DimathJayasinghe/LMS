@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '@/utils/async-handler';
 import { extractAuditContext } from '@/utils/audit-context';
 import * as UserService from '@/services/user.service';
+import * as UserReadService from '@/services/user-read.service';
+import { viewOfSafeUserFor } from '@/services/user-view';
 import * as StudentLookupService from '@/services/student-lookup.service';
 import * as PasswordResetService from '@/services/password-reset.service';
 import * as StaffAccountService from '@/services/staff-account.service';
@@ -31,8 +33,10 @@ import type { CreateStudentInput } from '@/schemas/student-registration.schema';
 
 export const listUsers = asyncHandler(async (req: Request, res: Response): Promise<void> => {
 	const query = listUsersQuerySchema.parse(req.query);
-	const { data, count } = await UserService.listUsers(query);
+	const { data, count } = await UserReadService.listUsers(query, req.user!);
 
+	// Identity data shaped for this caller: never held by a shared cache or the browser.
+	res.set('Cache-Control', 'no-store');
 	res.status(200).json({
 		status: 'success',
 		data,
@@ -49,8 +53,19 @@ export const listAcademicStaff = asyncHandler(async (req: Request, res: Response
 
 export const getUserById = asyncHandler(async (req: Request, res: Response): Promise<void> => {
 	const { id } = userIdParamSchema.parse(req.params);
-	const user = await UserService.getUserById(id);
+	const { user, fullRecordRead } = await UserReadService.getUserById(id, req.user!);
 
+	if (fullRecordRead) {
+		void AuditService.log({
+			action: AUDIT_ACTION.USER_RECORD_VIEWED,
+			description: 'Full account record viewed',
+			targetType: 'User',
+			targetId: id,
+			context: extractAuditContext(req),
+		});
+	}
+
+	res.set('Cache-Control', 'no-store');
 	res.status(200).json({
 		status: 'success',
 		data: user,
@@ -61,9 +76,10 @@ export const updateRole = asyncHandler(async (req: Request, res: Response): Prom
 	const { id } = userIdParamSchema.parse(req.params);
 	const { user } = await AccountChangeService.updateRole(id, req.body as UpdateRoleInput, req.user!, extractAuditContext(req));
 
+	res.set('Cache-Control', 'no-store');
 	res.status(200).json({
 		status: 'success',
-		data: user,
+		data: viewOfSafeUserFor(req.user!.role, user),
 		message: 'User role updated successfully.',
 	});
 });
@@ -73,9 +89,10 @@ export const updateStatus = asyncHandler(async (req: Request, res: Response): Pr
 	const input = req.body as UpdateStatusInput;
 	const { user } = await AccountChangeService.updateStatus(id, input, req.user!, extractAuditContext(req));
 
+	res.set('Cache-Control', 'no-store');
 	res.status(200).json({
 		status: 'success',
-		data: user,
+		data: viewOfSafeUserFor(req.user!.role, user),
 		message: input.isActive ? 'User activated successfully.' : 'User deactivated successfully.',
 	});
 });
@@ -98,18 +115,18 @@ export const assignBarcode = asyncHandler(async (req: Request, res: Response): P
 	const { id } = userIdParamSchema.parse(req.params);
 	const input = req.body as AssignBarcodeInput;
 
-	const before = await UserService.getUserById(id);
-	const user = await UserService.assignBarcode(id, input, req.user!.role);
+	const { user, previousBarcode } = await UserService.assignBarcode(id, input, req.user!.role);
 
 	void AuditService.log({
 		action: AUDIT_ACTION.BARCODE_ASSIGNED,
-		description: `Barcode ${before.barcode ? 'changed' : 'assigned'}`,
+		description: `Barcode ${previousBarcode ? 'changed' : 'assigned'}`,
 		targetType: 'User',
 		targetId: id,
-		metadata: { before: { barcode: before.barcode }, after: { barcode: input.barcode } },
+		metadata: { before: { barcode: previousBarcode }, after: { barcode: input.barcode } },
 		context: extractAuditContext(req),
 	});
 
+	res.set('Cache-Control', 'no-store');
 	res.status(200).json({
 		status: 'success',
 		data: user,
@@ -118,8 +135,9 @@ export const assignBarcode = asyncHandler(async (req: Request, res: Response): P
 });
 
 export const getMe = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-	const user = await UserService.getUserById(req.user!.userId);
+	const user = await UserReadService.getOwnRecord(req.user!.userId);
 
+	res.set('Cache-Control', 'no-store');
 	res.status(200).json({
 		status: 'success',
 		data: user,
@@ -215,6 +233,7 @@ export const resolveBarcode = asyncHandler(async (req: Request, res: Response): 
 	const { code } = resolveBarcodeQuerySchema.parse(req.query);
 	const data = await UserService.resolveStudentByBarcode(code);
 
+	res.set('Cache-Control', 'no-store');
 	res.status(200).json({
 		status: 'success',
 		data,

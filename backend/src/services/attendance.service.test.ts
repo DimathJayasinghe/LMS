@@ -192,6 +192,20 @@ describe('scanBarcode - institute-aware resolution', () => {
 	});
 });
 
+describe('attendance lists carry no contact details or card codes', () => {
+	const userFieldsAsked = (): string[] => {
+		const select = (attendanceFindMany.mock.calls.at(-1)?.[0] as { select: { user: { select: Record<string, boolean> } } }).select;
+		return Object.keys(select.user.select).sort();
+	};
+
+	it('names the student by id, name and index number only, for a session and for a course', async () => {
+		await getAttendanceBySession('session-1', owningTeacher);
+		expect(userFieldsAsked()).toEqual(['id', 'indexNumber', 'name']);
+		await getAttendanceByCourse('course-1', { page: 1, limit: 20 }, ADMIN);
+		expect(userFieldsAsked()).toEqual(['id', 'indexNumber', 'name']);
+	});
+});
+
 describe('getAttendanceBySession — teacher-scoped access', () => {
 	it('allows SUPER_ADMIN regardless of course ownership', async () => {
 		await expect(getAttendanceBySession('session-1', SUPER_ADMIN)).resolves.toEqual([]);

@@ -25,7 +25,7 @@ export const createStudentAsStaff = async (
   actor: AuthenticatedUser,
   context: AuditContext,
   now: Date = new Date(),
-): Promise<{ user: RegisteredStudent; temporaryPassword: string }> => {
+): Promise<{ user: Omit<RegisteredStudent, 'tokenVersion'>; temporaryPassword: string }> => {
   if (actor.role !== Role.ADMIN && actor.role !== Role.SUPER_ADMIN) {
     throw new AppError('FORBIDDEN', 403, 'Only the front desk or the owner can register a student.');
   }
@@ -70,5 +70,16 @@ export const createStudentAsStaff = async (
     return created;
   });
 
-  return { user, temporaryPassword };
+  // The session counter is internal state: the slip needs the sign-in email, the card code and the index, nothing about sessions.
+  const slip: Omit<RegisteredStudent, 'tokenVersion'> = {
+    id: user.id,
+    indexNumber: user.indexNumber,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    barcode: user.barcode,
+    mustChangePassword: user.mustChangePassword,
+    setupCompleted: user.setupCompleted,
+  };
+  return { user: slip, temporaryPassword };
 };

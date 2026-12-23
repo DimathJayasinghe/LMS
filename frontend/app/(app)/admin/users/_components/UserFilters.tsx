@@ -11,12 +11,14 @@ interface Props {
   role: Role | "all";
   status: string;
   roles: Role[];
+  /** Decides what the search box promises: the owner may search email, NIC and card code; the front desk name, index number and phone. */
+  viewerRole: Role;
 }
 
 const inputClass =
   "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
 
-export function UserFilters({ search, role, status, roles }: Props) {
+export function UserFilters({ search, role, status, roles, viewerRole }: Props) {
   const router = useRouter();
   const [term, setTerm] = useState(search);
 
@@ -46,7 +48,7 @@ export function UserFilters({ search, role, status, roles }: Props) {
         <input
           value={term}
           onChange={(e) => setTerm(e.target.value)}
-          placeholder="Search name, email, NIC, barcode…"
+          placeholder={viewerRole === "SUPER_ADMIN" ? "Search name, email, NIC, barcode…" : "Search name, index number or phone…"}
           aria-label="Search users"
           className={`${inputClass} w-full pl-9`}
         />

@@ -2,6 +2,7 @@ import { Prisma, Role } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { organizationForUser } from '@/services/settings.service';
+import { phoneSearchMatch } from '@/utils/phone-search';
 import type { StudentLookupQuery } from '@/schemas/user.schema';
 import type { AuthenticatedUser } from '@/types/auth.types';
 
@@ -29,7 +30,8 @@ export const lookupStudents = async (actor: AuthenticatedUser, { q }: StudentLoo
     : null;
 
   const matches: Prisma.UserWhereInput[] = [{ name: { contains: q, mode: 'insensitive' } }];
-  if (/^\+?[\d\s-]{3,}$/.test(q)) matches.push({ phone: { contains: q.replace(/[\s-]/g, '') } });
+  const phone = phoneSearchMatch(q);
+  if (phone) matches.push({ phone });
 
   const others = await prisma.user.findMany({
     where: { ...students, ...(exact ? { id: { not: exact.id } } : {}), OR: matches },

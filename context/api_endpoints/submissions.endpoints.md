@@ -295,7 +295,6 @@ from a `MARKER`'s `403 MARKER_NOT_ASSIGNED`, which checks assignment rather than
       "user": {
         "id": "uuid",
         "name": "John Doe",
-        "email": "john@example.com",
         "indexNumber": 42
       }
     }

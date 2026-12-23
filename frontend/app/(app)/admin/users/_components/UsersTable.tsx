@@ -11,10 +11,10 @@ import { canResetPassword } from "@/lib/password-reset";
 import { accountActions } from "@/lib/account-actions";
 import { AccountChangeDialog } from "./AccountChangeDialog";
 import { ResetPasswordDialog } from "./ResetPasswordDialog";
-import type { Role, User } from "@/lib/types";
+import type { Role, UserListRow } from "@/lib/types";
 
 interface Props {
-  users: User[];
+  users: UserListRow[];
   viewerId: string;
   viewerRole: Role;
 }
@@ -69,7 +69,11 @@ export function UsersTable({ users, viewerId, viewerRole }: Props) {
               <tr key={u.id} className="bg-card align-middle">
                 <td className="px-4 py-3">
                   <p className="font-medium text-foreground">{u.name}</p>
-                  <p className="text-xs text-muted-foreground">{u.email}</p>
+                  <p className="text-xs text-muted-foreground">{u.email ?? u.phone ?? ""}</p>
+                  {u.isMinor && <Badge variant="outline" className="mt-1">Minor</Badge>}
+                  {(u.guardianName || u.guardianMobile) && (
+                    <p className="text-xs text-muted-foreground">Guardian: {[u.guardianName, u.guardianMobile].filter(Boolean).join(" · ")}</p>
+                  )}
                   {error?.id === u.id && (
                     <p className="mt-1 text-xs text-destructive">{error.msg}</p>
                   )}
@@ -81,7 +85,8 @@ export function UsersTable({ users, viewerId, viewerRole }: Props) {
                 </td>
 
                 <td className="px-4 py-3">
-                  {editingId === u.id ? (
+                  {/* A code the API did not send (the desk does not see a staff account's) is neither shown nor editable blind. */}
+                  {u.barcode === undefined ? null : editingId === u.id ? (
                     <div className="flex items-center gap-1">
                       <input
                         autoFocus

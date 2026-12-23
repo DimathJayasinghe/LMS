@@ -69,7 +69,7 @@ const paymentFixture = (overrides: Partial<Payment> = {}): Payment => ({
     id: "e1",
     classType: "PHYSICAL",
     userId: "u1",
-    user: { id: "u1", name: "Nimal Perera", email: "n@x.lk", indexNumber: 42 },
+    user: { id: "u1", name: "Nimal Perera", indexNumber: 42 },
     course: { id: "c1", name: "Physics", year: 2026, monthlyFee: "2500.00" },
   },
   ...overrides,

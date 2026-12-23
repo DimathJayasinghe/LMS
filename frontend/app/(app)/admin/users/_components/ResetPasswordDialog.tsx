@@ -5,7 +5,7 @@ import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { resetNeedsActorPassword } from "@/lib/password-reset";
-import type { ApiSuccess, User } from "@/lib/types";
+import type { AccountTarget, ApiSuccess } from "@/lib/types";
 
 const field = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
@@ -19,7 +19,7 @@ const IDENTITY_CHECKS = [
  * Staff-assisted reset. The temporary password is shown once, here, and is dropped from state when the dialog closes;
  * it is never written to storage or the URL.
  */
-export function ResetPasswordDialog({ user }: { user: User }) {
+export function ResetPasswordDialog({ user }: { user: AccountTarget }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -47,6 +47,13 @@ describe('createStudentAsStaff', () => {
     expect(result.user).toMatchObject({ id: 'u1', barcode: 'LMS-000012' });
   });
 
+  it('does not hand the session counter of the new account to the desk', async () => {
+    mocks.createStudentAccount.mockResolvedValue({ id: 'u1', indexNumber: 12, barcode: 'LMS-000012', email: 's@x.test', tokenVersion: 0 });
+    const { user } = await createStudentAsStaff(walkIn, desk, context, now);
+    expect(user).not.toHaveProperty('tokenVersion');
+    expect(user).toMatchObject({ email: 's@x.test', barcode: 'LMS-000012' });
+  });
+
   it.each([Role.TEACHER, Role.MARKER, Role.STUDENT])('refuses %s', async (role) => {
     await expect(createStudentAsStaff(walkIn, { userId: 'x', role } as never, context, now)).rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
     expect(mocks.createStudentAccount).not.toHaveBeenCalled();

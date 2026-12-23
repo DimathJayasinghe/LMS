@@ -64,7 +64,7 @@ const payment = (
     id: enrollmentId,
     classType: "ONLINE",
     userId: "stu-1",
-    user: { id: "stu-1", name: "Stu", email: "s@x.lk", indexNumber: 1 },
+    user: { id: "stu-1", name: "Stu", indexNumber: 1 },
     course: { id: `course-${enrollmentId}`, name: courseName, year: 2026, monthlyFee: amount },
   },
 });

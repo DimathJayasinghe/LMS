@@ -94,11 +94,7 @@ interface PaymentSummary {
 		user: {
 			id: string;
 			name: string;
-			email: string;
 			indexNumber: number;
-			phone: string | null;
-			address: string | null;
-			city: string | null;
 		};
 		course: {
 			id: string;
@@ -138,15 +134,12 @@ const paymentSelect = {
 			id: true,
 			classType: true,
 			userId: true,
+			// The payments screens need to say whose payment it is and nothing more: contact and home details stay out.
 			user: {
 				select: {
 					id: true,
 					name: true,
-					email: true,
 					indexNumber: true,
-					phone: true,
-					address: true,
-					city: true,
 				},
 			},
 			course: {

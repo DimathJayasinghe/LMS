@@ -38,7 +38,7 @@ vi.mock('@/controllers/profile.controller', () => ({
 }));
 
 import { userRoutes } from './user.routes';
-import { checkIdempotency, checkOneTimeSecretIdempotency } from '@/middleware/idempotency.middleware';
+import { checkActorIdempotency, checkIdempotency, checkOneTimeSecretIdempotency } from '@/middleware/idempotency.middleware';
 import * as UserController from '@/controllers/user.controller';
 
 interface RouterLayer {
@@ -58,40 +58,40 @@ function handlesFor(router: unknown, method: string, path: string): unknown[] {
   return layer.route!.stack.map((entry) => entry.handle);
 }
 
-describe('user routes — idempotency wiring', () => {
-  it('PATCH /:id/role carries checkIdempotency', () => {
-    expect(handlesFor(userRoutes, 'patch', '/:id/role')).toContain(checkIdempotency);
+describe('user routes — idempotency wiring (the key is bound to the caller: these answers are shaped by role)', () => {
+  it('PATCH /:id/role carries checkActorIdempotency', () => {
+    expect(handlesFor(userRoutes, 'patch', '/:id/role')).toContain(checkActorIdempotency);
   });
 
-  it('PATCH /:id/role runs checkIdempotency immediately before the controller', () => {
+  it('PATCH /:id/role runs checkActorIdempotency immediately before the controller', () => {
     const stack = handlesFor(userRoutes, 'patch', '/:id/role');
-    const idempotencyIndex = stack.indexOf(checkIdempotency);
+    const idempotencyIndex = stack.indexOf(checkActorIdempotency);
     const controllerIndex = stack.indexOf(UserController.updateRole);
     expect(idempotencyIndex).toBeGreaterThanOrEqual(0);
     expect(controllerIndex).toBeGreaterThanOrEqual(0);
     expect(idempotencyIndex).toBe(controllerIndex - 1);
   });
 
-  it('PATCH /:id/status carries checkIdempotency', () => {
-    expect(handlesFor(userRoutes, 'patch', '/:id/status')).toContain(checkIdempotency);
+  it('PATCH /:id/status carries checkActorIdempotency', () => {
+    expect(handlesFor(userRoutes, 'patch', '/:id/status')).toContain(checkActorIdempotency);
   });
 
-  it('PATCH /:id/status runs checkIdempotency immediately before the controller', () => {
+  it('PATCH /:id/status runs checkActorIdempotency immediately before the controller', () => {
     const stack = handlesFor(userRoutes, 'patch', '/:id/status');
-    const idempotencyIndex = stack.indexOf(checkIdempotency);
+    const idempotencyIndex = stack.indexOf(checkActorIdempotency);
     const controllerIndex = stack.indexOf(UserController.updateStatus);
     expect(idempotencyIndex).toBeGreaterThanOrEqual(0);
     expect(controllerIndex).toBeGreaterThanOrEqual(0);
     expect(idempotencyIndex).toBe(controllerIndex - 1);
   });
 
-  it('PATCH /:id/barcode carries checkIdempotency', () => {
-    expect(handlesFor(userRoutes, 'patch', '/:id/barcode')).toContain(checkIdempotency);
+  it('PATCH /:id/barcode carries checkActorIdempotency', () => {
+    expect(handlesFor(userRoutes, 'patch', '/:id/barcode')).toContain(checkActorIdempotency);
   });
 
-  it('PATCH /:id/barcode runs checkIdempotency immediately before the controller', () => {
+  it('PATCH /:id/barcode runs checkActorIdempotency immediately before the controller', () => {
     const stack = handlesFor(userRoutes, 'patch', '/:id/barcode');
-    const idempotencyIndex = stack.indexOf(checkIdempotency);
+    const idempotencyIndex = stack.indexOf(checkActorIdempotency);
     const controllerIndex = stack.indexOf(UserController.assignBarcode);
     expect(idempotencyIndex).toBeGreaterThanOrEqual(0);
     expect(controllerIndex).toBeGreaterThanOrEqual(0);
