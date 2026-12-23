@@ -107,7 +107,10 @@ What a user read returns depends on who asks (decision D-IDENTITY-8). The shape 
 (`user-view.ts`, `user-read.service.ts`), the database is not asked for the fields a role may not see, and every identity
 response is `Cache-Control: no-store`.
 
-**SUPER_ADMIN (owner), list and by id:** the full record, a superset of what the desk sees.
+**SUPER_ADMIN (owner), by id:** the full record, a superset of what the desk sees. Opening another account this way is audited
+(`USER_RECORD_VIEWED`). **List rows and the answers to status, role and barcode changes** carry the same record without its
+identity data: no `nic`, `address`, `city`, `dateOfBirth` or `guardianConsentAt` (`isMinor` is still sent). A page of the list is
+never a way around the audit; open the account for the rest.
 
 ```json
 {
@@ -135,8 +138,8 @@ for students and only while `identity.adminCanSeeAddress` is on. `isMinor` is `n
 **Anyone, their own record** (`GET /me`): the full own record, no audit row. The owner and the front desk reading their own id on `GET /:id` get the same.
 **TEACHER, MARKER, STUDENT** cannot list or open accounts through `GET /` or `GET /:id` (`403 FORBIDDEN`); they read their own record on `GET /me`.
 
-Answers to `PATCH /:id/status`, `/role` and `/barcode` follow the same rule: the owner gets the stored record, the desk the
-desk view (name, index, role, and a student's phone and code).
+Answers to `PATCH /:id/status`, `/role` and `/barcode` follow the same rule: the owner gets the record without identity data, the
+desk the desk view (name, index, role, and a student's phone and code).
 
 ## Endpoints Summary
 
@@ -173,7 +176,7 @@ List users with pagination and filters.
 - `limit`: integer, default `20`, max `100`
 - `role`: one of `SUPER_ADMIN`, `ADMIN`, `TEACHER`, `MARKER`, `STUDENT`
 - `status`: `active` | `inactive` | `all` (default `active`)
-- `search`: the owner matches name, email, NIC, card code, phone and index number. The front desk matches name and index number on any account, and phone on students only (typed as `077 111 0001`, `+94 77 111 0001` or part of a number, found under both stored spellings); NIC only on students and only while `identity.adminCanSearchNic` is on. Email and card code are not searchable for the desk. Text with fewer than three digits does not search by phone.
+- `search`: the owner matches name, email, NIC, card code, phone and index number (a match is not audited, and the NIC itself is not returned in the list). The front desk matches name and index number on any account, and phone on students only (typed as `077 111 0001`, `+94 77 111 0001` or part of a number, found under both stored spellings); NIC only on students and only while `identity.adminCanSearchNic` is on. Email and card code are not searchable for the desk. Text with fewer than three digits does not search by phone.
 
 **Success (200)**
 

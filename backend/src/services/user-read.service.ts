@@ -7,14 +7,15 @@ import { getNow } from '@/services/clock.service';
 import { organizationClockForUser } from '@/services/organization-clock.service';
 import { createSettingsReader } from '@/services/settings.service';
 import { userSelect, type SafeUser } from '@/services/user-select';
-import { deskUserSelect, ownerUserSelect, toDeskView, toOwnerView, type DeskViewContext, type UserView } from '@/services/user-view';
+import { deskUserSelect, ownerListSelect, ownerUserSelect, toDeskView, toOwnerListView, toOwnerView, type DeskViewContext, type UserView } from '@/services/user-view';
 import type { ListUsersQuery } from '@/schemas/user.schema';
 import type { AuthenticatedUser } from '@/types/auth.types';
 
 /**
- * Reading user accounts, shaped by who is asking (decision D-IDENTITY-8). The owner reads the full record; the front desk
- * reads the recognition-and-phone-a-parent view from `user-view.ts`. Anyone may read their own record. Nobody else lists
- * or opens accounts. The shape is decided here, so the API is the boundary and the UI hides nothing.
+ * Reading user accounts, shaped by who is asking (decision D-IDENTITY-8). The owner opens the full record (audited) and lists
+ * rows without identity data (NIC, birth date, address), so a page of the list is never a way around that audit. The front desk
+ * reads the recognition-and-phone-a-parent view from `user-view.ts`. Anyone may read their own record. Nobody else lists or
+ * opens accounts. The shape is decided here, so the API is the boundary and the UI hides nothing.
  */
 interface PaginatedResult<T> {
 	data: T[];
@@ -87,8 +88,8 @@ export const listUsers = async (query: ListUsersQuery, actor: AuthenticatedUser)
 	const paging = { orderBy: { createdAt: 'desc' as const }, skip: (page - 1) * limit, take: limit };
 
 	if (owner) {
-		const [rows, count] = await Promise.all([prisma.user.findMany({ where, select: ownerUserSelect, ...paging }), prisma.user.count({ where })]);
-		return { data: rows.map((row) => toOwnerView(row, context)), count };
+		const [rows, count] = await Promise.all([prisma.user.findMany({ where, select: ownerListSelect, ...paging }), prisma.user.count({ where })]);
+		return { data: rows.map((row) => toOwnerListView(row, context)), count };
 	}
 	const [rows, count] = await Promise.all([prisma.user.findMany({ where, select: deskUserSelect(context.showAddress), ...paging }), prisma.user.count({ where })]);
 	return { data: rows.map((row) => toDeskView(row, context)), count };

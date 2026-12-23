@@ -16,7 +16,7 @@ vi.mock('@/services/settings.service', () => ({
 import { getOwnRecord, getUserById, listUsers } from './user-read.service';
 import { getNow } from '@/services/clock.service';
 import { userSelect } from './user-select';
-import { ownerUserSelect } from './user-view';
+import { ownerListSelect, ownerUserSelect } from './user-view';
 
 const actor = (role: Role, userId = 'actor-1') => ({ userId, role, email: 'a@x.test' }) as never;
 const query = { page: 1, limit: 20, status: 'active' as const };
@@ -44,12 +44,22 @@ beforeEach(() => {
 });
 
 describe('listUsers for the owner', () => {
-  it('returns the full records and may search every field', async () => {
+  it('returns rows without identity data and may search every field', async () => {
     db.user.findMany.mockResolvedValue([ownerRow]);
     const result = await listUsers({ ...query, search: 'kasun' }, actor(Role.SUPER_ADMIN));
-    expect(lastFindManyArgs().select).toBe(ownerUserSelect);
-    expect(result.data).toEqual([ownerView]);
+    expect(lastFindManyArgs().select).toBe(ownerListSelect);
+    expect(result.data).toEqual([{
+      id: ownerRow.id, indexNumber: ownerRow.indexNumber, email: ownerRow.email, name: ownerRow.name, role: ownerRow.role, phone: ownerRow.phone,
+      barcode: ownerRow.barcode, deletedAt: ownerRow.deletedAt, createdAt: ownerRow.createdAt, profileImage: null, guardianName: 'Nimal',
+      guardianMobile: '+94771110009', isMinor: true,
+    }]);
     expect(searchedFields().sort()).toEqual(['barcode', 'email', 'name', 'nic']);
+  });
+
+  it('never asks the database for the identity data a list must not carry (only the audited by-id read does)', async () => {
+    await listUsers(query, actor(Role.SUPER_ADMIN));
+    const select = lastFindManyArgs().select as Record<string, unknown>;
+    for (const field of ['nic', 'address', 'city', 'nicFrontUrl', 'nicBackUrl', 'password', 'tokenVersion', 'guardianConsentAt']) expect(select).not.toHaveProperty(field);
   });
 
   it('adds the phone number when the text looks like one', async () => {

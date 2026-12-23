@@ -39,7 +39,19 @@ export interface OwnerUserView extends SafeUser {
 	isMinor: boolean | null;
 }
 
-export type UserView = SafeUser | OwnerUserView | DeskUserView;
+/**
+ * A row of the owner's list, and the answer to an owner's status, role or barcode change: who the person is and how to reach
+ * them, but not the identity data (NIC, birth date, home address, consent time). Those come only from the audited
+ * `GET /users/:id`, so a page of the list is never a way around the audit of full-record reads.
+ */
+export type OwnerListUserView = Pick<SafeUser, 'id' | 'indexNumber' | 'email' | 'name' | 'role' | 'phone' | 'barcode' | 'deletedAt' | 'createdAt'> & {
+	profileImage: string | null;
+	guardianName: string | null;
+	guardianMobile: string | null;
+	isMinor: boolean | null;
+};
+
+export type UserView = SafeUser | OwnerUserView | OwnerListUserView | Omit<SafeUser, 'nic' | 'address' | 'city'> | DeskUserView;
 
 export const ownerUserSelect = {
 	...userSelect,
@@ -54,6 +66,41 @@ export type OwnerRow = SafeUser & Omit<OwnerUserView, keyof SafeUser | 'isMinor'
 
 export const toOwnerView = (row: OwnerRow, { minorAgeYears, today }: Pick<DeskViewContext, 'minorAgeYears' | 'today'>): OwnerUserView => ({
 	...row,
+	isMinor: row.dateOfBirth ? isMinorOn(row.dateOfBirth.toISOString().slice(0, 10), today, minorAgeYears) : null,
+});
+
+/** The birth date is read only to work out `isMinor` and is dropped. */
+export const ownerListSelect = {
+	id: true,
+	indexNumber: true,
+	email: true,
+	name: true,
+	role: true,
+	phone: true,
+	barcode: true,
+	deletedAt: true,
+	createdAt: true,
+	profileImage: true,
+	guardianName: true,
+	guardianMobile: true,
+	dateOfBirth: true,
+} satisfies Prisma.UserSelect;
+
+export type OwnerListRow = Pick<OwnerRow, keyof typeof ownerListSelect>;
+
+export const toOwnerListView = (row: OwnerListRow, { minorAgeYears, today }: Pick<DeskViewContext, 'minorAgeYears' | 'today'>): OwnerListUserView => ({
+	id: row.id,
+	indexNumber: row.indexNumber,
+	email: row.email,
+	name: row.name,
+	role: row.role,
+	phone: row.phone,
+	barcode: row.barcode,
+	deletedAt: row.deletedAt,
+	createdAt: row.createdAt,
+	profileImage: row.profileImage,
+	guardianName: row.guardianName,
+	guardianMobile: row.guardianMobile,
 	isMinor: row.dateOfBirth ? isMinorOn(row.dateOfBirth.toISOString().slice(0, 10), today, minorAgeYears) : null,
 });
 
@@ -118,5 +165,20 @@ export const deskViewOfSafeUser = (user: SafeUser): DeskUserView => {
 	return user.role === Role.STUDENT ? { ...base, phone: user.phone, barcode: user.barcode } : base;
 };
 
+/** For the owner's answer to a change: the stored record without its identity data (the same rule as a list row). */
+export const ownerViewOfSafeUser = (user: SafeUser): Omit<SafeUser, 'nic' | 'address' | 'city'> => {
+	return {
+		id: user.id,
+		indexNumber: user.indexNumber,
+		email: user.email,
+		name: user.name,
+		role: user.role,
+		phone: user.phone,
+		barcode: user.barcode,
+		deletedAt: user.deletedAt,
+		createdAt: user.createdAt,
+	};
+};
+
 /** The view an actor of this role may receive for any account but their own. */
-export const viewOfSafeUserFor = (actorRole: Role, user: SafeUser): UserView => (actorRole === Role.SUPER_ADMIN ? user : deskViewOfSafeUser(user));
+export const viewOfSafeUserFor = (actorRole: Role, user: SafeUser): UserView => (actorRole === Role.SUPER_ADMIN ? ownerViewOfSafeUser(user) : deskViewOfSafeUser(user));

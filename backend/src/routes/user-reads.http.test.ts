@@ -165,9 +165,10 @@ describe('answers to a status change', () => {
     for (const field of ['email', 'nic', 'address', 'city']) expect(response.json.data).not.toHaveProperty(field);
   });
 
-  it('gives the owner the full record', async () => {
+  it('gives the owner the record without its identity data: that comes only from the audited read', async () => {
     const response = await call(Role.SUPER_ADMIN, 'PATCH', `/${TARGET}/status`, body);
-    expect(response.json.data).toMatchObject({ email: 'k@x.test', nic: '123456789V', address: '12 Main St' });
+    expect(response.json.data).toMatchObject({ email: 'k@x.test', phone: '0771110001' });
+    for (const field of ['nic', 'address', 'city']) expect(response.json.data).not.toHaveProperty(field);
   });
 });
 

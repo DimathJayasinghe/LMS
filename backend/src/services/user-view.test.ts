@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Role } from '@prisma/client';
-import { deskUserSelect, deskViewOfSafeUser, ownerUserSelect, toDeskView, toOwnerView, type DeskRow, type OwnerRow } from './user-view';
+import { deskUserSelect, deskViewOfSafeUser, ownerListSelect, ownerUserSelect, ownerViewOfSafeUser, toDeskView, toOwnerListView, toOwnerView, viewOfSafeUserFor, type DeskRow, type OwnerRow } from './user-view';
 import type { SafeUser } from './user-select';
 
 /** Every field a front-desk read must never carry, whoever the target is. */
@@ -145,5 +145,41 @@ describe('role by field matrix for a student account', () => {
     expect(field in owner).toBe(ownerSees);
     expect(field in desk).toBe(deskSees);
     expect(field in deskWithAddress).toBe(deskSeesWithSwitch);
+  });
+});
+
+describe('the owner list row and the owner answer to a change carry no identity data', () => {
+  const IDENTITY = ['nic', 'address', 'city', 'guardianConsentAt', 'dateOfBirth', 'nicFrontUrl', 'nicBackUrl', 'password', 'tokenVersion'];
+  const row = {
+    id: 's1', indexNumber: 12, email: 'k@x.test', name: 'Kasun', role: Role.STUDENT, phone: '0771110001', nic: '123456789V', address: '12 Main St', city: 'Colombo',
+    barcode: 'B-1', deletedAt: null, createdAt: new Date(), profileImage: 'p.png', dateOfBirth: new Date('2012-03-14'), guardianName: 'Nimal',
+    guardianMobile: '+94771110009', guardianConsentAt: new Date(),
+  } as OwnerRow;
+
+  it('lists who the person is and how to reach them, with the minor flag', () => {
+    expect(toOwnerListView(row, CTX)).toEqual({
+      id: 's1', indexNumber: 12, email: 'k@x.test', name: 'Kasun', role: Role.STUDENT, phone: '0771110001', barcode: 'B-1', deletedAt: null, createdAt: row.createdAt,
+      profileImage: 'p.png', guardianName: 'Nimal', guardianMobile: '+94771110009', isMinor: true,
+    });
+  });
+
+  it.each(IDENTITY)('never carries %s in a list row, even if a row object holds it', (field) => {
+    expect(Object.keys(toOwnerListView(row, CTX))).not.toContain(field);
+  });
+
+  it('asks the database for the birth date only to work out the minor flag, and for no other identity data', () => {
+    for (const field of IDENTITY.filter((name) => name !== 'dateOfBirth')) expect(ownerListSelect).not.toHaveProperty(field);
+  });
+
+  it('is a subset of what the audited by-id read returns', () => {
+    for (const field of Object.keys(ownerListSelect)) expect(ownerUserSelect).toHaveProperty(field);
+  });
+
+  it('applies the same rule to the owner answer to a status, role or barcode change', () => {
+    const stored = { id: 's1', indexNumber: 12, email: 'k@x.test', name: 'Kasun', role: Role.STUDENT, phone: '0771110001', nic: '123456789V', address: '12 Main St', city: 'Colombo', barcode: 'B-1', deletedAt: null, createdAt: row.createdAt };
+    for (const answer of [ownerViewOfSafeUser(stored), viewOfSafeUserFor(Role.SUPER_ADMIN, stored)]) {
+      expect(answer).toMatchObject({ email: 'k@x.test', phone: '0771110001', barcode: 'B-1' });
+      for (const field of ['nic', 'address', 'city']) expect(answer).not.toHaveProperty(field);
+    }
   });
 });

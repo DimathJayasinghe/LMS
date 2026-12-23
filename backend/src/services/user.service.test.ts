@@ -114,7 +114,7 @@ describe('assignBarcode — privileged-target guard and code uniqueness', () => 
 		expect(assertScanCodeFree.mock.invocationCallOrder[0]).toBeLessThan(update.mock.invocationCallOrder[0]!);
 	});
 
-	it('answers the front desk with the desk view and the owner with the full record, and reports the old code for the audit row', async () => {
+	it('answers the front desk with the desk view and the owner without identity data, and reports the old code for the audit row', async () => {
 		const stored = { id: 'target-id', indexNumber: 5, email: 'k@x.test', name: 'Kasun', role: Role.STUDENT, phone: '0771110001', nic: '123456789V', address: '12 Main St', city: 'Colombo', barcode: 'BC-1', deletedAt: null, createdAt: new Date() };
 		findUnique.mockResolvedValue(baseUser({ role: Role.STUDENT, barcode: 'OLD-1' }));
 		update.mockResolvedValue(stored);
@@ -124,8 +124,10 @@ describe('assignBarcode — privileged-target guard and code uniqueness', () => 
 		expect(desk.user).toMatchObject({ id: 'target-id', phone: '0771110001', barcode: 'BC-1' });
 		for (const field of ['email', 'nic', 'address', 'city']) expect(desk.user).not.toHaveProperty(field);
 
+		// The owner also gets contact details, but never the identity data: that comes only from the audited by-id read.
 		const owner = await assignBarcode('target-id', { barcode: 'BC-1' }, Role.SUPER_ADMIN);
-		expect(owner.user).toMatchObject({ email: 'k@x.test', nic: '123456789V' });
+		expect(owner.user).toMatchObject({ email: 'k@x.test', phone: '0771110001', barcode: 'BC-1' });
+		for (const field of ['nic', 'address', 'city']) expect(owner.user).not.toHaveProperty(field);
 	});
 
 	it('runs the check and the write in one transaction', async () => {
