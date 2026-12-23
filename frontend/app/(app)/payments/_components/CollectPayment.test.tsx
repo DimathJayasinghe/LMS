@@ -194,6 +194,25 @@ describe("CollectPayment — barcode scan resolution", () => {
   });
 });
 
+describe("CollectPayment — a card reported lost", () => {
+  it("shows staff a red 'Card reported lost, ask for ID' instead of a plain error, and selects nobody", async () => {
+    const original = get.getMockImplementation()!;
+    get.mockImplementation((path: string) => {
+      if (path.startsWith("/users/resolve-barcode")) return Promise.reject(new ApiError(409, "This card was reported lost or replaced. Ask for ID.", "CARD_REPORTED_LOST"));
+      return original(path);
+    });
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment timezone="Asia/Colombo" />);
+
+    await user.click(screen.getByLabelText("Turn camera on"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Card reported lost, ask for ID.");
+    expect(alert.className).toMatch(/font-semibold/);
+    expect(screen.queryByText("Nimal Perera")).not.toBeInTheDocument();
+  });
+});
+
 describe("CollectPayment — the branch the desk collects at", () => {
   const institutes = [{ id: "inst-1", name: "Kandy" }, { id: "inst-2", name: "Galle" }];
   const collectWith = async (user: ReturnType<typeof userEvent.setup>) => {

@@ -1,8 +1,10 @@
 import { Prisma, Role } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
+import { withAdvisoryLock } from '@/utils/advisory-lock';
+import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import { assertScanCodeFree, resolveStudentByCode } from '@/services/scan-code.service';
-import { formatLmsBarcode } from '@/utils/scan-code';
+import { retireScanCode } from '@/services/card-reissue.service';
 import { assertCanManagePrivilegedTarget } from '@/services/account-change-policy';
 import { userSelect } from '@/services/user-select';
 import { viewOfSafeUserFor, type UserView } from '@/services/user-view';
@@ -29,8 +31,9 @@ export const listAcademicStaff = async (
 };
 
 /**
- * Sets a student's or staff member's entrance code. `actorRole` decides both who may and what is returned: the owner gets the
- * full record, anyone else the desk view. `previousBarcode` is for the audit row.
+ * Sets a student's or staff member's entrance code to a specific value (a pre-printed card). `actorRole` decides both who may and
+ * what is returned: the owner gets the record without identity data, anyone else the desk view. `previousBarcode` is for the
+ * audit row. A lost card is reported with `reportLost`, which draws a new random code.
  */
 export const assignBarcode = async (
 	id: string,
@@ -38,6 +41,8 @@ export const assignBarcode = async (
 	actorRole: Role,
 ): Promise<{ user: UserView; previousBarcode: string | null }> => {
 	return prisma.$transaction(async (tx) => {
+		// The same lock a reissue takes: a hand-assigned code and a reported loss for one student must not overwrite each other.
+		await withAdvisoryLock(tx, 'card-reissue', DEFAULT_ORGANIZATION_ID, id);
 		const user = await tx.user.findUnique({ where: { id } });
 
 		if (!user) {
@@ -46,17 +51,20 @@ export const assignBarcode = async (
 
 		assertCanManagePrivilegedTarget(actorRole, user.role);
 
-		const ownDefault = input.barcode.trim().toUpperCase() === formatLmsBarcode(user.indexNumber);
-		await assertScanCodeFree(tx, input.barcode, {
-			exceptUserId: id,
-			...(ownDefault ? { allowLmsFormat: true } : {}),
-		});
+		// Replacing a code is how a card is lost without being reported: the old code is retired (it never works again, and a scan
+		// tells staff to ask for ID) and the account's sessions end, as for a reported loss. Saving the same code again changes
+		// nothing, and is not checked as a new code (an older LMS-number card the student already holds must still save).
+		const unchanged = user.barcode !== null && user.barcode.trim().toUpperCase() === input.barcode.trim().toUpperCase();
+		if (!unchanged) await assertScanCodeFree(tx, input.barcode, { exceptUserId: id });
+		const replaced = user.barcode !== null && !unchanged;
+		if (replaced) await retireScanCode(tx, user, 'REASSIGNED');
 
 		const updated = await tx.user.update({
 			where: { id },
-			data: { barcode: input.barcode },
+			data: { barcode: input.barcode, ...(replaced ? { tokenVersion: { increment: 1 } } : {}) },
 			select: userSelect,
 		});
+		if (replaced) await tx.refreshToken.deleteMany({ where: { userId: id } });
 		return { user: viewOfSafeUserFor(actorRole, updated), previousBarcode: user.barcode };
 	});
 };
@@ -95,6 +103,9 @@ export const createMyInstituteBarcode = async (
 	input: CreateStudentBarcodeInput,
 ): Promise<StudentBarcodeSummary> => {
 	return prisma.$transaction(async (tx) => {
+		// The lock a reissue and a hand-assigned code take (always before the per-code locks): an institute card cannot slip in
+		// with the student's own card code while that code is being retired.
+		await withAdvisoryLock(tx, 'card-reissue', DEFAULT_ORGANIZATION_ID, userId);
 		const institute = await tx.institute.findUnique({ where: { id: input.instituteId } });
 
 		if (!institute || !institute.isActive) {
@@ -115,6 +126,12 @@ export const createMyInstituteBarcode = async (
 
 		// A code must identify one student across both code kinds and every institute.
 		await assertScanCodeFree(tx, input.barcode, { exceptUserId: userId });
+
+		// Not even the student's own card code: an institute card with that value would outlive the card if it is later retired.
+		const own = await tx.user.findUnique({ where: { id: userId }, select: { barcode: true } });
+		if (own?.barcode && own.barcode.trim().toUpperCase() === input.barcode.trim().toUpperCase()) {
+			throw new AppError('CODE_UNAVAILABLE', 409, 'This code is unavailable.');
+		}
 
 		return tx.studentBarcode.create({
 			data: { userId, instituteId: input.instituteId, barcode: input.barcode },

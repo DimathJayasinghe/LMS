@@ -32,10 +32,11 @@ export const createStudentAsStaff = async (
 
   const { organizationId, timezone } = await organizationClockForUser(actor.userId);
   const setting = createSettingsReader(organizationId);
-  const [minorAgeYears, passwordLength, warnAboutDuplicates] = await Promise.all([
+  const [minorAgeYears, passwordLength, warnAboutDuplicates, scanCodeLength] = await Promise.all([
     setting('identity.minorAgeYears'),
     setting('identity.tempPassword.length'),
     setting('identity.register.duplicateWarning'),
+    setting('attendance.code.length'),
   ]);
 
   const rules = { minorAgeYears, today: colomboDayOf(now, timezone) };
@@ -55,7 +56,7 @@ export const createStudentAsStaff = async (
 
   const user = await prisma.$transaction(async (tx) => {
     // The clerk met the guardian, so the consent is the front desk's confirmation.
-    const created = await createStudentAccount(tx, { ...input, organizationId, passwordHash, rules, mustChangePassword: true });
+    const created = await createStudentAccount(tx, { ...input, organizationId, passwordHash, rules, scanCodeLength, mustChangePassword: true });
     await logInTransaction(tx, {
       action: AUDIT_ACTION.STUDENT_REGISTERED_BY_STAFF,
       description: 'Student registered at the front desk',

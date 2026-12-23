@@ -3,8 +3,7 @@ import { AppError } from '@/utils/app-error';
 import { isMinorOn } from '@/utils/age';
 import { isProfileComplete } from '@/utils/profile-completeness';
 import { hasPrismaCode } from '@/utils/prisma-error';
-import { formatLmsBarcode } from '@/utils/scan-code';
-import { assertScanCodeFree } from '@/services/scan-code.service';
+import { generateFreeScanCode } from '@/services/scan-code.service';
 
 export interface RegistrationRules {
   minorAgeYears: number;
@@ -29,6 +28,8 @@ export interface NewStudent extends GuardianFields {
   city?: string | undefined;
   /** The organization's adult age and day: the profile-complete flag is computed from the data being stored. */
   rules: RegistrationRules;
+  /** `attendance.code.length`: how many characters the new card code has. */
+  scanCodeLength: number;
   mustChangePassword: boolean;
 }
 
@@ -72,6 +73,8 @@ export const assertRegistrationRules = (input: GuardianFields, rules: Registrati
 export const createStudentAccount = async (tx: Prisma.TransactionClient, data: NewStudent): Promise<RegisteredStudent> => {
   const birthDate = new Date(`${data.dateOfBirth}T00:00:00.000Z`);
   const consentAt = data.guardianConsent ? new Date() : null;
+  // Under the per-code lock, in this transaction: a random code is free when it is written, and the card is part of the account.
+  const barcode = await generateFreeScanCode(tx, data.scanCodeLength);
   try {
     const created = await tx.user.create({
       data: {
@@ -92,13 +95,11 @@ export const createStudentAccount = async (tx: Prisma.TransactionClient, data: N
           data.rules,
         ),
         mustChangePassword: data.mustChangePassword,
+        barcode,
       },
-      select: { id: true, indexNumber: true },
+      select: registeredStudentSelect,
     });
-
-    const barcode = formatLmsBarcode(created.indexNumber);
-    await assertScanCodeFree(tx, barcode, { exceptUserId: created.id, allowLmsFormat: true });
-    return await tx.user.update({ where: { id: created.id }, data: { barcode }, select: registeredStudentSelect });
+    return created;
   } catch (error) {
     // Another request took the address between the caller's lookup and this write.
     if (hasPrismaCode(error, 'P2002')) throw duplicateEmail();

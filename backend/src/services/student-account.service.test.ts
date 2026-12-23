@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Role } from '@prisma/client';
 
-const mocks = vi.hoisted(() => ({ assertScanCodeFree: vi.fn() }));
-vi.mock('@/services/scan-code.service', () => ({ assertScanCodeFree: mocks.assertScanCodeFree }));
+const mocks = vi.hoisted(() => ({ generateFreeScanCode: vi.fn() }));
+vi.mock('@/services/scan-code.service', () => ({ generateFreeScanCode: mocks.generateFreeScanCode }));
 
 import { assertRegistrationRules, createStudentAccount, type NewStudent } from './student-account.service';
 
@@ -42,24 +42,29 @@ describe('createStudentAccount', () => {
   const tx = { user: { create: vi.fn(), update: vi.fn() } };
   const student: NewStudent = {
     organizationId: 'org-1', email: 'kasun@example.com', name: 'Kasun Silva', passwordHash: 'hash', phone: '+94771234567',
-    dateOfBirth: '2005-03-04', rules: { minorAgeYears: 18, today: '2026-12-23' }, mustChangePassword: false,
+    dateOfBirth: '2005-03-04', rules: { minorAgeYears: 18, today: '2026-12-23' }, scanCodeLength: 10, mustChangePassword: false,
   };
 
   beforeEach(() => {
-    tx.user.create.mockReset().mockResolvedValue({ id: 'u1', indexNumber: 12 });
-    tx.user.update.mockReset().mockResolvedValue({ id: 'u1', barcode: 'LMS-000012' });
-    mocks.assertScanCodeFree.mockReset().mockResolvedValue(undefined);
+    tx.user.create.mockReset().mockResolvedValue({ id: 'u1', indexNumber: 12, barcode: '7Q2M9XK4TD' });
+    mocks.generateFreeScanCode.mockReset().mockResolvedValue('7Q2M9XK4TD');
   });
 
-  it('creates a student, then writes the card derived from the index number', async () => {
+  it('creates the student with a random card code drawn in the same transaction, in one write', async () => {
     await createStudentAccount(tx as never, student);
 
+    expect(mocks.generateFreeScanCode).toHaveBeenCalledWith(tx, 10);
+    expect(tx.user.create).toHaveBeenCalledTimes(1);
     expect(tx.user.create.mock.calls[0]![0].data).toMatchObject({
       organizationId: 'org-1', role: Role.STUDENT, email: 'kasun@example.com', password: 'hash', phone: '+94771234567',
-      dateOfBirth: new Date('2005-03-04T00:00:00.000Z'), guardianConsentAt: null, mustChangePassword: false,
+      dateOfBirth: new Date('2005-03-04T00:00:00.000Z'), guardianConsentAt: null, mustChangePassword: false, barcode: '7Q2M9XK4TD',
     });
-    expect(mocks.assertScanCodeFree).toHaveBeenCalledWith(tx, 'LMS-000012', { exceptUserId: 'u1', allowLmsFormat: true });
-    expect(tx.user.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'u1' }, data: { barcode: 'LMS-000012' } }));
+  });
+
+  it('draws the code before the account row, so a failed draw leaves no student behind', async () => {
+    mocks.generateFreeScanCode.mockRejectedValue(Object.assign(new Error('x'), { code: 'CODE_GENERATION_FAILED' }));
+    await expect(createStudentAccount(tx as never, student)).rejects.toBeDefined();
+    expect(tx.user.create).not.toHaveBeenCalled();
   });
 
   it('computes the profile flag from what it stores: complete with a mobile and an adult', async () => {
@@ -92,11 +97,5 @@ describe('createStudentAccount', () => {
   it('turns a lost race for the address into the duplicate-email answer', async () => {
     tx.user.create.mockRejectedValue({ code: 'P2002' });
     await expect(createStudentAccount(tx as never, student)).rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS', statusCode: 409 });
-  });
-
-  it('refuses the whole registration when the card is held by someone else', async () => {
-    mocks.assertScanCodeFree.mockRejectedValue(Object.assign(new Error('x'), { code: 'CODE_UNAVAILABLE' }));
-    await expect(createStudentAccount(tx as never, student)).rejects.toMatchObject({ code: 'CODE_UNAVAILABLE' });
-    expect(tx.user.update).not.toHaveBeenCalled();
   });
 });

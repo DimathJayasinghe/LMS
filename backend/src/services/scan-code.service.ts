@@ -3,14 +3,16 @@ import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
+import { generateScanCode, isLegacyLmsCode, LEGACY_LMS_CODE } from '@/utils/scan-code';
+import { createSettingsReader } from '@/services/settings.service';
 
 // ─── Scan identity ───────────────────────────────────────────
 // A scan code identifies exactly one student, whichever kind of code it is
 // (the LMS card in `User.barcode` or an institute card in `StudentBarcode`).
 // This is the only place that reads or guards those two tables for that purpose.
 
-/** The registration card format (`LMS-<index>`); only the registration writer may use it. */
-export const LMS_CODE_PATTERN = /^LMS-\d+$/i;
+/** The first cards' format (`LMS-<index>`). No writer may issue it any more; existing cards are accepted while the owner allows it. */
+export const LMS_CODE_PATTERN = LEGACY_LMS_CODE;
 
 const SCAN_CODE_LOCK_NAMESPACE = 'scan-code';
 
@@ -41,6 +43,11 @@ export interface ResolvedScanStudent {
 export const resolveStudentByCode = async (rawCode: string): Promise<ResolvedScanStudent> => {
   const code = normalizeScanCode(rawCode);
 
+  // Before any account is read: once the owner switches the old cards off they are refused whoever holds them.
+  if (isLegacyLmsCode(code) && !(await createSettingsReader(DEFAULT_ORGANIZATION_ID)('attendance.code.acceptLegacyFormat'))) {
+    throw new AppError('LEGACY_CODE_NOT_ACCEPTED', 409, 'This older card is no longer accepted. Ask for ID and issue a new card.');
+  }
+
   const matches = await prisma.$queryRaw<(ScanStudent & { kind: 'USER' | 'CARD'; instituteId: string | null })[]>`
     SELECT 'USER' AS "kind", NULL::text AS "instituteId",
       u."id", u."name", u."indexNumber", u."role"::text AS "role", u."deletedAt"
@@ -58,6 +65,10 @@ export const resolveStudentByCode = async (rawCode: string): Promise<ResolvedSca
   }
 
   if (holders.size === 0) {
+    // A retired code (reported lost, or replaced) tells staff to ask for ID. It never says who held it.
+    if (await prisma.retiredBarcode.findFirst({ where: { organizationId: DEFAULT_ORGANIZATION_ID, barcode: code.toUpperCase() }, select: { id: true } })) {
+      throw new AppError('CARD_REPORTED_LOST', 409, 'This card was reported lost or replaced. Ask for ID.');
+    }
     throw new AppError(
       'BARCODE_NOT_FOUND',
       404,
@@ -86,8 +97,6 @@ export const resolveStudentByCode = async (rawCode: string): Promise<ResolvedSca
 export interface AssertScanCodeFreeOptions {
   /** The user the code is being written for; their own rows never count as a collision. */
   exceptUserId?: string;
-  /** Only the registration card writer sets this: it is the one writer allowed to use `LMS-<n>`. */
-  allowLmsFormat?: boolean;
 }
 
 /**
@@ -105,11 +114,16 @@ export const assertScanCodeFree = async (
   // Printable ASCII codes use the same uppercase folding in JavaScript and supported PostgreSQL collations.
   await withAdvisoryLock(tx, SCAN_CODE_LOCK_NAMESPACE, DEFAULT_ORGANIZATION_ID, code.toUpperCase());
 
-  if (!options.allowLmsFormat && LMS_CODE_PATTERN.test(code)) {
+  // `LMS-<number>` is the closed first-card format: no writer issues it any more, including staff typing a code by hand.
+  if (LMS_CODE_PATTERN.test(code)) {
     throw unavailable();
   }
 
   const exceptUserId = options.exceptUserId ?? '';
+  // A retired code is never issued again, not even to the student who held it.
+  if (await tx.retiredBarcode.findFirst({ where: { organizationId: DEFAULT_ORGANIZATION_ID, barcode: code.toUpperCase() }, select: { id: true } })) {
+    throw unavailable();
+  }
   const [heldAsCard, heldAsInstituteCard] = await Promise.all([
     tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "User" WHERE upper("barcode") = upper(${code}) AND (${exceptUserId} = '' OR "id"::text <> ${exceptUserId})`,
     tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "StudentBarcode" WHERE upper("barcode") = upper(${code}) AND (${exceptUserId} = '' OR "userId"::text <> ${exceptUserId})`,
@@ -118,4 +132,23 @@ export const assertScanCodeFree = async (
   if (heldAsCard.length || heldAsInstituteCard.length) {
     throw unavailable();
   }
+};
+
+const MAX_CODE_ATTEMPTS = 5;
+
+/**
+ * A new random card code that no student holds and that was never retired, checked under the per-code lock inside the caller's
+ * transaction. A collision at 10 characters is a one-in-a-trillion event; the loop exists so one is retried, never returned.
+ */
+export const generateFreeScanCode = async (tx: Prisma.TransactionClient, length: number): Promise<string> => {
+  for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
+    const code = generateScanCode(length);
+    try {
+      await assertScanCodeFree(tx, code, {});
+      return code;
+    } catch (error) {
+      if (!(error instanceof AppError && error.code === 'CODE_UNAVAILABLE')) throw error;
+    }
+  }
+  throw new AppError('CODE_GENERATION_FAILED', 503, 'Could not generate a free code. Try again.');
 };

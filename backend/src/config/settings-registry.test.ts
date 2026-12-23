@@ -31,4 +31,12 @@ describe('settings registry', () => {
   it('preserves fixed marking policy', () => {
     expect(settingsRegistry['exams.marking.markerMayOverrideTeacher'].schema.safeParse(true).success).toBe(false);
   });
+
+  it('has the scan-code settings: random codes are 10 characters, and the old LMS-<number> cards still work until the owner switches them off', () => {
+    expect(settingsRegistry['attendance.code.length'].default).toBe(10);
+    expect(settingsRegistry['attendance.code.length'].schema.safeParse(7).success).toBe(false);
+    expect(settingsRegistry['attendance.code.length'].schema.safeParse(17).success).toBe(false);
+    expect(settingsRegistry['attendance.code.length'].schema.safeParse(16).success).toBe(true);
+    expect(settingsRegistry['attendance.code.acceptLegacyFormat'].default).toBe(true);
+  });
 });

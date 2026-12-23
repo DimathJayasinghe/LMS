@@ -137,4 +137,30 @@ describe("UsersTable — shows only what the API returned", () => {
     render(<UsersTable users={[deskStudent]} viewerId="desk-1" viewerRole="ADMIN" />);
     expect(screen.getByText("LMS-DEMO-01")).toBeInTheDocument();
   });
+
+  it("offers 'Report lost card' for an active student only: not for staff, not for a deactivated student", () => {
+    const { rerender } = render(<UsersTable users={[deskStudent]} viewerId="desk-1" viewerRole="ADMIN" />);
+    expect(screen.getByRole("button", { name: "Report lost card or phone for Kasun" })).toBeInTheDocument();
+
+    rerender(<UsersTable users={[deskStaff]} viewerId="desk-1" viewerRole="ADMIN" />);
+    expect(screen.queryByRole("button", { name: /Report lost card/ })).not.toBeInTheDocument();
+
+    rerender(<UsersTable users={[{ ...deskStudent, deletedAt: "2026-11-01T00:00:00Z" } as UserListRow]} viewerId="desk-1" viewerRole="ADMIN" />);
+    expect(screen.queryByRole("button", { name: /Report lost card/ })).not.toBeInTheDocument();
+  });
+
+  it("warns before a different code is saved over an existing one: the old card is retired and the student signed out", async () => {
+    render(<UsersTable users={[deskStudent]} viewerId="desk-1" viewerRole="ADMIN" />);
+    await userEvent.click(screen.getByRole("button", { name: /LMS-DEMO-01/ }));
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+
+    const input = screen.getByPlaceholderText("A-0001");
+    await userEvent.clear(input);
+    await userEvent.type(input, "NEW-CARD-9");
+    expect(screen.getByRole("note")).toHaveTextContent(/retires the old card/);
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "lms-demo-01");
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
 });

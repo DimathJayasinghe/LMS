@@ -134,3 +134,16 @@ export const resetPasswordSchema = z.object({
 });
 
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+// ─── Lost card or phone ─────────────────────────────────────
+export const LOST_REASONS = ['LOST_CARD', 'LOST_PHONE', 'STOLEN', 'OTHER'] as const;
+
+export const reportLostSchema = z
+	.object({
+		reason: z.enum(LOST_REASONS),
+		/** How the front desk satisfied itself who is asking, as for a staff-assisted password reset. */
+		identityCheck: z.enum(IDENTITY_CHECKS),
+	})
+	.strict();
+
+export type ReportLostInput = z.infer<typeof reportLostSchema>;

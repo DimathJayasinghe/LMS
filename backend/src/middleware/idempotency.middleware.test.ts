@@ -85,6 +85,13 @@ describe('checkIdempotency middleware', () => {
     expect(redisSet).not.toHaveBeenCalled();
   });
 
+  it('marks a replayed answer no-store, as the original was: it can carry a card code or a person\'s record', async () => {
+    findUnique.mockResolvedValue({ responseCode: 200, responseBody: { status: 'success', data: { barcode: '7Q2M9XK4TD' } } });
+    const res = mockRes();
+    await checkIdempotency(mockReq({ 'idempotency-key': KEY }), res, vi.fn());
+    expect(res.headers['Cache-Control']).toBe('no-store');
+  });
+
   it('returns 409 when the lock is already held (SET NX misses)', async () => {
     findUnique.mockResolvedValue(null);
     redisSet.mockResolvedValue(null); // ioredis SET ... NX returns null when the key exists

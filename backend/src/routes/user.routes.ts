@@ -14,6 +14,7 @@ import {
     handoverOrphanedSchema,
     listUsersQuerySchema,
     resetPasswordSchema,
+    reportLostSchema,
     resolveBarcodeQuerySchema,
     studentBarcodeIdParamSchema,
     studentLookupQuerySchema,
@@ -226,6 +227,27 @@ userRoutes.post(
     validateBody(createStudentSchema),
     checkOneTimeSecretIdempotency,
     UserController.createStudent,
+);
+
+// POST /api/users/generate-missing-codes — Random card codes for students who have none, returned for printing (Super Admin)
+// Registered before the `/:id/...` routes so "generate-missing-codes" is never read as an id.
+userRoutes.post(
+    '/generate-missing-codes',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN),
+    checkActorIdempotency,
+    UserController.generateMissingCodes,
+);
+
+// POST /api/users/:id/report-lost — A student's card or phone is lost: new random code, old one retired, sessions ended (Admin + Super Admin)
+userRoutes.post(
+    '/:id/report-lost',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN, Role.ADMIN),
+    validateParams(userIdParamSchema),
+    validateBody(reportLostSchema),
+    checkActorIdempotency,
+    UserController.reportLost,
 );
 
 // POST /api/users/:id/reset-password — Staff-assisted reset: one-time temporary password, shown once (Admin + Super Admin)

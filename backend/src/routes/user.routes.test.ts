@@ -25,6 +25,8 @@ vi.mock('@/controllers/user.controller', () => ({
   createStudent: vi.fn(),
   getOrphanedClasses: vi.fn(),
   handOverOrphaned: vi.fn(),
+  reportLost: vi.fn(),
+  generateMissingCodes: vi.fn(),
 }));
 vi.mock('@/controllers/profile.controller', () => ({
   updateProfile: vi.fn(),
@@ -239,5 +241,21 @@ describe('user routes — class hand-over', () => {
 describe('NIC photo collection has ended (decision D-IDENTITY-1)', () => {
   it.each(['/me/nic/upload-url', '/me/nic/confirm'])('has no %s route', (path) => {
     expect(() => handlesFor(userRoutes, 'post', path)).toThrow(/not found/);
+  });
+});
+
+describe('lost card routes', () => {
+  it('report-lost keeps the caller-bound idempotency key right before the controller', () => {
+    const stack = handlesFor(userRoutes, 'post', '/:id/report-lost');
+    expect(stack.indexOf(checkActorIdempotency)).toBe(stack.indexOf(UserController.reportLost) - 1);
+  });
+
+  it('generate-missing-codes keeps a caller- and route-bound idempotency key (its answer holds card codes) and is registered before the :id routes', () => {
+    const stack = handlesFor(userRoutes, 'post', '/generate-missing-codes');
+    expect(stack).not.toContain(checkIdempotency);
+    expect(stack.indexOf(checkActorIdempotency)).toBe(stack.indexOf(UserController.generateMissingCodes) - 1);
+    const layers = (userRoutes as unknown as { stack: Array<{ route?: { path: string; methods: Record<string, boolean> } }> }).stack;
+    const paths = layers.filter((layer) => layer.route?.methods.post).map((layer) => layer.route!.path);
+    expect(paths.indexOf('/generate-missing-codes')).toBeLessThan(paths.indexOf('/:id/reset-password'));
   });
 });

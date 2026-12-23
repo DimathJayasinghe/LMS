@@ -2,22 +2,27 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Role } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
 
-const { lockSpy, queryRaw } = vi.hoisted(() => ({
+const { lockSpy, queryRaw, retiredFind, legacySetting } = vi.hoisted(() => ({
 	lockSpy: vi.fn(),
 	queryRaw: vi.fn(),
+	retiredFind: vi.fn(),
+	legacySetting: { accept: true },
 }));
 
 vi.mock('@/config/database', () => ({
 	prisma: {
 		$queryRaw: queryRaw,
+		retiredBarcode: { findFirst: retiredFind },
 	},
 }));
+vi.mock('@/services/settings.service', () => ({ createSettingsReader: () => async () => legacySetting.accept }));
 
 vi.mock('@/utils/advisory-lock', () => ({ withAdvisoryLock: lockSpy }));
 
 import {
 	LMS_CODE_PATTERN,
 	assertScanCodeFree,
+	generateFreeScanCode,
 	normalizeScanCode,
 	resolveStudentByCode,
 } from './scan-code.service';
@@ -34,20 +39,24 @@ const student = (id: string, over: Partial<{ role: Role; deletedAt: Date | null 
 const makeTx = () => {
 	const userFindFirst = vi.fn().mockResolvedValue(null);
 	const barcodeFindFirst = vi.fn().mockResolvedValue(null);
+	const retiredFindFirst = vi.fn().mockResolvedValue(null);
 	const tx = {
 		user: { findFirst: userFindFirst },
 		studentBarcode: { findFirst: barcodeFindFirst },
+		retiredBarcode: { findFirst: retiredFindFirst },
 		$queryRaw: vi.fn().mockImplementation(async (sql: TemplateStringsArray) => {
 			const row = await (sql.join('').includes('StudentBarcode') ? barcodeFindFirst() : userFindFirst());
 			return row ? [row] : [];
 		}),
 	} as unknown as Prisma.TransactionClient;
-	return { tx, userFindFirst, barcodeFindFirst };
+	return { tx, userFindFirst, barcodeFindFirst, retiredFindFirst };
 };
 
 beforeEach(() => {
 	queryRaw.mockReset().mockResolvedValue([]);
 	lockSpy.mockReset().mockResolvedValue(undefined);
+	retiredFind.mockReset().mockResolvedValue(null);
+	legacySetting.accept = true;
 });
 
 describe('normalizeScanCode', () => {
@@ -123,6 +132,82 @@ describe('resolveStudentByCode', () => {
 	});
 });
 
+describe('resolveStudentByCode — retired codes and the legacy format', () => {
+	const live = (id: string) => ({ kind: 'USER', instituteId: null, ...student(id) });
+
+	it('tells staff a retired code was reported lost, instead of "not found"', async () => {
+		retiredFind.mockResolvedValue({ id: 'r1' });
+		const error = await resolveStudentByCode(' abc123def0 ').then(() => null, (e: unknown) => e);
+		expect(error).toMatchObject({ code: 'CARD_REPORTED_LOST', statusCode: 409 });
+		expect(retiredFind).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ barcode: 'ABC123DEF0' }) }));
+		expect((error as Error).message).not.toMatch(/Student|u1/);
+	});
+
+	it('looks at retired codes only after the live ones, so a code held by a student always wins', async () => {
+		retiredFind.mockResolvedValue({ id: 'r1' });
+		queryRaw.mockResolvedValue([live('u1')]);
+		await expect(resolveStudentByCode('x')).resolves.toMatchObject({ student: student('u1') });
+		expect(retiredFind).not.toHaveBeenCalled();
+	});
+
+	it('still answers "not found" for a code that was never issued', async () => {
+		await expect(resolveStudentByCode('NEVER00001')).rejects.toMatchObject({ code: 'BARCODE_NOT_FOUND', statusCode: 404 });
+	});
+
+	it('accepts a legacy LMS-number card while the owner allows it', async () => {
+		queryRaw.mockResolvedValue([live('u1')]);
+		await expect(resolveStudentByCode('LMS-000012')).resolves.toMatchObject({ student: student('u1') });
+	});
+
+	it('refuses a legacy LMS-number card, before reading any account, once the owner switched them off', async () => {
+		legacySetting.accept = false;
+		queryRaw.mockResolvedValue([live('u1')]);
+		const error = await resolveStudentByCode('lms-000012').then(() => null, (e: unknown) => e);
+		expect(error).toMatchObject({ code: 'LEGACY_CODE_NOT_ACCEPTED', statusCode: 409 });
+		expect(queryRaw).not.toHaveBeenCalled();
+	});
+
+	it('does not apply the legacy switch to random codes or institute cards', async () => {
+		legacySetting.accept = false;
+		queryRaw.mockResolvedValue([live('u1')]);
+		await expect(resolveStudentByCode('7Q2M9XK4TD')).resolves.toBeDefined();
+		await expect(resolveStudentByCode('NUG-4821')).resolves.toBeDefined();
+	});
+});
+
+describe('assertScanCodeFree — retired codes', () => {
+	it('refuses a code that was retired: it is never issued again, and the answer names nobody', async () => {
+		const { tx, retiredFindFirst } = makeTx();
+		retiredFindFirst.mockResolvedValue({ id: 'r1' });
+		const error = await assertScanCodeFree(tx, ' nug-77 ', { exceptUserId: 'u9' }).then(() => null, (e: unknown) => e);
+		expect(error).toMatchObject({ code: 'CODE_UNAVAILABLE', statusCode: 409 });
+		expect(retiredFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ barcode: 'NUG-77' }) }));
+	});
+
+	it('refuses a retired code even for the student who used to hold it', async () => {
+		const { tx, retiredFindFirst } = makeTx();
+		retiredFindFirst.mockResolvedValue({ id: 'r1' });
+		await expect(assertScanCodeFree(tx, 'OLDCODE123', { exceptUserId: 'owner-of-old-code' })).rejects.toMatchObject({ code: 'CODE_UNAVAILABLE' });
+	});
+});
+
+describe('generateFreeScanCode', () => {
+	it('returns a random code of the asked length that passed the free check', async () => {
+		const { tx } = makeTx();
+		const code = await generateFreeScanCode(tx, 10);
+		expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]{10}$/);
+	});
+
+	it('draws again when a code turns out to be taken, and gives up after a few collisions instead of looping', async () => {
+		const { tx, userFindFirst } = makeTx();
+		userFindFirst.mockResolvedValueOnce({ id: 'someone' }).mockResolvedValueOnce({ id: 'someone' });
+		await expect(generateFreeScanCode(tx, 10)).resolves.toHaveLength(10);
+
+		userFindFirst.mockResolvedValue({ id: 'someone' });
+		await expect(generateFreeScanCode(tx, 10)).rejects.toMatchObject({ code: 'CODE_GENERATION_FAILED' });
+	});
+});
+
 describe('assertScanCodeFree', () => {
 	it('takes the namespaced lock on the upper-cased trimmed code before reading', async () => {
 		const { tx, userFindFirst } = makeTx();
@@ -174,7 +259,7 @@ describe('assertScanCodeFree', () => {
 		});
 	});
 
-	it.each(['LMS-000123', 'lms-7', 'Lms-42'])('rejects the reserved card format %s for ordinary writers', async (code) => {
+	it.each(['LMS-000123', 'lms-7', 'Lms-42'])('rejects the closed card format %s for every writer', async (code) => {
 		const { tx, userFindFirst } = makeTx();
 
 		await expect(assertScanCodeFree(tx, code, { exceptUserId: 'u1' })).rejects.toMatchObject({
@@ -184,16 +269,9 @@ describe('assertScanCodeFree', () => {
 		expect(userFindFirst).not.toHaveBeenCalled();
 	});
 
-	it('lets the card writer use the reserved format, still checking for a collision', async () => {
-		const { tx, userFindFirst } = makeTx();
-		await expect(
-			assertScanCodeFree(tx, 'LMS-000123', { exceptUserId: 'u1', allowLmsFormat: true }),
-		).resolves.toBeUndefined();
-
-		userFindFirst.mockResolvedValue({ id: 'other-holder' });
-		await expect(
-			assertScanCodeFree(tx, 'LMS-000123', { exceptUserId: 'u1', allowLmsFormat: true }),
-		).rejects.toMatchObject({ code: 'CODE_UNAVAILABLE' });
+	it('refuses the reserved format even for the student whose number it carries: new cards are random', async () => {
+		const { tx } = makeTx();
+		await expect(assertScanCodeFree(tx, 'LMS-000123', { exceptUserId: 'u1' })).rejects.toMatchObject({ code: 'CODE_UNAVAILABLE' });
 	});
 
 	it('works without an excluded user (nobody is the caller)', async () => {

@@ -39,9 +39,10 @@ export const registerSelf = async (data: RegisterInput, now: Date = new Date()):
     throw new AppError('SELF_REGISTRATION_DISABLED', 403, 'Online registration is closed. Please register at the front desk.');
   }
 
-  const [minorAgeYears, perPhonePerDay, organization] = await Promise.all([
+  const [minorAgeYears, perPhonePerDay, scanCodeLength, organization] = await Promise.all([
     setting('identity.minorAgeYears'),
     setting('identity.register.perPhonePerDay'),
+    setting('attendance.code.length'),
     prisma.organization.findUnique({ where: { id: organizationId }, select: { timezone: true } }),
   ]);
   const rules = { minorAgeYears, today: colomboDayOf(now, organization?.timezone ?? 'Asia/Colombo') };
@@ -57,6 +58,6 @@ export const registerSelf = async (data: RegisterInput, now: Date = new Date()):
       await withAdvisoryLock(tx, 'register-phone', organizationId, number);
       await assertUnderPhoneCap(tx, organizationId, number, perPhonePerDay, now);
     }
-    return createStudentAccount(tx, { ...data, organizationId, passwordHash, rules, mustChangePassword: false });
+    return createStudentAccount(tx, { ...data, organizationId, passwordHash, rules, scanCodeLength, mustChangePassword: false });
   });
 };

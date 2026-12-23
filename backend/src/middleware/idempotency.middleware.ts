@@ -86,6 +86,8 @@ const runIdempotency = async (
         { idempotencyKey: key, route: req.originalUrl },
         'Idempotency cache hit — returning stored response',
       );
+      // The original answer may carry a card code or an identity record and was sent `no-store`; the replay must be too.
+      res.set('Cache-Control', 'no-store');
       res.status(existing.responseCode).json(existing.responseBody);
       return;
     }
