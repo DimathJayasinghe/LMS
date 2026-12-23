@@ -245,6 +245,12 @@ describe('createMyInstituteBarcode — code uniqueness', () => {
 		);
 	});
 
+	it('refuses the student\'s own card code as an institute card, in any letter case: it would outlive the card if that is retired', async () => {
+		findUnique.mockResolvedValueOnce({ barcode: 'ABC12DEF34' });
+		await expect(createMyInstituteBarcode('u1', { ...input, barcode: 'abc12def34' })).rejects.toMatchObject({ code: 'CODE_UNAVAILABLE', statusCode: 409 });
+		expect(studentBarcodeCreate).not.toHaveBeenCalled();
+	});
+
 	it.each([
 		['another student\'s LMS card', 'LMS-000042'],
 		['another student\'s institute card at a different institute', 'NUG-001'],

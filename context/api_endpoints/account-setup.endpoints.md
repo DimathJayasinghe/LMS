@@ -92,7 +92,7 @@ enforce run as a separate, owner-approved step. Runbook: `context/documents/12-d
 
 Self-scoped CRUD over the caller's own `StudentBarcode` rows. Codes are trimmed printable ASCII, 1–50 characters.
 
-**`POST` request**
+**`POST` request** (the value may not be the student's own card code, in any letter case: `409 CODE_UNAVAILABLE`)
 ```json
 { "instituteId": "uuid", "barcode": "NUG-4821" }
 ```

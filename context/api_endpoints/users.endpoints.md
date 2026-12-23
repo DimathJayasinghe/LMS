@@ -550,11 +550,11 @@ A student's card or phone is lost. `ADMIN` or `SUPER_ADMIN`, target a `STUDENT` 
 { "status": "success", "data": { "user": { "id": "uuid", "name": "Kasun", "indexNumber": 12 }, "barcode": "7Q2M9XK4TD" }, "message": "Card reissued. The old card no longer works." }
 ```
 
-The reissue fee is a counter matter; no ledger entry is written.
+The reissue fee is a counter matter; no ledger entry is written. If the student also holds an institute card with the same value as the retired code, that row is removed so the old code cannot stay alive through it.
 
 ### POST `/generate-missing-codes`
 
-`SUPER_ADMIN` only. Gives every active student who has no card code a random one and returns the list to print (idempotent: a second call finds nobody; serialized by a lock; at most 200 students per call, `remaining: true` means call again).
+`SUPER_ADMIN` only; `Idempotency-Key` required and bound to the caller, the method and the URL (the answer holds card codes). Gives every active student who has no card code a random one and returns the list to print (idempotent: a second call finds nobody; serialized by a lock; at most 200 students per call, `remaining: true` means call again).
 
 ```json
 { "status": "success", "data": [ { "id": "uuid", "name": "Kasun", "indexNumber": 12, "barcode": "7Q2M9XK4TD" } ], "count": 1, "remaining": false }

@@ -7,6 +7,7 @@ const m = vi.hoisted(() => ({
     refreshToken: { deleteMany: vi.fn() },
     retiredBarcode: { upsert: vi.fn() },
     auditLog: { create: vi.fn() },
+    $executeRaw: vi.fn(),
   },
   lock: vi.fn(),
   generate: vi.fn(),
@@ -113,6 +114,14 @@ describe('retireScanCode and revokeSessions', () => {
       create: expect.objectContaining({ barcode: 'ABC12DEF34', organizationId: '00000000-0000-4000-8000-000000000001' }),
       update: {},
     }));
+  });
+
+  it('also removes this student\'s own institute card carrying the same value, so the retired code cannot stay alive through it', async () => {
+    await retireScanCode(m.tx as never, { id: 's1', barcode: 'abc12def34', organizationId: 'org-1' }, 'LOST_CARD');
+    expect(m.tx.$executeRaw).toHaveBeenCalledTimes(1);
+    const [strings, ...values] = m.tx.$executeRaw.mock.calls[0]!;
+    expect((strings as string[]).join('?')).toMatch(/DELETE FROM "StudentBarcode" WHERE "userId" = \? AND upper\("barcode"\) = \?/);
+    expect(values).toEqual(['s1', 'ABC12DEF34']);
   });
 
   it('does nothing for an account with no code', async () => {

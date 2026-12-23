@@ -235,7 +235,7 @@ userRoutes.post(
     '/generate-missing-codes',
     verifyToken,
     requireRole(Role.SUPER_ADMIN),
-    checkIdempotency,
+    checkActorIdempotency,
     UserController.generateMissingCodes,
 );
 

@@ -250,9 +250,10 @@ describe('lost card routes', () => {
     expect(stack.indexOf(checkActorIdempotency)).toBe(stack.indexOf(UserController.reportLost) - 1);
   });
 
-  it('generate-missing-codes is idempotent and registered before the :id routes', () => {
+  it('generate-missing-codes keeps a caller- and route-bound idempotency key (its answer holds card codes) and is registered before the :id routes', () => {
     const stack = handlesFor(userRoutes, 'post', '/generate-missing-codes');
-    expect(stack.indexOf(checkIdempotency)).toBe(stack.indexOf(UserController.generateMissingCodes) - 1);
+    expect(stack).not.toContain(checkIdempotency);
+    expect(stack.indexOf(checkActorIdempotency)).toBe(stack.indexOf(UserController.generateMissingCodes) - 1);
     const layers = (userRoutes as unknown as { stack: Array<{ route?: { path: string; methods: Record<string, boolean> } }> }).stack;
     const paths = layers.filter((layer) => layer.route?.methods.post).map((layer) => layer.route!.path);
     expect(paths.indexOf('/generate-missing-codes')).toBeLessThan(paths.indexOf('/:id/reset-password'));

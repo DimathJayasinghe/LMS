@@ -124,6 +124,12 @@ export const createMyInstituteBarcode = async (
 		// A code must identify one student across both code kinds and every institute.
 		await assertScanCodeFree(tx, input.barcode, { exceptUserId: userId });
 
+		// Not even the student's own card code: an institute card with that value would outlive the card if it is later retired.
+		const own = await tx.user.findUnique({ where: { id: userId }, select: { barcode: true } });
+		if (own?.barcode && own.barcode.trim().toUpperCase() === input.barcode.trim().toUpperCase()) {
+			throw new AppError('CODE_UNAVAILABLE', 409, 'This code is unavailable.');
+		}
+
 		return tx.studentBarcode.create({
 			data: { userId, instituteId: input.instituteId, barcode: input.barcode },
 			select: studentBarcodeSelect,
