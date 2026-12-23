@@ -258,7 +258,7 @@ These changed what gets built and could not be settled from code. The product ow
 Checked in a browser against the local stack, one login per role:
 
 - **New student** — (as audited) every route redirected to `/auth/account-setup` demanding both sides of the National Identity
-  Card, enforced by the browser only. Fixed in #<pr> (F-29, F-30, unreleased): no NIC photos, a computed profile-complete flag,
+  Card, enforced by the browser only. Fixed in #136 (F-29, F-30, unreleased): no NIC photos, a computed profile-complete flag,
   and an API guard (`PROFILE_INCOMPLETE`) on enrol, live, recording and exam sitting; the API never gates payment (the browser redirect to the profile page still precedes Payments).
 - **Student with five paid enrollments** — the dashboard is a link grid with staff-written copy: Classes
   "Browse and manage classes", Payments "Records and entrance collection" (F-20). The classes list shows
