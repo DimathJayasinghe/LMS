@@ -4,12 +4,14 @@ import * as AttendanceController from '@/controllers/attendance.controller';
 import * as ReconciliationController from '@/controllers/attendance-reconciliation.controller';
 import { verifyToken } from '@/middleware/auth.middleware';
 import { requireRole } from '@/middleware/role.middleware';
-import { checkIdempotency } from '@/middleware/idempotency.middleware';
+import { checkActorIdempotency, checkIdempotency } from '@/middleware/idempotency.middleware';
 import { validateBody, validateParams, validateQuery } from '@/middleware/validate.middleware';
 import { verifyZoomWebhook } from '@/middleware/zoom-webhook.middleware';
 import {
   scanBarcodeSchema,
   manualAttendanceSchema,
+  voidAttendanceSchema,
+  attendanceIdParamSchema,
   videoAttendanceSchema,
   attendanceClassParamsSchema,
   attendanceSessionParamsSchema,
@@ -59,13 +61,25 @@ attendanceRoutes.post(
 );
 
 // ─── Manual Attendance ───────────────────────────────────────
-// POST /api/attendance/manual — Admin reconciliation fallback
+// POST /api/attendance/manual — front desk, owner or the owning teacher marks present, late or excused (policy and windows in the service)
 attendanceRoutes.post(
   '/manual',
   verifyToken,
-  requireRole(Role.SUPER_ADMIN, Role.ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.ADMIN, Role.TEACHER),
   validateBody(manualAttendanceSchema),
   AttendanceController.markManualAttendance,
+);
+
+// ─── Void Attendance ─────────────────────────────────────────
+// POST /api/attendance/:id/void — undo a wrong row; bound to the caller because the answer names a student
+attendanceRoutes.post(
+  '/:id/void',
+  verifyToken,
+  requireRole(Role.SUPER_ADMIN, Role.ADMIN, Role.TEACHER),
+  checkActorIdempotency,
+  validateParams(attendanceIdParamSchema),
+  validateBody(voidAttendanceSchema),
+  AttendanceController.voidAttendance,
 );
 
 // ─── Video Attendance ────────────────────────────────────────

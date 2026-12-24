@@ -77,6 +77,7 @@ const loadPreview = async (
           },
         })
       : [],
+    // Voided rows count as recorded on purpose: a staff member decided that row, and reconciliation never brings it back.
     prisma.attendance.findMany({ where: { classSessionId: sessionId }, select: { userId: true } }),
   ]);
   const preview = buildReconciliationPreview(

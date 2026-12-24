@@ -1,0 +1,80 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SessionAttendancePanel } from "./SessionAttendancePanel";
+import { ApiError } from "@/lib/api";
+import type { ClassSession, RosterList } from "@/lib/types";
+
+const { get, post, refresh } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: { get, post } }));
+
+const session = (id: string, date: string, over: Partial<ClassSession> = {}) => ({ id, date, title: id, deletedAt: null, ...over }) as ClassSession;
+const sessions = [session("older", "2026-12-01T04:00:00.000Z"), session("newer", "2026-12-08T04:00:00.000Z"), session("removed", "2026-12-09T04:00:00.000Z", { deletedAt: "2026-12-09T00:00:00.000Z" })];
+const roster = { status: "success", count: 2, page: 1, pageSize: 100, data: [{ studentId: "s1", name: "Amal", indexNumber: 1 }, { studentId: "s2", name: "Bimal", indexNumber: 2 }] } as unknown as RosterList;
+const record = { id: "att-1", userId: "s1", source: "BARCODE", status: "PRESENT" };
+const answer = (data: unknown[]) => ({ status: "success", data, count: data.length });
+
+const open = async () => {
+  render(<SessionAttendancePanel sessions={sessions} roster={roster} />);
+  await userEvent.selectOptions(screen.getByLabelText("Session"), "newer");
+};
+
+describe("SessionAttendancePanel", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    get.mockResolvedValue(answer([record]));
+    post.mockResolvedValue({ status: "success" });
+  });
+
+  it("offers live sessions newest first and loads nothing until one is chosen", () => {
+    render(<SessionAttendancePanel sessions={sessions} roster={roster} />);
+    expect(screen.getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["", "newer", "older"]);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("shows each student's state and marks one with the chosen status, then reloads", async () => {
+    await open();
+    expect(await screen.findByText(/Present ·/)).toBeInTheDocument();
+    expect(screen.getByText("Not marked")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark Amal Present" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Mark Bimal Excused" }));
+    expect(post).toHaveBeenCalledWith("/attendance/manual", { userId: "s2", classSessionId: "newer", status: "EXCUSED" }, { headers: { "Idempotency-Key": expect.any(String) } });
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("lists someone who checked in but is not on this page of the student list", async () => {
+    get.mockResolvedValue(answer([{ id: "att-9", userId: "s9", source: "QR", status: "LATE", user: { id: "s9", name: "Walk In", indexNumber: 9 } }]));
+    await open();
+    expect(await screen.findByText("Walk In")).toBeInTheDocument();
+  });
+
+  it("shows the server's refusal as it was answered", async () => {
+    post.mockRejectedValue(new ApiError(403, "The time allowed to change this attendance has passed. Ask the owner."));
+    await open();
+    await userEvent.click(await screen.findByRole("button", { name: "Mark Bimal Late" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ask the owner");
+  });
+
+  it("undoes a row with a reason and reloads", async () => {
+    await open();
+    await userEvent.click(await screen.findByRole("button", { name: "Undo attendance for Amal" }));
+    expect(screen.getByRole("button", { name: "Confirm undo" })).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox"), "  wrong student ");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm undo" }));
+    expect(post).toHaveBeenCalledWith("/attendance/att-1/void", { reason: "wrong student" }, { headers: { "Idempotency-Key": expect.any(String) } });
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("keeps the undo form open with the reason when the server refuses", async () => {
+    post.mockRejectedValue(new ApiError(422, "Give a reason of at least 3 characters."));
+    await open();
+    await userEvent.click(await screen.findByRole("button", { name: "Undo attendance for Amal" }));
+    await userEvent.type(screen.getByRole("textbox"), "x");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm undo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("at least 3");
+    expect(screen.getByRole("textbox")).toHaveValue("x");
+  });
+});

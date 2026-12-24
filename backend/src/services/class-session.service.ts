@@ -10,6 +10,10 @@ import type {
 } from '@/schemas/class-session.schema';
 import { assertCourseAccess } from '@/services/class.service';
 import { assertStudentContentAccess } from '@/services/access.service';
+import { getNow } from '@/services/clock.service';
+import { logInTransaction } from '@/services/audit.service';
+import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import type { AuditContext } from '@/types/audit.types';
 import * as StreamService from '@/services/stream.service';
 
 interface ClassSessionSummary {
@@ -159,6 +163,7 @@ export const updateClassSession = async (
   sessionId: string,
   input: UpdateClassSessionInput,
   actor: AuthenticatedUser,
+  auditContext: AuditContext,
 ): Promise<ClassSessionSummary> => {
   await assertCourseAccess(classId, actor);
 
@@ -168,13 +173,35 @@ export const updateClassSession = async (
     throw new AppError('CLASS_SESSION_NOT_FOUND', 404, 'Class session not found.');
   }
 
+  // Attendance rules count from the session's date (correction windows) and its end (door scanning closes after start plus
+  // duration). Moving or lengthening a class that has started, or already has attendance as the door opens early, would reopen
+  // them. Only the owner may do that, and it is recorded.
+  const movesDate = input.date !== undefined && input.date.getTime() !== session.date.getTime();
+  const lengthens = input.durationMinutes !== undefined && input.durationMinutes > session.durationMinutes;
+  const organizationId = session.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const now = movesDate || lengthens ? await getNow(organizationId) : undefined;
+  const locked =
+    now !== undefined &&
+    (session.date <= now || (await prisma.attendance.count({ where: { classSessionId: sessionId } })) > 0);
+  if (locked && actor.role !== Role.SUPER_ADMIN) {
+    throw movesDate
+      ? new AppError('SESSION_DATE_LOCKED', 409, 'This class has started or has attendance, so only the owner can move it.')
+      : new AppError('SESSION_DURATION_LOCKED', 409, 'This class has started or has attendance, so only the owner can make it longer.');
+  }
+  // For everyone else the same conditions travel with the write, so a class that starts or is scanned meanwhile is not changed.
+  const unstarted: { date?: Prisma.DateTimeFilter<"ClassSession">; attendance?: Prisma.AttendanceListRelationFilter } =
+    now !== undefined && actor.role !== Role.SUPER_ADMIN ? { date: { equals: session.date, gt: now }, attendance: { none: {} } } : {};
+
   if (input.classType === ClassType.PHYSICAL && session.zoomMeetingId) {
     throw new AppError('SESSION_HAS_LIVE_CLASS', 409, 'A session with a live class cannot be changed to hall only.');
   }
 
   // A hall-only change only commits while no meeting exists, so a live class scheduled since the read above cannot end up on a hall-only session.
-  const where: Prisma.ClassSessionWhereUniqueInput =
-    input.classType === ClassType.PHYSICAL ? { id: sessionId, zoomMeetingId: null } : { id: sessionId };
+  const where: Prisma.ClassSessionWhereUniqueInput = {
+    id: sessionId,
+    ...(input.classType === ClassType.PHYSICAL ? { zoomMeetingId: null } : {}),
+    ...unstarted,
+  };
   // Generation keys a session by (slot, original date). Moving a generated session frees that key, so the original
   // occurrence stays reserved by a deleted marker; otherwise the next generation run would add the lesson again.
   const movesGeneratedOccurrence =
@@ -194,6 +221,22 @@ export const updateClassSession = async (
         },
         select: classSessionSelect,
       });
+      if (locked) {
+        await logInTransaction(tx, {
+          action: AUDIT_ACTION.SESSION_RESCHEDULED,
+          description: 'The owner moved or lengthened a started or attended class session',
+          targetType: 'ClassSession',
+          targetId: sessionId,
+          organizationId,
+          metadata: {
+            from: session.date.toISOString(),
+            to: (input.date ?? session.date).toISOString(),
+            durationFrom: String(session.durationMinutes),
+            durationTo: String(input.durationMinutes ?? session.durationMinutes),
+          },
+          context: auditContext,
+        });
+      }
       if (movesGeneratedOccurrence) {
         await tx.classSession.create({
           data: {
@@ -210,6 +253,9 @@ export const updateClassSession = async (
       return row;
     });
   } catch (error) {
+    if (unstarted.date && hasPrismaCode(error, 'P2025')) {
+      throw new AppError('SESSION_CHANGED', 409, 'The session changed while you were saving. Reload and try again.');
+    }
     if (input.classType === ClassType.PHYSICAL && hasPrismaCode(error, 'P2025')) {
       throw new AppError('SESSION_HAS_LIVE_CLASS', 409, 'A session with a live class cannot be changed to hall only.');
     }

@@ -11,6 +11,7 @@ vi.mock('@/controllers/attendance.controller', () => ({
 	getStudentAttendance: vi.fn(),
 	handleZoomWebhook: vi.fn(),
 	markManualAttendance: vi.fn(),
+	voidAttendance: vi.fn(),
 	markVideoAttendance: vi.fn(),
 	scanBarcode: vi.fn(),
 }));
@@ -20,15 +21,18 @@ vi.mock('@/controllers/attendance-reconciliation.controller', () => ({
 }));
 
 import { attendanceRoutes } from './attendance.routes';
+import { checkActorIdempotency } from '@/middleware/idempotency.middleware';
 
 interface RouterLayer {
 	route?: { path: string; methods: Record<string, boolean>; stack: Array<{ handle: unknown }> };
 }
 type Handle = (req: Request, res: Response, next: () => void) => void;
 
-const roleGate = (role: Role): 'allowed' | { status: number; code?: string } => {
-	const stack = (attendanceRoutes as unknown as { stack: RouterLayer[] }).stack;
-	const layer = stack.find((l) => l.route?.path === '/student/:userId' && l.route.methods.get);
+const routeOf = (path: string, method: 'get' | 'post') =>
+	(attendanceRoutes as unknown as { stack: RouterLayer[] }).stack.find((l) => l.route?.path === path && l.route.methods[method])!.route!;
+
+const roleGate = (role: Role, path = '/student/:userId', method: 'get' | 'post' = 'get'): 'allowed' | { status: number; code?: string } => {
+	const layer = { route: routeOf(path, method) };
 	const gate = layer!.route!.stack[1]!.handle as Handle;
 	let refusal: { status: number; code?: string } | undefined;
 	let passed = false;
@@ -48,3 +52,21 @@ describe('attendance history route: role gate', () => {
 		expect(roleGate(Role.MARKER)).toEqual({ status: 403, code: 'FORBIDDEN_ROLE' });
 	});
 });
+
+describe('attendance correction routes: role gates and wiring', () => {
+	it.each([
+		['/manual', Role.SUPER_ADMIN, 'allowed'], ['/manual', Role.ADMIN, 'allowed'], ['/manual', Role.TEACHER, 'allowed'],
+		['/manual', Role.MARKER, 'refused'], ['/manual', Role.STUDENT, 'refused'],
+		['/:id/void', Role.SUPER_ADMIN, 'allowed'], ['/:id/void', Role.ADMIN, 'allowed'], ['/:id/void', Role.TEACHER, 'allowed'],
+		['/:id/void', Role.MARKER, 'refused'], ['/:id/void', Role.STUDENT, 'refused'],
+	] as const)('%s lets %s through: %s', (path, role, expected) => {
+		const result = roleGate(role, path, 'post');
+		if (expected === 'allowed') expect(result).toBe('allowed');
+		else expect(result).toEqual({ status: 403, code: 'FORBIDDEN_ROLE' });
+	});
+
+	it('binds a void to the caller, because its answer names a student (an actor-bound idempotency key)', () => {
+		expect(routeOf('/:id/void', 'post').stack.some((layer) => layer.handle === checkActorIdempotency)).toBe(true);
+	});
+});
+

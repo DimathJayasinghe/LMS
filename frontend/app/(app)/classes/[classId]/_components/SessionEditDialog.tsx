@@ -24,7 +24,8 @@ export function SessionEditDialog({ classId, session }: { classId: string; sessi
     try {
       await api.patch(`/classes/${classId}/sessions/${session.id}`, {
         classType: data.get("classType") === "SIMULCAST" ? null : data.get("classType"),
-        date: new Date(`${data.get("date")}:00+05:30`).toISOString(),
+        // Sent only when edited: the field drops seconds, and a changed date is refused once a class has started.
+        ...(data.get("date") === colomboDate ? {} : { date: new Date(`${data.get("date")}:00+05:30`).toISOString() }),
         durationMinutes: Number(data.get("durationMinutes")),
       }, { headers: { "Idempotency-Key": crypto.randomUUID() } });
       setOpen(false);
@@ -49,7 +50,7 @@ export function SessionEditDialog({ classId, session }: { classId: string; sessi
               <option value="PHYSICAL">In hall</option><option value="ONLINE">Online only</option><option value="SIMULCAST">In hall + live stream</option>
             </select></label>
             <label className="block text-sm">Date and time<input name="date" type="datetime-local" required defaultValue={colomboDate} className={field} /></label>
-            <label className="block text-sm">Duration (minutes)<input name="durationMinutes" type="number" min={1} required defaultValue={session.durationMinutes} className={field} /></label>
+            <label className="block text-sm">Duration (minutes)<input name="durationMinutes" type="number" min={1} max={600} required defaultValue={session.durationMinutes} className={field} /></label>
             {session.liveScheduled && <p className="text-sm text-muted-foreground">Changing the date does not move the existing Zoom meeting.</p>}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="flex flex-wrap justify-end gap-2">

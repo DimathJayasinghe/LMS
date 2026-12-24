@@ -739,6 +739,7 @@ export interface ScanWindowDetails {
 export interface AttendanceRecord {
   id: string;
   source: AttendanceSource;
+  status?: "PRESENT" | "LATE" | "PARTIAL" | "EXCUSED";
   scannedAt: string;
   lastSeenAt: string;
   userId: string;

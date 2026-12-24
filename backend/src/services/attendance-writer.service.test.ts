@@ -9,7 +9,7 @@ const m = vi.hoisted(() => ({
 vi.mock('@/utils/advisory-lock', () => ({ withAdvisoryLock: m.lock }));
 vi.mock('@/services/audit.service', () => ({ logInTransaction: m.audit }));
 
-import { recordAttendance, SOURCE_RANK, type RecordAttendanceInput } from './attendance-writer.service';
+import { recordAttendance, SOURCE_RANK, voidAttendanceRow, lastDeciderRole, type RecordAttendanceInput } from './attendance-writer.service';
 
 const AT = new Date('2026-12-24T09:00:00Z');
 const LATER = new Date('2026-12-24T09:30:00Z');
@@ -215,3 +215,96 @@ describe('the audit row', () => {
     await expect(recordAttendance(m.tx as never, scan())).rejects.toThrow('audit down');
   });
 });
+
+describe('a staff mark on a voided row', () => {
+  it('reinstates it: the void columns are cleared, the source is kept, and a reinstatement audit row is written', async () => {
+    m.tx.attendance.findUnique.mockResolvedValue(row({ source: AttendanceSource.QR, voidedAt: new Date(), status: AttendanceStatus.PRESENT }));
+    const result = await recordAttendance(m.tx as never, { ...base, source: AttendanceSource.MANUAL, at: LATER, staff: staff(AttendanceStatus.LATE) });
+    expect(result.outcome).toBe('REINSTATED');
+    const data = m.tx.attendance.update.mock.calls[0]![0].data;
+    expect(data).toMatchObject({ status: AttendanceStatus.LATE, markedById: 'desk-1', voidedAt: null, voidedById: null, voidReason: null });
+    expect(data).not.toHaveProperty('source');
+    expect(m.audit).toHaveBeenCalledWith(m.tx, expect.objectContaining({ action: 'ATTENDANCE_REINSTATED' }));
+  });
+
+  it('does not touch the void columns of a row that is not voided', async () => {
+    m.tx.attendance.findUnique.mockResolvedValue(row());
+    await recordAttendance(m.tx as never, { ...base, source: AttendanceSource.MANUAL, at: LATER, staff: staff() });
+    expect(m.tx.attendance.update.mock.calls[0]![0].data).not.toHaveProperty('voidedAt');
+  });
+});
+
+describe('the staff guard', () => {
+  it('runs on the existing row under the lock, with the role of whoever last decided it, and a refusal writes nothing', async () => {
+    m.tx.attendance.findUnique.mockResolvedValue(row({ markedBy: { role: 'SUPER_ADMIN' }, voidedBy: null }));
+    const guard = vi.fn(() => { throw new Error('higher role decided'); });
+    await expect(recordAttendance(m.tx as never, { ...base, source: AttendanceSource.MANUAL, staff: { ...staff(), guard } })).rejects.toThrow('higher role decided');
+    expect(guard).toHaveBeenCalledWith({ id: 'a1', status: expect.any(String), voided: false, markedByRole: 'SUPER_ADMIN', voidedByRole: null });
+    expect(m.tx.attendance.update).not.toHaveBeenCalled();
+    expect(m.audit).not.toHaveBeenCalled();
+  });
+
+  it('is not called when there is no row yet (nothing was decided)', async () => {
+    const guard = vi.fn();
+    await recordAttendance(m.tx as never, { ...base, source: AttendanceSource.MANUAL, staff: { ...staff(), guard } });
+    expect(guard).not.toHaveBeenCalled();
+  });
+
+  it('judges a voided row by whoever voided it', () => {
+    expect(lastDeciderRole({ id: 'a', voided: true, markedByRole: 'ADMIN', voidedByRole: 'TEACHER' })).toBe('TEACHER');
+    expect(lastDeciderRole({ id: 'a', voided: false, markedByRole: 'ADMIN', voidedByRole: 'TEACHER' })).toBe('ADMIN');
+    expect(lastDeciderRole({ id: 'a', voided: false, markedByRole: null, voidedByRole: null })).toBeNull();
+  });
+});
+
+describe('voidAttendanceRow', () => {
+  const voidInput = { attendanceId: 'a1', actorId: 'owner-1', reason: 'Scanned the wrong child', context };
+  const peek = { userId: 's1', classSessionId: 'c1', organizationId: 'org-1' };
+  const full = (over: Record<string, unknown> = {}) => ({ id: 'a1', status: AttendanceStatus.PRESENT, source: AttendanceSource.QR, voidedAt: null, markedBy: null, voidedBy: null, ...over });
+
+  it('takes the per-student-and-session lock before re-reading the row, then voids it with who, when and why, and audits it', async () => {
+    m.tx.attendance.findUnique.mockResolvedValueOnce(peek).mockResolvedValueOnce(full());
+    m.lock.mockImplementation(async () => { expect(m.tx.attendance.findUnique).toHaveBeenCalledTimes(1); });
+    const result = await voidAttendanceRow(m.tx as never, voidInput);
+    expect(result).toEqual({ id: 'a1', outcome: 'VOIDED' });
+    expect(m.lock).toHaveBeenCalledWith(m.tx, 'attendance', 'org-1', 's1:c1');
+    expect(m.tx.attendance.update).toHaveBeenCalledWith({ where: { id: 'a1' }, data: { voidedAt: expect.any(Date), voidedById: 'owner-1', voidReason: 'Scanned the wrong child' } });
+    expect(m.audit).toHaveBeenCalledWith(m.tx, expect.objectContaining({
+      action: 'ATTENDANCE_VOIDED', targetId: 'a1', organizationId: 'org-1',
+      metadata: { userId: 's1', classSessionId: 'c1', reason: 'Scanned the wrong child', source: AttendanceSource.QR, status: AttendanceStatus.PRESENT },
+    }));
+  });
+
+  it('answers 404 for a row that does not exist, before taking any lock', async () => {
+    m.tx.attendance.findUnique.mockResolvedValue(null);
+    await expect(voidAttendanceRow(m.tx as never, voidInput)).rejects.toMatchObject({ code: 'ATTENDANCE_NOT_FOUND', statusCode: 404 });
+    expect(m.lock).not.toHaveBeenCalled();
+  });
+
+  it('404s when the row disappears between the peek and the lock', async () => {
+    m.tx.attendance.findUnique.mockResolvedValueOnce(peek).mockResolvedValueOnce(null);
+    await expect(voidAttendanceRow(m.tx as never, voidInput)).rejects.toMatchObject({ code: 'ATTENDANCE_NOT_FOUND' });
+  });
+
+  it('voiding twice changes nothing, writes no audit row and keeps the first reason', async () => {
+    m.tx.attendance.findUnique.mockResolvedValueOnce(peek).mockResolvedValueOnce(full({ voidedAt: new Date() }));
+    await expect(voidAttendanceRow(m.tx as never, voidInput)).resolves.toEqual({ id: 'a1', outcome: 'ALREADY_VOIDED' });
+    expect(m.tx.attendance.update).not.toHaveBeenCalled();
+    expect(m.audit).not.toHaveBeenCalled();
+  });
+
+  it('runs the guard first, even on an already voided row, so a lower role learns nothing about it', async () => {
+    m.tx.attendance.findUnique.mockResolvedValueOnce(peek).mockResolvedValueOnce(full({ voidedAt: new Date(), voidedBy: { role: 'SUPER_ADMIN' } }));
+    const guard = vi.fn(() => { throw new Error('refused'); });
+    await expect(voidAttendanceRow(m.tx as never, { ...voidInput, guard })).rejects.toThrow('refused');
+    expect(guard).toHaveBeenCalledWith({ id: 'a1', status: expect.any(String), voided: true, markedByRole: null, voidedByRole: 'SUPER_ADMIN' });
+    expect(m.tx.attendance.update).not.toHaveBeenCalled();
+  });
+
+  it('undoes the void when the audit row cannot be written', async () => {
+    m.tx.attendance.findUnique.mockResolvedValueOnce(peek).mockResolvedValueOnce(full());
+    m.audit.mockRejectedValue(new Error('audit down'));
+    await expect(voidAttendanceRow(m.tx as never, voidInput)).rejects.toThrow('audit down');
+  });
+});
+

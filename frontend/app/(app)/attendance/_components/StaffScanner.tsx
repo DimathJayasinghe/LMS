@@ -165,7 +165,7 @@ export function StaffScanner({ classes, institutes }: Props) {
 
   const scanOutcomeResult = (rec: ScanAttendanceRecord): { tone: Tone; msg: string } => {
     const who = `${rec.user?.name ?? "Student"} #${rec.user?.indexNumber ?? "?"}`;
-    if (rec.outcome === "VOIDED") return { tone: "warn", msg: `${who} has a voided record for this class. It was not restored: ask the teacher or the owner.` };
+    if (rec.outcome === "VOIDED") return { tone: "warn", msg: `${who} has a voided record for this class. It was not restored: use Mark by name if it was voided by mistake, or ask the teacher or the owner.` };
     if (rec.outcome === "REFRESHED") return { tone: "ok", msg: `${who} was already checked in` };
     return { tone: "ok", msg: `${who} checked in${rec.context.late ? " (late)" : ""}` };
   };
@@ -465,7 +465,7 @@ export function StaffScanner({ classes, institutes }: Props) {
         </div>
       </div>
 
-      <ScanRosterPanel sessionPicked={sessionPicked} ready={ready} roster={roster} recent={recent} />
+      <ScanRosterPanel sessionPicked={sessionPicked} ready={ready} roster={roster} recent={recent} onVoided={(id) => setRoster((prev) => prev.filter((r) => r.id !== id))} />
     </div>
   );
 }

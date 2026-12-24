@@ -2,12 +2,15 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '@/utils/async-handler';
 import { extractAuditContext } from '@/utils/audit-context';
 import * as AttendanceService from '@/services/attendance.service';
+import * as CorrectionService from '@/services/attendance-correction.service';
 import * as AuditService from '@/services/audit.service';
 import { AUDIT_ACTION } from '@/utils/constants';
 import {
   scanBarcodeSchema,
   zoomWebhookPayloadSchema,
   manualAttendanceSchema,
+  voidAttendanceSchema,
+  attendanceIdParamSchema,
   videoAttendanceSchema,
   attendanceClassParamsSchema,
   attendanceSessionParamsSchema,
@@ -79,18 +82,34 @@ export const handleZoomWebhook = asyncHandler(
 );
 
 // ─── POST /api/attendance/manual ─────────────────────────────
-// Admin manually marks a student present (reconciliation fallback)
+// Front desk, owner or the owning teacher marks a student present, late or excused (within the correction windows)
 export const markManualAttendance = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const input = manualAttendanceSchema.parse(req.body);
-    const attendance = await AttendanceService.markManualAttendance(input, req.user!, extractAuditContext(req));
+    const attendance = await CorrectionService.markManualAttendance(input, req.user!, extractAuditContext(req));
 
-    // The attendance writer records the change in its own transaction (ATTENDANCE_RECORDED or ATTENDANCE_STAFF_MARKED).
+    // The attendance writer records the change in its own transaction (ATTENDANCE_RECORDED, ATTENDANCE_STAFF_MARKED or ATTENDANCE_REINSTATED).
 
     res.status(200).json({
       status: 'success',
       data: attendance,
       message: 'Attendance manually recorded.',
+    });
+  },
+);
+
+// ─── POST /api/attendance/:id/void ───────────────────────────
+// Undo a wrong attendance row without deleting it: who, when and why stay on the row.
+export const voidAttendance = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const { id } = attendanceIdParamSchema.parse(req.params);
+    const input = voidAttendanceSchema.parse(req.body);
+    const result = await CorrectionService.voidAttendance(id, input, req.user!, extractAuditContext(req));
+
+    res.status(200).json({
+      status: 'success',
+      data: result,
+      message: result.outcome === 'VOIDED' ? 'Attendance voided.' : 'Attendance was already voided.',
     });
   },
 );
