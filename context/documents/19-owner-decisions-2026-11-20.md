@@ -544,7 +544,7 @@
 
 **Rationale:** A class list with a tick for paid is a standard teacher tool and income depends on it; without it teachers keep private notebooks and chase minors publicly. The three-value state gives the need without amounts or contacts.
 
-**Settings and defaults:** roster.showPaidState = true; roster.attendanceWindowSessions = 8; roster.pageSize = 100.
+**Settings and defaults:** roster.showPaidState = true; roster.attendanceWindowSessions = 8; roster.pageSize = 20 (was 100; changed 2026-12-25 at the owner's request, so a long class list does not bury what follows it. An organization that has saved its own value keeps it).
 
 **Rejected:** No paid state; amounts and method; phone numbers; teacher CSV; grace-aware state.
 

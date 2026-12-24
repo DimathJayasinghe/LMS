@@ -32,7 +32,7 @@ export const settingsRegistry = {
   'attendance.code.acceptLegacyFormat': bool(true),
   'roster.showPaidState': bool(true),
   'roster.attendanceWindowSessions': int(1, 365, 8),
-  'roster.pageSize': int(1, 500, 100),
+  'roster.pageSize': int(1, 500, 20),
   'exams.marking.markerMayOverrideTeacher': { schema: z.literal(false), default: false as const },
   'exams.hallMarks.maxRowsPerBatch': int(1, 10000, 500),
   'exams.hallMarks.allowDecimal': bool(false),
