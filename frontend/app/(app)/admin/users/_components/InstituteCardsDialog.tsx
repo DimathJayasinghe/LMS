@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
-import type { AccountTarget, ApiList, ApiSuccess } from "@/lib/types";
+import type { AccountTarget, ApiList, ApiSuccess, MountedDialogProps } from "@/lib/types";
 
 const field = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
@@ -30,8 +30,7 @@ interface InstituteCard {
  * Front-desk view of a student's institute cards, so a lost one can be taken out of use: the code never works again and a scan of
  * it says "reported lost". The student's own LMS card is handled by "Report lost card". Codes live in state only while open.
  */
-export function InstituteCardsDialog({ user }: { user: AccountTarget }) {
-  const [open, setOpen] = useState(false);
+export function InstituteCardsDialog({ user, onClose, onCloseAutoFocus }: { user: AccountTarget } & MountedDialogProps) {
   const [cards, setCards] = useState<InstituteCard[] | null>(null);
   const [reason, setReason] = useState("");
   const [identityCheck, setIdentityCheck] = useState("");
@@ -39,28 +38,14 @@ export function InstituteCardsDialog({ user }: { user: AccountTarget }) {
   const [error, setError] = useState<string | null>(null);
   const [retired, setRetired] = useState(0);
 
-  async function load() {
-    setError(null);
-    try {
-      const response = await api.get<ApiList<InstituteCard>>(`/users/${user.id}/institute-cards`);
-      setCards(response.data);
-    } catch (cause) {
-      setCards([]);
-      setError(cause instanceof ApiError ? cause.message : "Could not load the cards. Try again.");
-    }
-  }
-
-  function onOpenChange(next: boolean) {
-    setOpen(next);
-    if (next) void load();
-    else {
-      setCards(null);
-      setReason("");
-      setIdentityCheck("");
-      setError(null);
-      setRetired(0);
-    }
-  }
+  useEffect(() => {
+    api.get<ApiList<InstituteCard>>(`/users/${user.id}/institute-cards`)
+      .then((response) => setCards(response.data))
+      .catch((cause) => {
+        setCards([]);
+        setError(cause instanceof ApiError ? cause.message : "Could not load the cards. Try again.");
+      });
+  }, [user.id]);
 
   async function retire(card: InstituteCard) {
     setBusyId(card.id);
@@ -81,13 +66,10 @@ export function InstituteCardsDialog({ user }: { user: AccountTarget }) {
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Trigger asChild>
-        <Button size="sm" variant="ghost" aria-label={`Institute cards for ${user.name}`}>Institute cards</Button>
-      </Dialog.Trigger>
+    <Dialog.Root open onOpenChange={(next) => { if (!next && busyId === null) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-5 shadow-lg">
+        <Dialog.Content onCloseAutoFocus={onCloseAutoFocus} className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-5 shadow-lg">
           <Dialog.Title className="font-semibold">Institute cards: {user.name}</Dialog.Title>
           <Dialog.Description className="mt-1 text-sm text-muted-foreground">
             Retiring a card stops its code working for good. Their LMS card is handled by &ldquo;Report lost card&rdquo;.
@@ -133,7 +115,7 @@ export function InstituteCardsDialog({ user }: { user: AccountTarget }) {
               </>
             )}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <div className="flex justify-end"><Dialog.Close asChild><Button type="button">Done</Button></Dialog.Close></div>
+            <div className="flex justify-end"><Dialog.Close asChild><Button type="button" disabled={busyId !== null}>Done</Button></Dialog.Close></div>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

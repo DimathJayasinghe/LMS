@@ -28,8 +28,7 @@ beforeEach(() => {
 
 async function open(kind: "role" | "deactivate", user: User) {
   const ui = userEvent.setup();
-  render(<AccountChangeDialog kind={kind} user={user} />);
-  await ui.click(screen.getByRole("button", { name: kind === "role" ? `Change role for ${user.name}` : `Deactivate ${user.name}` }));
+  render(<AccountChangeDialog kind={kind} user={user} onClose={vi.fn()} />);
   return ui;
 }
 
@@ -134,5 +133,21 @@ describe("hand-over", () => {
     expect(screen.getByText("Term test (Physics 2026)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deactivate" })).toBeDisabled();
     expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe("while the change is being saved", () => {
+  it("stays open, so a refusal is still seen", async () => {
+    let fail!: (reason: unknown) => void;
+    patch.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    const onClose = vi.fn();
+    const ui = userEvent.setup();
+    render(<AccountChangeDialog kind="deactivate" user={student} onClose={onClose} />);
+    await ui.click(screen.getByRole("button", { name: "Deactivate" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await ui.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    fail(new ApiError(403, "You cannot do this.", "FORBIDDEN"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("You cannot do this.");
   });
 });

@@ -1,6 +1,6 @@
 # Usability pass: targets, finding things, and row actions
 
-Status: first step built; the remaining steps are **proposed and wait for the owner's approval**.
+Status: first step built. The owner said to continue on 2026-12-24, so the steps below are being built in order.
 
 ## Intent
 The owner asked for a much better interface: UX laws (Fitts's Law first), deliberate button placement, better
@@ -18,14 +18,16 @@ markers and students, many of them on phones.
 44px minimum height on touch screens, slightly taller desktop controls, no sideways scroll on the class page, settings
 search with group links and plain names, Save enabled only after a change.
 
-## Proposed next steps, in order (one pull request each)
-1. **Row actions.** One visible primary action and a "More" menu (`radix-ui` is installed) on Users, then the other
-   action-heavy lists. The dialogs must stay mounted when the menu closes.
+## Next steps, in order (one pull request each)
+1. **Row actions** (built on Users). One visible primary action and a "More" menu (`components/ui/dropdown-menu.tsx`);
+   rows read as cards on narrow screens. Other action-heavy lists can reuse it. The dialogs sit beside the menu, so closing
+   it cannot unmount them.
 2. **Finding records.** Search and filters on exams, submissions, payments, the audit log, the class roster and the
    session attendance panel. Each needs checking first: some lists are paged by the server, so search must be a query
    parameter there, not a filter over the current page.
 3. **Long dropdowns.** A searchable picker for class, session and student selects.
-4. **Feedback.** A shared confirm dialog for destructive actions and a shared success message.
+4. **Feedback.** A shared confirm dialog for destructive actions and a shared success message. It must also cover what
+   step 1 leaves open: after a deactivation the row leaves the list, so focus falls to the page and nothing is announced.
 
 ## Approaches considered
 - Shared parts first, then screen by screen (chosen): each fix lands everywhere and stays consistent.

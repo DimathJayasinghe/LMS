@@ -5,12 +5,12 @@ import { UsersTable } from "./UsersTable";
 import type { Role, User, UserListRow } from "@/lib/types";
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
-const { patch } = vi.hoisted(() => ({ patch: vi.fn() }));
+const { patch, get } = vi.hoisted(() => ({ patch: vi.fn(), get: vi.fn() }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
-  return { ...actual, api: { patch, get: vi.fn(), post: vi.fn(), upload: vi.fn(), del: vi.fn() } };
+  return { ...actual, api: { patch, get, post: vi.fn(), upload: vi.fn(), del: vi.fn() } };
 });
 
 const nimal = {
@@ -34,8 +34,20 @@ const IDEM = expect.objectContaining({
 
 beforeEach(() => {
   patch.mockReset().mockResolvedValue({});
+  get.mockReset().mockResolvedValue({ data: [], count: 0 });
   refresh.mockReset();
 });
+
+const more = (name: string) => screen.queryByRole("button", { name: `More actions for ${name}` });
+
+/** Opens a row's menu and returns the names on offer, then closes it, so absence is checked against an open menu. */
+async function menuOf(name: string): Promise<string[]> {
+  const user = userEvent.setup();
+  await user.click(more(name)!);
+  const names = screen.getAllByRole("menuitem").map((item) => item.getAttribute("aria-label") ?? item.textContent ?? "");
+  await user.keyboard("{Escape}");
+  return names;
+}
 
 describe("UsersTable — Idempotency-Key on mutations", () => {
   it("sends an Idempotency-Key on activate", async () => {
@@ -57,30 +69,32 @@ describe("UsersTable — Idempotency-Key on mutations", () => {
 });
 
 describe("UsersTable — the actions each viewer is offered", () => {
-  it("shows the owner a role change and a deactivate on a teacher, and no role dropdown", () => {
+  it("keeps one action visible and puts the rest behind More, with no role dropdown", async () => {
     render(<UsersTable {...baseProps} users={[kamal]} />);
-    expect(screen.getByRole("button", { name: "Change role for Kamal" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Deactivate Kamal" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset password for Kamal" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Deactivate Kamal" })).toBeNull();
+    expect(await menuOf("Kamal")).toEqual(["Change role for Kamal", "Deactivate Kamal"]);
     expect(screen.queryByLabelText("Role for Kamal")).toBeNull();
   });
 
-  it("offers the owner no role change on a student or on an owner account, but can deactivate them", () => {
+  it("offers the owner no role change on a student or on an owner account, but can deactivate them", async () => {
     render(<UsersTable {...baseProps} users={[nimal, owner]} />);
-    expect(screen.queryByRole("button", { name: /Change role for/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Deactivate Nimal" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Deactivate Owner" })).toBeInTheDocument();
+    expect(await menuOf("Nimal")).not.toContain("Change role for Nimal");
+    expect(await menuOf("Nimal")).toContain("Deactivate Nimal");
+    expect(await menuOf("Owner")).toEqual(["Deactivate Owner"]);
   });
 
-  it("offers the front desk a deactivate on a student only, and no role change anywhere", () => {
+  it("offers the front desk a deactivate on a student only, and nothing at all on staff", async () => {
     render(<UsersTable {...baseProps} users={[nimal, kamal]} viewerRole="ADMIN" />);
-    expect(screen.getByRole("button", { name: "Deactivate Nimal" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Deactivate Kamal" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Change role for/ })).toBeNull();
+    expect(await menuOf("Nimal")).toContain("Deactivate Nimal");
+    expect(more("Kamal")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Change role for|Deactivate/ })).toBeNull();
   });
 
   it("offers nobody anything on their own row", () => {
     render(<UsersTable {...baseProps} users={[{ ...kamal, id: "admin-1" } as User]} />);
-    expect(screen.queryByRole("button", { name: /Change role for|Deactivate|Activate/ })).toBeNull();
+    expect(more("Kamal")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Change role for|Deactivate|Activate|Reset password/ })).toBeNull();
   });
 
   it("shows the role as a plain badge", () => {
@@ -138,19 +152,16 @@ describe("UsersTable — shows only what the API returned", () => {
     expect(screen.getByText("LMS-DEMO-01")).toBeInTheDocument();
   });
 
-  it("offers 'Report lost card' for an active student only: not for staff, not for a deactivated student", () => {
+  it("offers 'Report lost card' for an active student only: not for staff, not for a deactivated student", async () => {
     const { rerender } = render(<UsersTable users={[deskStudent]} viewerId="desk-1" viewerRole="ADMIN" />);
-    expect(screen.getByRole("button", { name: "Report lost card or phone for Kasun" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Change mobile numbers for Kasun" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Institute cards for Kasun" })).toBeInTheDocument();
+    expect(await menuOf("Kasun")).toEqual(["Report lost card or phone for Kasun", "Change mobile numbers for Kasun", "Institute cards for Kasun", "Deactivate Kasun"]);
 
     rerender(<UsersTable users={[deskStaff]} viewerId="desk-1" viewerRole="ADMIN" />);
-    expect(screen.queryByRole("button", { name: /Report lost card/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Change mobile numbers/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Institute cards for/ })).not.toBeInTheDocument();
+    expect(more("Physics Teacher")).toBeNull();
 
     rerender(<UsersTable users={[{ ...deskStudent, deletedAt: "2026-11-01T00:00:00Z" } as UserListRow]} viewerId="desk-1" viewerRole="ADMIN" />);
-    expect(screen.queryByRole("button", { name: /Report lost card/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Activate" })).toBeInTheDocument();
+    expect(await menuOf("Kasun")).toEqual(["Institute cards for Kasun"]);
   });
 
   it("warns before a different code is saved over an existing one: the old card is retired and the student signed out", async () => {
@@ -166,5 +177,37 @@ describe("UsersTable — shows only what the API returned", () => {
     await userEvent.clear(input);
     await userEvent.type(input, "lms-demo-01");
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+});
+
+describe("UsersTable — dialogs opened from the More menu", () => {
+  async function choose(item: string) {
+    const user = userEvent.setup();
+    render(<UsersTable {...baseProps} />);
+    await user.click(more("Nimal")!);
+    await user.click(screen.getByRole("menuitem", { name: item }));
+    return user;
+  }
+
+  it("opens the chosen dialog, and gives focus back to More when it is cancelled", async () => {
+    const user = await choose("Deactivate Nimal");
+    expect(screen.getByRole("dialog", { name: "Deactivate Nimal" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(more("Nimal")).toHaveFocus());
+  });
+
+  it("keeps the page inert while a menu is open, so a tap outside only closes it", async () => {
+    const user = userEvent.setup();
+    render(<UsersTable {...baseProps} />);
+    await user.click(more("Nimal")!);
+    expect(document.body.style.pointerEvents).toBe("none");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"));
+  });
+
+  it("loads the institute cards when the dialog is opened from the menu", async () => {
+    await choose("Institute cards for Nimal");
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/users/u1/institute-cards"));
   });
 });

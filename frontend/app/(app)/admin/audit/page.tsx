@@ -71,7 +71,7 @@ export default async function AuditLogPage({
             {page > 1 && (
               <Link
                 href={pageHref(page - 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors hover:bg-muted"
+                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
               >
                 <ChevronLeft className="size-4" aria-hidden />
                 Prev
@@ -80,7 +80,7 @@ export default async function AuditLogPage({
             {page < totalPages && (
               <Link
                 href={pageHref(page + 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors hover:bg-muted"
+                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
               >
                 Next
                 <ChevronRight className="size-4" aria-hidden />

@@ -220,7 +220,7 @@ export function AdminPayments({
             {page > 1 && (
               <a
                 href={pageHref(page - 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors hover:bg-muted"
+                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
               >
                 <ChevronLeft className="size-4" aria-hidden />
                 Prev
@@ -229,7 +229,7 @@ export function AdminPayments({
             {page < totalPages && (
               <a
                 href={pageHref(page + 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors hover:bg-muted"
+                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
               >
                 Next
                 <ChevronRight className="size-4" aria-hidden />

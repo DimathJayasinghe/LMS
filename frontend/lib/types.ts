@@ -1022,3 +1022,13 @@ export interface ConsoleSms {
   month: ConsoleSmsCounts & { month: string };
   failures: { id: string; at: string; phone: string; reason: string | null }[];
 }
+
+/**
+ * A dialog that a row's menu opens: it is open for as long as it is mounted. It must not ask to close while a request is
+ * running, because unmounting throws the answer away (a new card code, a refusal).
+ */
+export interface MountedDialogProps {
+  onClose: () => void;
+  /** Where focus goes afterwards. There is no trigger of its own to return to. */
+  onCloseAutoFocus?: (event: Event) => void;
+}

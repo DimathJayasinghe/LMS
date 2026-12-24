@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
-import type { ApiSuccess, UserListRow } from "@/lib/types";
+import type { ApiSuccess, UserListRow, MountedDialogProps } from "@/lib/types";
 
 const field = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
@@ -18,19 +18,14 @@ const IDENTITY_CHECKS = [
  * Front-desk action: change a student's or guardian's mobile number. Numbers decide who hears about fees, results and attendance,
  * so only staff change them, after confirming who is asking; the old number is sent a notice. Only fields that changed are sent.
  */
-export function ChangeContactDialog({ user, onDone }: { user: UserListRow; onDone?: () => void }) {
-  const [open, setOpen] = useState(false);
+export function ChangeContactDialog({ user, onDone, onClose, onCloseAutoFocus }: { user: UserListRow; onDone?: () => void } & MountedDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  function onOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) {
-      setError(null);
-      if (saved) onDone?.();
-      setSaved(false);
-    }
+  function close() {
+    if (saved) onDone?.();
+    onClose();
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -58,13 +53,10 @@ export function ChangeContactDialog({ user, onDone }: { user: UserListRow; onDon
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Trigger asChild>
-        <Button size="sm" variant="ghost" aria-label={`Change mobile numbers for ${user.name}`}>Change mobile</Button>
-      </Dialog.Trigger>
+    <Dialog.Root open onOpenChange={(next) => { if (!next && !busy) close(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-5 shadow-lg">
+        <Dialog.Content onCloseAutoFocus={onCloseAutoFocus} className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-5 shadow-lg">
           <Dialog.Title className="font-semibold">Mobile numbers: {user.name}</Dialog.Title>
           {saved ? (
             <div className="mt-3 space-y-3">
@@ -92,7 +84,7 @@ export function ChangeContactDialog({ user, onDone }: { user: UserListRow; onDon
               </label>
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
               <div className="flex flex-wrap justify-end gap-2">
-                <Dialog.Close asChild><Button type="button" variant="outline">Cancel</Button></Dialog.Close>
+                <Dialog.Close asChild><Button type="button" variant="outline" disabled={busy}>Cancel</Button></Dialog.Close>
                 <Button type="submit" disabled={busy}>Save numbers</Button>
               </div>
             </form>

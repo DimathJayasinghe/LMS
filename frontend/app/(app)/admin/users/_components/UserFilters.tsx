@@ -23,6 +23,12 @@ const inputClass =
 export function UserFilters({ search, role, status, missingDetails, roles, viewerRole }: Props) {
   const router = useRouter();
   const [term, setTerm] = useState(search);
+  // The address can change without this box, by "Clear filters" or Back; the text then has to follow it.
+  const [fromAddress, setFromAddress] = useState(search);
+  if (search !== fromAddress) {
+    setFromAddress(search);
+    setTerm(search);
+  }
 
   // Rebuild the query from the current controls; any filter change resets page.
   const go = (next: { search?: string; role?: string; status?: string; missingDetails?: boolean }): void => {

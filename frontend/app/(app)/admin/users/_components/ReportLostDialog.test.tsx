@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -15,10 +16,15 @@ const student = { id: "s1", name: "Nimal", role: "STUDENT" } as User;
 
 beforeEach(() => { post.mockReset(); });
 
+/** Mounts the dialog the way the row does: it is unmounted as soon as it asks to close. */
+function Harness({ onDone }: { onDone: () => void }) {
+  const [open, setOpen] = useState(true);
+  return open ? <ReportLostDialog user={student} onDone={onDone} onClose={() => setOpen(false)} /> : null;
+}
+
 async function open(onDone = vi.fn()) {
   const ui = userEvent.setup();
-  render(<ReportLostDialog user={student} onDone={onDone} />);
-  await ui.click(screen.getByRole("button", { name: "Report lost card or phone for Nimal" }));
+  render(<Harness onDone={onDone} />);
   return { ui, onDone };
 }
 
@@ -69,5 +75,21 @@ describe("ReportLostDialog", () => {
     await ui.click(screen.getByRole("button", { name: "Done" }));
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("7Q2M9XK4TD")).not.toBeInTheDocument();
+  });
+});
+
+describe("ReportLostDialog while the request is running", () => {
+  it("stays open, so the new code cannot be lost", async () => {
+    let finish!: (value: unknown) => void;
+    post.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const { ui } = await open();
+    await ui.selectOptions(screen.getByLabelText(/what happened/i), "LOST_CARD");
+    await ui.selectOptions(screen.getByLabelText(/how did you confirm/i), "IN_PERSON_CARD");
+    await ui.click(screen.getByRole("button", { name: "Reissue card" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await ui.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    finish({ data: { user: { id: "s1", name: "Nimal", indexNumber: 7 }, barcode: "7Q2M9XK4TD" } });
+    expect(await screen.findByTestId("new-code")).toHaveTextContent("7Q2M9XK4TD");
   });
 });
