@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { VoidAttendanceButton } from "@/components/custom/VoidAttendanceButton";
 import { api, ApiError } from "@/lib/api";
 import { attendanceSourceLabel } from "@/lib/attendance";
+import { matchesStudent } from "@/lib/search";
 import type { ApiList, AttendanceRecord, ClassSession, RosterList } from "@/lib/types";
 
 const MARKS = [
@@ -23,7 +24,7 @@ const dayFmt = new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeStyle
  * Staff mark or undo attendance for one session of a class: this page of the student list, plus anyone else already checked in.
  * The server decides what each role may still change, so every button is offered and a refusal is shown as it was answered.
  */
-export function SessionAttendancePanel({ sessions, roster }: { sessions: ClassSession[]; roster: RosterList }) {
+export function SessionAttendancePanel({ sessions, roster, search = "" }: { sessions: ClassSession[]; roster: RosterList; search?: string }) {
   const router = useRouter();
   const [sessionId, setSessionId] = useState("");
   const [records, setRecords] = useState<AttendanceRecord[] | null>(null);
@@ -74,7 +75,7 @@ export function SessionAttendancePanel({ sessions, roster }: { sessions: ClassSe
   const listed = new Set(roster.data.map((s) => s.studentId));
   const rows = [
     ...roster.data.map((s) => ({ userId: s.studentId, name: s.name, indexNumber: s.indexNumber })),
-    ...(records ?? []).filter((r) => !listed.has(r.userId)).map((r) => ({ userId: r.userId, name: r.user?.name ?? "Student", indexNumber: r.user?.indexNumber })),
+    ...(records ?? []).filter((r) => !listed.has(r.userId) && matchesStudent(search, r.user?.name ?? "Student", r.user?.indexNumber)).map((r) => ({ userId: r.userId, name: r.user?.name ?? "Student", indexNumber: r.user?.indexNumber })),
   ];
 
   return (
@@ -117,7 +118,7 @@ export function SessionAttendancePanel({ sessions, roster }: { sessions: ClassSe
           })}
         </ul>
       )}
-      {records !== null && rows.length === 0 && <p className="mt-3 text-sm text-muted-foreground">No students are enrolled in this class yet.</p>}
+      {records !== null && rows.length === 0 && <p className="mt-3 text-sm text-muted-foreground">{search ? "No students match your search." : "No students are enrolled in this class yet."}</p>}
       {roster.count > roster.pageSize && <p className="mt-2 text-xs text-muted-foreground">Shows the students on this page of the student list.</p>}
     </section>
   );

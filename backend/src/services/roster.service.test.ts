@@ -211,3 +211,21 @@ describe('listRoster — query count', () => {
     expect(m.attendanceGroupBy).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('listRoster search', () => {
+  it('narrows the list and its count, within the same class and organization', async () => {
+    await listRoster('c1', teacher, 1, 'silva');
+    const where = {
+      courseId: 'c1', organizationId: 'org', isActive: true,
+      user: { deletedAt: null, AND: [{ OR: [{ name: { contains: 'silva', mode: 'insensitive' } }] }] },
+    };
+    expect(m.enrollmentFindMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+    expect(m.enrollmentCount).toHaveBeenCalledWith({ where });
+  });
+
+  it('refuses a colleague class before searching it', async () => {
+    m.assertCourseAccess.mockRejectedValue(new AppError('FORBIDDEN_COURSE', 403, 'Not your class.'));
+    await expect(listRoster('c2', teacher, 1, 'silva')).rejects.toMatchObject({ code: 'FORBIDDEN_COURSE' });
+    expect(m.enrollmentFindMany).not.toHaveBeenCalled();
+  });
+});

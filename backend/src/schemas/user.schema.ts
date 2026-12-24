@@ -2,6 +2,7 @@ import { Role } from '@prisma/client';
 import { z } from 'zod';
 import { mobile } from '@/schemas/student-registration.schema';
 import { scanCodeSchema } from './scan-code.schema';
+import { searchParam } from './search.schema';
 
 // ─── List Users ─────────────────────────────────────────────
 export const listUsersQuerySchema = z.object({
@@ -9,7 +10,7 @@ export const listUsersQuerySchema = z.object({
 	limit: z.coerce.number().int().min(1).max(100).default(20),
 	role: z.nativeEnum(Role).optional(),
 	status: z.enum(['active', 'inactive', 'all']).default('active'),
-	search: z.string().trim().min(1).optional(),
+	search: searchParam,
 	/** Students the front desk should finish: no birth date, or nobody to reach. Read from the stored data, never from the setup flag. */
 	missingDetails: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
 });

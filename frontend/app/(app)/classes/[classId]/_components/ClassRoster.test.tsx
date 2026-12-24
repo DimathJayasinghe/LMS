@@ -89,3 +89,20 @@ describe("ClassRoster", () => {
     expect(screen.queryByRole("link", { name: "Next" })).not.toBeInTheDocument();
   });
 });
+
+describe("ClassRoster with a search", () => {
+  it("says how many were found and keeps the search on the other pages", () => {
+    render(<ClassRoster classId={classId} search="nimal" roster={list([row()], { count: 250, page: 2 })} />);
+    expect(screen.getByRole("heading", { name: "Students (250 found)" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("250 students found");
+    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("href", `/classes/${classId}?search=nimal`);
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", `/classes/${classId}?search=nimal&rosterPage=3`);
+  });
+
+  it("never reads an unmatched search as an empty class", () => {
+    render(<ClassRoster classId={classId} search="zzz" roster={list([])} />);
+    expect(screen.getByText("No students match “zzz”.")).toBeInTheDocument();
+    expect(screen.queryByText("No students are enrolled in this class yet.")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Clear search" })).toHaveAttribute("href", `/classes/${classId}`);
+  });
+});

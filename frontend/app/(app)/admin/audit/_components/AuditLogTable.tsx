@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { roleLabel } from "@/lib/roles";
 import type { AuditLogEntry } from "@/lib/types";
+import { actionLabel } from "./audit-actions";
 
 interface Props {
   entries: AuditLogEntry[];
@@ -15,14 +16,6 @@ const dateFmt = new Intl.DateTimeFormat("en-LK", {
   timeStyle: "short",
   timeZone: "Asia/Colombo",
 });
-
-function actionLabel(action: string): string {
-  return action
-    .toLowerCase()
-    .split("_")
-    .map((w) => w[0]?.toUpperCase() + w.slice(1))
-    .join(" ");
-}
 
 export function AuditLogTable({ entries }: Props) {
   const [expandedId, setExpandedId] = useState<string | null>(null);

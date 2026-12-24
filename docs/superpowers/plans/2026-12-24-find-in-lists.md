@@ -29,5 +29,13 @@
 
 ## Pull request B: lists the server pages (backend and frontend)
 
-- [ ] Shared student matching (reuse the Users search), payments `search`, roster `search`, audit `search`.
+- [x] Shared student matching (`utils/student-search.ts`, name and index number only), payments `search`, roster
+  `search`, audit `search`.
+- [x] Payments, class page (one box for the student list and attendance) and audit log screens.
+- [x] Audit `from`/`to` read as whole days in the organization's zone (`to` used to drop the chosen day).
 - [ ] Endpoint docs, backend tests, live run with a small `roster.pageSize`.
+
+## Pull request C: phone layout for those tables (next)
+
+- [ ] Payment, class and audit tables become cards on a narrow screen, as Users did: amount and status are cut off today.
+- [ ] Keep the Users header's main button on the first row of actions on a phone.

@@ -11,6 +11,8 @@ import { ClassRoster } from "./_components/ClassRoster";
 import { SessionAttendancePanel } from "./_components/SessionAttendancePanel";
 import { LiveClassAction } from "./_components/LiveClassAction";
 import { SessionEditDialog } from "./_components/SessionEditDialog";
+import { UrlSearchBox } from "@/components/custom/UrlSearchBox";
+import { searchTerm } from "@/lib/search";
 import { canGoLive, classModeLabel } from "@/lib/class-mode";
 import { canViewRoster, rosterPageOf } from "@/lib/roster";
 import { CourseSeenTracker } from "./_components/CourseSeenTracker";
@@ -53,11 +55,13 @@ export default async function ClassDetailPage({
   searchParams,
 }: {
   params: Promise<{ classId: string }>;
-  searchParams: Promise<{ rosterPage?: string | string[] }>;
+  searchParams: Promise<{ rosterPage?: string | string[]; search?: string | string[] }>;
 }) {
   const cookie = (await cookies()).toString();
   const { classId } = await params;
-  const rosterPage = rosterPageOf((await searchParams).rosterPage);
+  const sp = await searchParams;
+  const rosterPage = rosterPageOf(sp.rosterPage);
+  const studentSearch = searchTerm(sp.search);
 
   const user = await requireUser(cookie);
 
@@ -147,7 +151,9 @@ export default async function ClassDetailPage({
     (async (): Promise<{ roster: RosterList | null; failed: boolean }> => {
       if (!canViewRoster(user.role)) return { roster: null, failed: false };
       try {
-        const roster = await guard401(api.get<RosterList>(`/classes/${classId}/roster?page=${rosterPage}`, { cookie }));
+        const query = new URLSearchParams({ page: String(rosterPage) });
+        if (studentSearch) query.set("search", studentSearch);
+        const roster = await guard401(api.get<RosterList>(`/classes/${classId}/roster?${query}`, { cookie }));
         return { roster, failed: false };
       } catch (e) {
         unstable_rethrow(e);
@@ -289,8 +295,20 @@ export default async function ClassDetailPage({
             )}
           </section>
 
-          {roster && sessions.length > 0 && <SessionAttendancePanel sessions={sessions} roster={roster} />}
-          {roster && <ClassRoster classId={classId} roster={roster} />}
+          {roster && (
+            // The search sits close to the two lists it narrows, and apart from the sessions above.
+            <div className="space-y-3">
+              {(roster.count > 0 || studentSearch) && (
+                <div className="flex">
+                  <UrlSearchBox value={studentSearch} path={`/classes/${classId}`} label="Find a student" placeholder="Find a student by name or index number…" />
+                </div>
+              )}
+              <div className="space-y-6">
+                {sessions.length > 0 && <SessionAttendancePanel sessions={sessions} roster={roster} search={studentSearch} />}
+                <ClassRoster classId={classId} roster={roster} search={studentSearch} />
+              </div>
+            </div>
+          )}
           {rosterFailed && (
             <p role="alert" className="rounded-2xl border border-dashed border-border bg-muted/30 p-6 text-sm text-muted-foreground">
               The student list could not be loaded. Reload the page to try again.

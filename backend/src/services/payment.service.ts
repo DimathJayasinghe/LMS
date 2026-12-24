@@ -37,6 +37,7 @@ import {
 	type FinancialReportQuery,
 } from '@/schemas/payment.schema';
 import type { AuthenticatedUser } from '@/types/auth.types';
+import { studentSearchFilter } from '@/utils/student-search';
 
 interface PayhereCheckoutPayload {
 	merchant_id: string;
@@ -414,19 +415,20 @@ export const handlePayhereNotify = async (
 export const listPayments = async (
 	query: ListPaymentsQuery,
 ): Promise<PaginatedResult<PaymentSummary>> => {
-	const { page, limit, status, paymentMonth, enrollmentId, userId, courseId } = query;
+	const { page, limit, status, paymentMonth, enrollmentId, userId, courseId, search } = query;
 	const skip = (page - 1) * limit;
 
 	const enrollmentFilter: Prisma.EnrollmentWhereInput = {
 		...(userId ? { userId } : {}),
 		...(courseId ? { courseId } : {}),
+		...(search ? { user: studentSearchFilter(search) } : {}),
 	};
 
 	const where: Prisma.PaymentWhereInput = {
 		...(status ? { status } : {}),
 		...(paymentMonth ? { paymentMonth } : {}),
 		...(enrollmentId ? { enrollmentId } : {}),
-		...(userId || courseId ? { enrollment: enrollmentFilter } : {}),
+		...(Object.keys(enrollmentFilter).length > 0 ? { enrollment: enrollmentFilter } : {}),
 	};
 
 	const [data, count] = await Promise.all([

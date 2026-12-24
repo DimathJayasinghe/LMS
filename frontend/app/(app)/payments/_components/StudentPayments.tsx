@@ -9,7 +9,7 @@ import { ApiError } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import { initiatePayherePayment, startPayherePayment } from "@/lib/payhere";
 import { PayhereScript } from "@/components/custom/PayhereScript";
-import { PaymentStatusBadge } from "./PaymentStatusBadge";
+import { PaymentStatusBadge } from "@/components/custom/PaymentStatusBadge";
 import type { Enrollment, Payment, PaymentStatus } from "@/lib/types";
 
 interface Props {

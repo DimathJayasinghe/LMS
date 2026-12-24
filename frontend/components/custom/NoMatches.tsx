@@ -10,7 +10,7 @@ export function NoMatches({ message, label, href, onReset }: Props) {
     <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-10 text-center text-sm text-muted-foreground">
       <p>{message}</p>
       {href ? (
-        <Link href={href} className={action}>{label}</Link>
+        <Link href={href} scroll={false} className={action}>{label}</Link>
       ) : (
         <button type="button" onClick={onReset} className={action}>{label}</button>
       )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { filterControlClass } from "@/components/custom/filter-control";
 import { SearchBox, useAddressTerm } from "@/components/custom/SearchBox";
 import { roleLabel } from "@/lib/roles";
 import type { Role } from "@/lib/types";
@@ -15,9 +16,6 @@ interface Props {
   /** Decides what the search box promises: the owner may search email, NIC and card code; the front desk name, index number and phone. */
   viewerRole: Role;
 }
-
-const inputClass =
-  "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
 
 export function UserFilters({ search, role, status, missingDetails, roles, viewerRole }: Props) {
   const router = useRouter();
@@ -48,32 +46,34 @@ export function UserFilters({ search, role, status, missingDetails, roles, viewe
         placeholder={viewerRole === "SUPER_ADMIN" ? "Search name, email, NIC, barcode…" : "Search name, index number or phone…"}
       />
 
-      <select
-        value={role}
-        onChange={(e) => go({ role: e.target.value })}
-        aria-label="Filter by role"
-        className={inputClass}
-      >
-        <option value="all">All roles</option>
-        {roles.map((r) => (
-          <option key={r} value={r}>
-            {roleLabel(r)}
-          </option>
-        ))}
-      </select>
+      <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
+        <select
+          value={role}
+          onChange={(e) => go({ role: e.target.value })}
+          aria-label="Filter by role"
+          className={filterControlClass}
+        >
+          <option value="all">All roles</option>
+          {roles.map((r) => (
+            <option key={r} value={r}>
+              {roleLabel(r)}
+            </option>
+          ))}
+        </select>
 
-      <select
-        value={status}
-        onChange={(e) => go({ status: e.target.value })}
-        aria-label="Filter by status"
-        className={inputClass}
-      >
-        <option value="active">Active</option>
-        <option value="inactive">Inactive</option>
-        <option value="all">All</option>
-      </select>
+        <select
+          value={status}
+          onChange={(e) => go({ status: e.target.value })}
+          aria-label="Filter by status"
+          className={filterControlClass}
+        >
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="all">All</option>
+        </select>
+      </div>
 
-      <label className="flex items-center gap-2 text-sm text-muted-foreground">
+      <label className="flex items-center gap-2 text-sm text-muted-foreground pointer-coarse:min-h-11">
         <input
           type="checkbox"
           checked={missingDetails}

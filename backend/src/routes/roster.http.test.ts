@@ -73,12 +73,17 @@ describe('GET /classes/:classId/roster', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.json).toEqual({ status: 'success', data: [], count: 0, page: 1, pageSize: 100 });
-    expect(m.list).toHaveBeenCalledWith(courseId, expect.objectContaining({ role }), 2);
+    expect(m.list).toHaveBeenCalledWith(courseId, expect.objectContaining({ role }), 2, undefined);
   });
 
   it('defaults to the first page', async () => {
     await call(Role.TEACHER, `/${courseId}/roster`);
-    expect(m.list).toHaveBeenCalledWith(courseId, expect.anything(), 1);
+    expect(m.list).toHaveBeenCalledWith(courseId, expect.anything(), 1, undefined);
+  });
+
+  it('passes the student search on, tidied', async () => {
+    await call(Role.TEACHER, `/${courseId}/roster?search=%20silva%20`);
+    expect(m.list).toHaveBeenCalledWith(courseId, expect.anything(), 1, 'silva');
   });
 
   it("passes the service's refusal for a colleague's class through as 403", async () => {
@@ -88,7 +93,7 @@ describe('GET /classes/:classId/roster', () => {
     expect(response.json).toMatchObject({ status: 'error', code: 'FORBIDDEN_COURSE' });
   });
 
-  it.each(['/not-a-uuid/roster', `/${courseId}/roster?page=0`, `/${courseId}/roster?page=x`])('rejects the bad request %s', async (path) => {
+  it.each(['/not-a-uuid/roster', `/${courseId}/roster?page=0`, `/${courseId}/roster?page=x`, `/${courseId}/roster?search=${'a'.repeat(101)}`])('rejects the bad request %s', async (path) => {
     expect((await call(Role.TEACHER, path)).status).toBe(400);
     expect(m.list).not.toHaveBeenCalled();
   });

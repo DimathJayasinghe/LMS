@@ -280,6 +280,8 @@ Check order: role (`SUPER_ADMIN`, `ADMIN`, `TEACHER`; `MARKER` and `STUDENT` get
 **Query params**
 
 - `page`: 1-based, default 1. The page size is the owner's `roster.pageSize` setting (default 100), not a parameter.
+- `search`: a student's name or index number, up to 100 characters. Every word must match; `#12` means index number 12.
+  It never matches phone, email, NIC or card code, so a teacher cannot confirm a hidden field by searching for it.
 
 **Success (200)**
 
@@ -303,7 +305,7 @@ Check order: role (`SUPER_ADMIN`, `ADMIN`, `TEACHER`; `MARKER` and `STUDENT` get
 }
 ```
 
-- `count` is the number of active students in the class, not of the page.
+- `count` is the number of active students in the class (of those matching, with `search`), not of the page.
 - Exactly these keys per row and nothing else: never phone, NIC, address, email, amount, method, collector or
   concession. Adding a key is a privacy decision that needs a change to D-EXAMS-7 and D-IDENTITY-8 first.
 - `feeState` is `PAID` when the enrollment has a `SUCCESS` payment for the current Asia/Colombo billing month, else

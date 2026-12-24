@@ -1,6 +1,7 @@
 import { ClassType, PaymentStatus } from '@prisma/client';
 import { z } from 'zod';
 import { PAYMENT_MONTH_REGEX } from '@/utils/constants';
+import { searchParam } from './search.schema';
 
 const paymentMonthSchema = z
 	.string()
@@ -41,6 +42,8 @@ export const listPaymentsQuerySchema = z.object({
 	enrollmentId: z.string().uuid().optional(),
 	userId: z.string().uuid().optional(),
 	courseId: z.string().uuid().optional(),
+	/** A student's name or index number. */
+	search: searchParam,
 });
 
 export type ListPaymentsQuery = z.infer<typeof listPaymentsQuerySchema>;

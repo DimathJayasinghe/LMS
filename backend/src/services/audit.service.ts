@@ -8,6 +8,9 @@ import { prisma } from '@/config/database';
 import { logger } from '@/config/logger';
 import type { AuditLogInput } from '@/types/audit.types';
 import type { ListAuditLogsQuery } from '@/schemas/audit.schema';
+import { organizationClockForUser } from '@/services/organization-clock.service';
+import { dayRangeInTz } from '@/utils/org-time';
+import { searchWords } from '@/utils/student-search';
 
 // ─── Select shape for listing audit logs ─────────────────────
 const auditLogSelect = {
@@ -36,22 +39,36 @@ interface PaginatedAuditLogs {
  * List audit logs with pagination and optional filters.
  * Used by the admin-facing audit log endpoint.
  */
-export const listAuditLogs = async (query: ListAuditLogsQuery): Promise<PaginatedAuditLogs> => {
+/** The chosen calendar days as instants where the viewer's organization is. The "to" day is included whole. */
+const createdWithin = async ({ from, to }: ListAuditLogsQuery, viewerId: string): Promise<Prisma.DateTimeFilter | null> => {
+	if (!from && !to) return null;
+	const { timezone } = await organizationClockForUser(viewerId);
+	return {
+		...(from ? { gte: dayRangeInTz(from, timezone).start } : {}),
+		...(to ? { lt: dayRangeInTz(to, timezone).end } : {}),
+	};
+};
+
+const mentions = (word: string): Prisma.AuditLogWhereInput => ({
+	OR: [
+		{ description: { contains: word, mode: 'insensitive' } },
+		{ actor: { name: { contains: word, mode: 'insensitive' } } },
+		{ actor: { email: { contains: word, mode: 'insensitive' } } },
+	],
+});
+
+export const listAuditLogs = async (query: ListAuditLogsQuery, viewerId: string): Promise<PaginatedAuditLogs> => {
 	const skip = (query.page - 1) * query.limit;
+
+	const createdAt = await createdWithin(query, viewerId);
 
 	const where: Prisma.AuditLogWhereInput = {
 		...(query.action ? { action: query.action } : {}),
 		...(query.actorId ? { actorId: query.actorId } : {}),
 		...(query.targetType ? { targetType: query.targetType } : {}),
 		...(query.targetId ? { targetId: query.targetId } : {}),
-		...(query.from || query.to
-			? {
-					createdAt: {
-						...(query.from ? { gte: query.from } : {}),
-						...(query.to ? { lte: query.to } : {}),
-					},
-				}
-			: {}),
+		...(createdAt ? { createdAt } : {}),
+		...(query.search ? { AND: searchWords(query.search).map(mentions) } : {}),
 	};
 
 	const [data, count] = await Promise.all([

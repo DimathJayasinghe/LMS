@@ -78,3 +78,29 @@ describe("SessionAttendancePanel", () => {
     expect(screen.getByRole("textbox")).toHaveValue("x");
   });
 });
+
+describe("SessionAttendancePanel with a search", () => {
+  const walkIn = (id: string, name: string, indexNumber: number) => ({ id: `att-${id}`, userId: id, source: "QR", status: "PRESENT", user: { id, name, indexNumber } });
+  const found = { ...roster, count: 0, data: [] } as unknown as RosterList;
+  const openWith = async (search: string) => {
+    render(<SessionAttendancePanel sessions={sessions} roster={found} search={search} />);
+    await userEvent.selectOptions(screen.getByLabelText("Session"), "newer");
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    get.mockResolvedValue(answer([walkIn("s9", "Walk In", 9), walkIn("s90", "Kamala", 90)]));
+  });
+
+  it("does not let people already checked in leak past the search", async () => {
+    await openWith("9");
+    expect(await screen.findByText("Walk In")).toBeInTheDocument();
+    expect(screen.queryByText("Kamala")).not.toBeInTheDocument();
+  });
+
+  it("says the search found nobody rather than that the class is empty", async () => {
+    await openWith("zzz");
+    expect(await screen.findByText("No students match your search.")).toBeInTheDocument();
+    expect(screen.queryByText("No students are enrolled in this class yet.")).not.toBeInTheDocument();
+  });
+});
