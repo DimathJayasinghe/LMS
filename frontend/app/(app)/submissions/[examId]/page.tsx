@@ -6,10 +6,10 @@ import { ArrowLeft, Ban, FileText, Info } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ExamStatusBadge } from "@/components/features/ExamStatusBadge";
 import { ExamNotice } from "../../exams/[examId]/_components/ExamNotice";
-import { GradeSubmissionRow } from "./_components/GradeSubmissionRow";
 import { HallMarksEntry } from "./_components/HallMarksEntry";
 import { MarkerAssignmentPanel } from "./_components/MarkerAssignmentPanel";
 import { PublishResultsButton } from "./_components/PublishResultsButton";
+import { SubmissionList } from "./_components/SubmissionList";
 import { api } from "@/lib/api-server";
 import { ApiError } from "@/lib/api";
 import { examTypeLabel, formatExamWindow, getExamStatus } from "@/lib/exam";
@@ -36,7 +36,7 @@ export default async function GradeExamPage({
   const backLink = (
     <Link
       href="/submissions"
-      className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors pointer-coarse:min-h-11 hover:text-foreground"
     >
       <ArrowLeft className="size-4" aria-hidden />
       All submissions
@@ -146,20 +146,14 @@ export default async function GradeExamPage({
               message="Submissions will appear here as students complete the exam."
             />
           ) : (
-            <ul className="space-y-3">
-              {submissions!.map((submission) => (
-                <li key={submission.id}>
-                  <GradeSubmissionRow
-                    submission={submission}
-                    examType={exam.type}
-                    totalMarks={exam.totalMarks}
-                    mcqPayload={exam.mcqPayload}
-                    published={exam.isPublished}
-                    viewerRole={user.role}
-                  />
-                </li>
-              ))}
-            </ul>
+            <SubmissionList
+              submissions={submissions!}
+              examType={exam.type}
+              totalMarks={exam.totalMarks}
+              mcqPayload={exam.mcqPayload}
+              published={exam.isPublished}
+              viewerRole={user.role}
+            />
           )}
         </>
       )}
