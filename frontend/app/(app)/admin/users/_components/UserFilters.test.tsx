@@ -35,3 +35,12 @@ describe("UserFilters — what the search box promises", () => {
     expect(push).toHaveBeenCalledWith("/admin/users");
   });
 });
+
+describe("UserFilters — the search box follows the address", () => {
+  it("empties when the search is cleared from outside, such as by 'Clear filters' or Back", () => {
+    const { rerender } = render(<UserFilters {...props} search="zzz" viewerRole="ADMIN" />);
+    expect(screen.getByLabelText("Search users")).toHaveValue("zzz");
+    rerender(<UserFilters {...props} search="" viewerRole="ADMIN" />);
+    expect(screen.getByLabelText("Search users")).toHaveValue("");
+  });
+});

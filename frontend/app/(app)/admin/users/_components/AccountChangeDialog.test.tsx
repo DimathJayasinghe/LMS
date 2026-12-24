@@ -135,3 +135,19 @@ describe("hand-over", () => {
     expect(get).not.toHaveBeenCalled();
   });
 });
+
+describe("while the change is being saved", () => {
+  it("stays open, so a refusal is still seen", async () => {
+    let fail!: (reason: unknown) => void;
+    patch.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    const onClose = vi.fn();
+    const ui = userEvent.setup();
+    render(<AccountChangeDialog kind="deactivate" user={student} onClose={onClose} />);
+    await ui.click(screen.getByRole("button", { name: "Deactivate" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await ui.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    fail(new ApiError(403, "You cannot do this.", "FORBIDDEN"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("You cannot do this.");
+  });
+});

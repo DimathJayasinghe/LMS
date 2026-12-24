@@ -82,7 +82,7 @@ export function AccountChangeDialog({ kind, user, onClose, onCloseAutoFocus }: P
   const title = isRole ? `Change role of ${user.name}` : `Deactivate ${user.name}`;
 
   return (
-    <Dialog.Root open onOpenChange={(next) => { if (!next) onClose(); }}>
+    <Dialog.Root open onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content onCloseAutoFocus={onCloseAutoFocus} className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-5 shadow-lg">
@@ -112,7 +112,7 @@ export function AccountChangeDialog({ kind, user, onClose, onCloseAutoFocus }: P
             )}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="flex flex-wrap justify-end gap-2">
-              <Dialog.Close asChild><Button type="button" variant="outline">Cancel</Button></Dialog.Close>
+              <Dialog.Close asChild><Button type="button" variant="outline" disabled={busy}>Cancel</Button></Dialog.Close>
               <Button type="submit" variant={isRole ? "default" : "destructive"} disabled={busy || blocked}>
                 {needsReceiver ? (isRole ? "Hand over and change role" : "Hand over and deactivate") : isRole ? "Change role" : "Deactivate"}
               </Button>

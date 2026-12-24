@@ -77,3 +77,19 @@ describe("ReportLostDialog", () => {
     expect(screen.queryByText("7Q2M9XK4TD")).not.toBeInTheDocument();
   });
 });
+
+describe("ReportLostDialog while the request is running", () => {
+  it("stays open, so the new code cannot be lost", async () => {
+    let finish!: (value: unknown) => void;
+    post.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const { ui } = await open();
+    await ui.selectOptions(screen.getByLabelText(/what happened/i), "LOST_CARD");
+    await ui.selectOptions(screen.getByLabelText(/how did you confirm/i), "IN_PERSON_CARD");
+    await ui.click(screen.getByRole("button", { name: "Reissue card" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await ui.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    finish({ data: { user: { id: "s1", name: "Nimal", indexNumber: 7 }, barcode: "7Q2M9XK4TD" } });
+    expect(await screen.findByTestId("new-code")).toHaveTextContent("7Q2M9XK4TD");
+  });
+});

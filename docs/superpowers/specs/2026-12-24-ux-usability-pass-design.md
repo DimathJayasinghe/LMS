@@ -26,7 +26,8 @@ search with group links and plain names, Save enabled only after a change.
    session attendance panel. Each needs checking first: some lists are paged by the server, so search must be a query
    parameter there, not a filter over the current page.
 3. **Long dropdowns.** A searchable picker for class, session and student selects.
-4. **Feedback.** A shared confirm dialog for destructive actions and a shared success message.
+4. **Feedback.** A shared confirm dialog for destructive actions and a shared success message. It must also cover what
+   step 1 leaves open: after a deactivation the row leaves the list, so focus falls to the page and nothing is announced.
 
 ## Approaches considered
 - Shared parts first, then screen by screen (chosen): each fix lands everywhere and stays consistent.

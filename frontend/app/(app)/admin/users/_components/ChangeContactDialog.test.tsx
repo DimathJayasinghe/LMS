@@ -80,3 +80,21 @@ describe("ChangeContactDialog", () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("ChangeContactDialog while the number is being saved", () => {
+  it("stays open, so the list is still refreshed afterwards", async () => {
+    let finish!: (value: unknown) => void;
+    patch.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const onClose = vi.fn();
+    const ui = userEvent.setup();
+    render(<ChangeContactDialog user={student} onClose={onClose} />);
+    await ui.clear(screen.getByLabelText(/student's mobile/i));
+    await ui.selectOptions(screen.getByLabelText(/how did you confirm/i), "IN_PERSON_CARD");
+    await ui.click(screen.getByRole("button", { name: "Save numbers" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await ui.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    finish({ data: {} });
+    expect(await screen.findByText(/old number was sent a notice/)).toBeInTheDocument();
+  });
+});

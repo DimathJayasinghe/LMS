@@ -71,3 +71,19 @@ describe("InstituteCardsDialog", () => {
     expect(screen.getByText("Nugegoda")).toBeInTheDocument();
   });
 });
+
+describe("InstituteCardsDialog while a card is being retired", () => {
+  it("stays open, so a refusal is still seen", async () => {
+    get.mockResolvedValue({ data: [cards[0]], count: 1 });
+    post.mockReturnValue(new Promise(() => {}));
+    const onClose = vi.fn();
+    const ui = userEvent.setup();
+    render(<InstituteCardsDialog user={student} onClose={onClose} />);
+    await ui.selectOptions(await screen.findByLabelText(/what happened/i), "STOLEN");
+    await ui.selectOptions(screen.getByLabelText(/how did you confirm/i), "OWNER_KNOWS");
+    await ui.click(screen.getByRole("button", { name: "Retire the Nugegoda card" }));
+    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    await ui.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

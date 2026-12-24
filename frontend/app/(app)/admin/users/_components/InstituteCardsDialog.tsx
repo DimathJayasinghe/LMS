@@ -66,7 +66,7 @@ export function InstituteCardsDialog({ user, onClose, onCloseAutoFocus }: { user
   }
 
   return (
-    <Dialog.Root open onOpenChange={(next) => { if (!next) onClose(); }}>
+    <Dialog.Root open onOpenChange={(next) => { if (!next && busyId === null) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content onCloseAutoFocus={onCloseAutoFocus} className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-5 shadow-lg">
@@ -115,7 +115,7 @@ export function InstituteCardsDialog({ user, onClose, onCloseAutoFocus }: { user
               </>
             )}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <div className="flex justify-end"><Dialog.Close asChild><Button type="button">Done</Button></Dialog.Close></div>
+            <div className="flex justify-end"><Dialog.Close asChild><Button type="button" disabled={busyId !== null}>Done</Button></Dialog.Close></div>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
