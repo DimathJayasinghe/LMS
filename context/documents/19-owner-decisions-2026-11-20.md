@@ -304,7 +304,7 @@
 
 **Reversibility:** Fully by settings; snapshot columns additive nullable.
 
-**Status (2026-12-24, Wave 1b Task 11, #<pr>):** the scan window, the `LATE` status, the owner override with an audited reason and the `late` flag in the scan answer are built (four settings: `attendance.scan.opensBeforeStartMinutes`, `lateAfterStartMinutes`, `closesAfterEndMinutes`, `autoMode`).
+**Status (2026-12-24, Wave 1b Task 11, #142):** the scan window, the `LATE` status, the owner override with an audited reason and the `late` flag in the scan answer are built (four settings: `attendance.scan.opensBeforeStartMinutes`, `lateAfterStartMinutes`, `closesAfterEndMinutes`, `autoMode`).
 
 **Wave 1 implementation (#115, unreleased):** the warning half is built: `scan-context.service.ts` derives the enrollment state (active PHYSICAL enrollment = ENROLLED, ONLINE only = MODE_MISMATCH, none = NOT_ENROLLED), the fee state through `isStudentCovered` on that enrollment, and the two policies; the scan returns `context` and snapshots `enrollmentStateAtScan`, `paidAtScan` and `instituteId` on the first scan only; manual mark records the same snapshot and never refuses. The scan window, `late`, student-centric auto mode and `recordAttendance` are Wave 1b. The single Attendance migration (status, mark/void columns, durationSeconds, instituteId, `VIDEO`) ships with it.
 
@@ -1116,7 +1116,7 @@
 
 **Reversibility:** Yes. A toggle.
 
-**Status (2026-12-24, Wave 1b Task 11, #<pr>):** auto mode is built: the scanner resolves the student, then their one open session at the branch, with the choice and no-session answers above. Until Wave 2 puts a branch on the session (T12) and a home branch on the course, a session is "at the branch" only through its timetable slot's institute (online or not), so sessions without a slot or whose slot has no institute are reached by choosing the session by hand. The branch default is the last branch used on the desk (browser storage); `User.homeInstituteId` arrives with Task 13.
+**Status (2026-12-24, Wave 1b Task 11, #142):** auto mode is built: the scanner resolves the student, then their one open session at the branch, with the choice and no-session answers above. Until Wave 2 puts a branch on the session (T12) and a home branch on the course, a session is "at the branch" only through its timetable slot's institute (online or not), so sessions without a slot or whose slot has no institute are reached by choosing the session by hand. The branch default is the last branch used on the desk (browser storage); `User.homeInstituteId` arrives with Task 13.
 
 **Code impact:** scanBarcode accepts instituteId and optional sessionId; resolve sessions by enrollment, window and branch; scanner UI picker and toggle. Size M. Tests: one, two and zero matching sessions, manual override, other branch.
 
