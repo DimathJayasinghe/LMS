@@ -49,7 +49,7 @@ export function ScanResultCard({ context, classId }: { context: ScanContext; cla
         {warnings.includes("FEE_IN_GRACE") && <p className="font-medium">{month} fee not paid yet. In grace until {graceDate}.</p>}
         {warnings.includes("FEE_UNPAID") && <p className="font-medium">{month} fee is not paid.</p>}
         {context.paidThisMonth && <p className="font-medium">Paid for {month}</p>}
-        {owes && <Link href="/payments" className="inline-block font-medium underline">Collect payment</Link>}
+        {owes && <Link href="/payments/collect" className="inline-block font-medium underline">Collect payment</Link>}
       </div>
     </div>
   );

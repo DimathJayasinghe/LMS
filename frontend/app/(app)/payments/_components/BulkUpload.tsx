@@ -56,9 +56,8 @@ export function BulkUpload() {
 
   return (
     <section className="rounded-2xl border border-border bg-card p-4">
-      <h2 className="text-sm font-semibold text-foreground">Bulk upload</h2>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Records fees paid outside the system. Upload an .xlsx with columns: <code>enrollmentId</code> or{" "}
+      <p className="text-sm text-muted-foreground">
+        Upload an .xlsx with columns: <code>enrollmentId</code> or{" "}
         <code>indexNumber + courseId + classType</code>, plus <code>paymentMonth</code> (YYYY-MM), optional{" "}
         <code>amount</code> and <code>note</code>. An amount must equal the course fee, a month that is already paid is never
         changed, and one bad row stops the whole file. The file is checked first; nothing is saved until you apply it.

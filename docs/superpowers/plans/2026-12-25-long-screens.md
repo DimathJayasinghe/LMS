@@ -17,8 +17,8 @@ Spec: `docs/superpowers/specs/2026-12-24-ux-usability-pass-design.md`, step 5.
 
 ## Pull request F: split the payments page
 
-- [ ] `/payments/collect` (today's cash and collecting) and `/payments/bulk-upload` (owner), linked from the header.
-      Each checks the role and shows a load error.
+- [x] `/payments/collect` (today's cash and collecting) and `/payments/bulk-upload` (owner), linked from the header.
+      Each checks the role. Collecting stays usable when the cash total or the branches cannot be read.
 
 ## Later
 

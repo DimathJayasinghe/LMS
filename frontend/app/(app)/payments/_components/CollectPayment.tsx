@@ -171,13 +171,6 @@ export function CollectPayment({ timezone, institutes = [] }: { timezone: string
 
   return (
     <section className="space-y-4 rounded-2xl border border-border bg-card p-4 print:border-none">
-      <div className="print:hidden">
-        <h2 className="text-sm font-semibold text-foreground">Collect payment</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Find a student by name/index or scan their barcode.
-        </p>
-      </div>
-
       <CollectionBranch institutes={institutes} value={branchId} onChange={setBranchId} />
 
       <div className="print:hidden">
