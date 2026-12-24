@@ -64,7 +64,7 @@ export interface ExistingDecision {
 }
 
 /** The last staff decision on the row: the void if it is voided, else the mark. */
-export const lastDeciderRole = (row: Omit<ExistingDecision, 'id' | 'status'> & { id: string }): Role | null => (row.voided ? row.voidedByRole : row.markedByRole);
+export const lastDeciderRole = (row: Omit<ExistingDecision, 'status'>): Role | null => (row.voided ? row.voidedByRole : row.markedByRole);
 
 const later = (a: Date, b: Date): Date => (a.getTime() >= b.getTime() ? a : b);
 
