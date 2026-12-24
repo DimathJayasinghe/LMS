@@ -180,6 +180,11 @@ describe('reconcileZoomAttendance', () => {
     expect(transaction).toHaveBeenCalledTimes(2);
   });
 
+  it('counts a row staff voided as already recorded: it is not read with a voided filter, so reconciliation never recreates it', async () => {
+    await previewZoomAttendance('session-1', actor);
+    expect(attendanceFindMany).toHaveBeenCalledWith({ where: { classSessionId: 'session-1' }, select: { userId: true } });
+  });
+
   it('does not put the organization in the preview the controller returns', async () => {
     const result = await previewZoomAttendance('session-1', actor);
     expect(result).not.toHaveProperty('organizationId');

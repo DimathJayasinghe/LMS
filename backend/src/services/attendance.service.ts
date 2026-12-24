@@ -7,6 +7,7 @@ import { assertCourseAccess } from '@/services/class.service';
 import { assertStudentContentAccess } from '@/services/access.service';
 import { resolveStudentByCode } from '@/services/scan-code.service';
 import { recordAttendance } from '@/services/attendance-writer.service';
+import { ensureClassSessionExists } from '@/services/attendance-session.service';
 import { assertScanAllowed, evaluateScan, type ScanContext } from '@/services/scan-context.service';
 import { assertMayOverrideWindow, gateScanWindow, readScanPolicy } from '@/services/scan-window.service';
 import { resolveOpenSessionForStudent, type ScanSession } from '@/services/scan-session-resolver.service';
@@ -14,10 +15,10 @@ import { logInTransaction } from '@/services/audit.service';
 import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import type { AuthenticatedUser } from '@/types/auth.types';
 import type { AuditContext } from '@/types/audit.types';
-import type { ScanBarcodeInput, ManualAttendanceInput, AttendanceQuery } from '@/schemas/attendance.schema';
+import type { ScanBarcodeInput, AttendanceQuery } from '@/schemas/attendance.schema';
 
 // ─── Return type for attendance records ──────────────────────
-interface AttendanceRecord {
+export interface AttendanceRecord {
   id: string;
   source: AttendanceSource;
   scannedAt: Date;
@@ -38,6 +39,7 @@ type AttendanceHistoryRecord = Omit<AttendanceRecord, 'user'> & {
 const attendanceSelect = {
   id: true,
   source: true,
+  status: true,
   scannedAt: true,
   lastSeenAt: true,
   userId: true,
@@ -53,7 +55,7 @@ const attendanceStudentViewSelect = {
   classSession: { select: { id: true, title: true, date: true, courseId: true } },
 } satisfies Prisma.AttendanceSelect;
 
-const attendanceWithRelationsSelect = {
+export const attendanceWithRelationsSelect = {
   ...attendanceSelect,
   // Whose attendance it is, nothing more: contact details and the card code are not part of an attendance list.
   user: { select: { id: true, name: true, indexNumber: true } },
@@ -83,31 +85,6 @@ export type ScanResult = {
 };
 
 // ─── Helpers ─────────────────────────────────────────────────
-
-const ensureClassSessionExists = async (
-  sessionId: string,
-): Promise<ScanSession & { deletedAt: Date | null; timetableSlot: { instituteId: string | null } | null }> => {
-  const found = await prisma.classSession.findUnique({
-    where: { id: sessionId },
-    select: {
-      id: true,
-      title: true,
-      courseId: true,
-      date: true,
-      durationMinutes: true,
-      deletedAt: true,
-      timetableSlot: { select: { instituteId: true } },
-      course: { select: { name: true, organizationId: true } },
-    },
-  });
-
-  if (!found || found.deletedAt) {
-    throw new AppError('CLASS_SESSION_NOT_FOUND', 404, 'Class session not found or has been deleted.');
-  }
-
-  const { course, ...rest } = found;
-  return { ...rest, courseName: course.name, organizationId: course.organizationId ?? DEFAULT_ORGANIZATION_ID };
-};
 
 // ─── Barcode Scan ────────────────────────────────────────────
 // The front desk or the owner scans a student's code at the physical entrance. Without a chosen session (auto mode, D-OPS-3)
@@ -189,7 +166,7 @@ export const scanBarcode = async (input: ScanBarcodeInput, actor: AuthenticatedU
   return {
     attendance,
     // A voided row is not reinstated by a scan, so the door must not say it was recorded.
-    outcome: voidedAt ? 'VOIDED' : written === 'STAFF_EDITED' ? 'REFRESHED' : written,
+    outcome: voidedAt ? 'VOIDED' : written === 'STAFF_EDITED' || written === 'REINSTATED' ? 'REFRESHED' : written,
     context: {
       ...context,
       // The row's own status, not this scan's time: a repeat scan after the late mark must not make an on-time row look late.
@@ -252,52 +229,6 @@ export const handleZoomWebhook = async (
       context: { actorId: student.id, actorRole: Role.STUDENT },
     });
     return tx.attendance.findUniqueOrThrow({ where: { id }, select: attendanceSelect });
-  });
-};
-
-// ─── Manual Attendance ───────────────────────────────────────
-// Admin can manually mark a student as present (e.g., reconciliation)
-
-export const markManualAttendance = async (input: ManualAttendanceInput, actor: AuthenticatedUser, auditContext: AuditContext): Promise<AttendanceRecord> => {
-  // Re-checked here as well as at the route: who may write what is decided where the row is written.
-  if (actor.role !== Role.SUPER_ADMIN && actor.role !== Role.ADMIN) {
-    throw new AppError('FORBIDDEN', 403, 'Only the front desk or the owner can mark attendance by hand.');
-  }
-  const session = await ensureClassSessionExists(input.classSessionId);
-
-  const student = await prisma.user.findUnique({
-    where: { id: input.userId },
-    select: { id: true, deletedAt: true, role: true },
-  });
-
-  if (!student) {
-    throw new AppError('USER_NOT_FOUND', 404, 'Student not found.');
-  }
-
-  if (student.deletedAt) {
-    throw new AppError('STUDENT_DEACTIVATED', 403, 'This student account has been deactivated.');
-  }
-
-  if (student.role !== Role.STUDENT) {
-    throw new AppError('INVALID_ROLE_FOR_ATTENDANCE', 400, 'Attendance can only be marked for students.');
-  }
-
-  // A staff mark is never refused for enrollment or fees; the state is only recorded, as at the door.
-  const now = await getNow(session.organizationId);
-  const { context } = await evaluateScan({ studentId: input.userId, courseId: session.courseId, organizationId: session.organizationId, now });
-
-  return prisma.$transaction(async (tx) => {
-    const { id } = await recordAttendance(tx, {
-      userId: input.userId,
-      classSessionId: input.classSessionId,
-      organizationId: session.organizationId,
-      source: AttendanceSource.MANUAL,
-      at: now,
-      context: auditContext,
-      staff: { markedById: actor.userId, status: AttendanceStatus.PRESENT },
-      snapshot: { enrollmentStateAtScan: context.enrollmentState, paidAtScan: context.paidThisMonth },
-    });
-    return tx.attendance.findUniqueOrThrow({ where: { id }, select: attendanceWithRelationsSelect });
   });
 };
 

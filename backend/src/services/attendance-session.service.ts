@@ -1,0 +1,30 @@
+import { prisma } from '@/config/database';
+import { AppError } from '@/utils/app-error';
+import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import type { ScanSession } from '@/services/scan-session-resolver.service';
+
+/** A live class session with what every attendance write needs: its course, organization, start and length, and its branch (via the slot). */
+export type AttendanceSession = ScanSession & { deletedAt: Date | null; timetableSlot: { instituteId: string | null } | null };
+
+export const ensureClassSessionExists = async (sessionId: string): Promise<AttendanceSession> => {
+  const found = await prisma.classSession.findUnique({
+    where: { id: sessionId },
+    select: {
+      id: true,
+      title: true,
+      courseId: true,
+      date: true,
+      durationMinutes: true,
+      deletedAt: true,
+      timetableSlot: { select: { instituteId: true } },
+      course: { select: { name: true, organizationId: true } },
+    },
+  });
+
+  if (!found || found.deletedAt) {
+    throw new AppError('CLASS_SESSION_NOT_FOUND', 404, 'Class session not found or has been deleted.');
+  }
+
+  const { course, ...rest } = found;
+  return { ...rest, courseName: course.name, organizationId: course.organizationId ?? DEFAULT_ORGANIZATION_ID };
+};

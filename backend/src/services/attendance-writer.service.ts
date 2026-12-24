@@ -1,4 +1,5 @@
-import { AttendanceSource, AttendanceStatus, type EnrollmentScanState, type Prisma } from '@prisma/client';
+import { AttendanceSource, AttendanceStatus, type EnrollmentScanState, type Prisma, type Role } from '@prisma/client';
+import { AppError } from '@/utils/app-error';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
 import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import { logInTransaction } from '@/services/audit.service';
@@ -9,7 +10,8 @@ import type { AuditContext } from '@/types/audit.types';
  * sources the entrance scan beats the live join, which beats a recording watch: a weaker source never replaces a stronger one and
  * only refreshes `lastSeenAt`. A row staff have touched (`markedById`) is locked against every automatic writer, and a staff edit
  * changes the status and the marker but never the original source (the audit row holds the history). An automatic write onto a
- * voided row never reinstates it. A record is written under a per-student-and-session lock with its audit row, so a race between a
+ * voided row never reinstates it; a staff mark does, with its own audit row, and a void is a write too (`voidAttendanceRow`), so
+ * this module is the only one that changes an Attendance row. A record is written under a per-student-and-session lock with its audit row, so a race between a
  * scan and a Zoom join settles to one row and a failed audit write undoes the attendance write.
  */
 export const SOURCE_RANK: Record<AttendanceSource, number> = {
@@ -38,14 +40,30 @@ export interface RecordAttendanceInput {
    * A refresh never changes the status.
    */
   status?: AttendanceStatus;
-  /** Present only for a staff mark: who marked it and the status they chose. */
-  staff?: { markedById: string; status: AttendanceStatus };
+  /**
+   * Present only for a staff mark: who marked it and the status they chose. `guard` runs on the row that is already there, under
+   * the lock and in the same transaction, so a rule about the previous decision cannot be raced; it throws to refuse.
+   */
+  staff?: { markedById: string; status: AttendanceStatus; guard?: (row: ExistingDecision) => void };
   instituteId?: string;
   /** The enrollment and fee state at the first scan; kept on later writes. */
   snapshot?: { enrollmentStateAtScan: EnrollmentScanState; paidAtScan: boolean };
 }
 
-export type RecordOutcome = 'CREATED' | 'REPLACED' | 'REFRESHED' | 'STAFF_EDITED';
+export type RecordOutcome = 'CREATED' | 'REPLACED' | 'REFRESHED' | 'STAFF_EDITED' | 'REINSTATED';
+
+/** What an existing row says about who last decided it, for a guard to judge. */
+export interface ExistingDecision {
+  id: string;
+  voided: boolean;
+  /** The role of whoever marked it, or null for an automatic row or a marker who is gone. */
+  markedByRole: Role | null;
+  /** The role of whoever voided it, or null. */
+  voidedByRole: Role | null;
+}
+
+/** The last staff decision on the row: the void if it is voided, else the mark. */
+export const lastDeciderRole = (row: ExistingDecision): Role | null => (row.voided ? row.voidedByRole : row.markedByRole);
 
 const later = (a: Date, b: Date): Date => (a.getTime() >= b.getTime() ? a : b);
 
@@ -59,7 +77,10 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
   const key = { userId_classSessionId: { userId: input.userId, classSessionId: input.classSessionId } };
   const existing = await tx.attendance.findUnique({
     where: key,
-    select: { id: true, source: true, markedById: true, voidedAt: true, status: true, lastSeenAt: true },
+    select: {
+      id: true, source: true, markedById: true, voidedAt: true, status: true, lastSeenAt: true,
+      markedBy: { select: { role: true } }, voidedBy: { select: { role: true } },
+    },
   });
 
   const audit = (id: string, action: string, description: string, metadata: Record<string, string>): Promise<void> =>
@@ -97,12 +118,25 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
   const lastSeenAt = later(input.at, existing.lastSeenAt);
 
   if (input.staff) {
+    input.staff.guard?.({ id: existing.id, voided: existing.voidedAt !== null, markedByRole: existing.markedBy?.role ?? null, voidedByRole: existing.voidedBy?.role ?? null });
+    // A staff mark on a voided row brings it back; the original source is kept either way.
+    const reinstating = existing.voidedAt !== null;
     await tx.attendance.update({
       where: { id: existing.id },
-      data: { status: input.staff.status, markedById: input.staff.markedById, lastSeenAt },
+      data: {
+        status: input.staff.status,
+        markedById: input.staff.markedById,
+        lastSeenAt,
+        ...(reinstating ? { voidedAt: null, voidedById: null, voidReason: null } : {}),
+      },
     });
-    await audit(existing.id, AUDIT_ACTION.ATTENDANCE_STAFF_MARKED, 'Attendance marked by staff', { source: existing.source, previousStatus: existing.status, status: input.staff.status });
-    return { id: existing.id, outcome: 'STAFF_EDITED' };
+    await audit(
+      existing.id,
+      reinstating ? AUDIT_ACTION.ATTENDANCE_REINSTATED : AUDIT_ACTION.ATTENDANCE_STAFF_MARKED,
+      reinstating ? 'Voided attendance reinstated by staff' : 'Attendance marked by staff',
+      { source: existing.source, previousStatus: existing.status, status: input.staff.status },
+    );
+    return { id: existing.id, outcome: reinstating ? 'REINSTATED' : 'STAFF_EDITED' };
   }
 
   // A MANUAL row is staff-owned even when the marker is missing: rows made before `markedById` existed carry only the source.
@@ -131,4 +165,46 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
     status: input.status ?? existing.status,
   });
   return { id: existing.id, outcome: 'REPLACED' };
+};
+
+export interface VoidAttendanceInput {
+  attendanceId: string;
+  actorId: string;
+  /** Why the row is being voided (already checked against the owner's minimum length). */
+  reason: string;
+  context: AuditContext;
+  /** Runs on the row under the lock, before anything changes; throws to refuse (a lower role may not undo a higher one). */
+  guard?: (row: ExistingDecision) => void;
+}
+
+/**
+ * Voids a row: it stays in the table with who, when and why, and drops out of every list, count and reconciliation. Taken under
+ * the same per-student-and-session lock as every other write, so a void cannot race a scan or a mark. Voiding twice changes
+ * nothing and says so (`ALREADY_VOIDED`), keeping the first reason.
+ */
+export const voidAttendanceRow = async (tx: Prisma.TransactionClient, input: VoidAttendanceInput): Promise<{ id: string; outcome: 'VOIDED' | 'ALREADY_VOIDED' }> => {
+  const peek = await tx.attendance.findUnique({ where: { id: input.attendanceId }, select: { userId: true, classSessionId: true, organizationId: true } });
+  if (!peek) throw new AppError('ATTENDANCE_NOT_FOUND', 404, 'Attendance record not found.');
+  const organizationId = peek.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  await withAdvisoryLock(tx, 'attendance', organizationId, `${peek.userId}:${peek.classSessionId}`);
+
+  const row = await tx.attendance.findUnique({
+    where: { id: input.attendanceId },
+    select: { id: true, status: true, source: true, voidedAt: true, markedBy: { select: { role: true } }, voidedBy: { select: { role: true } } },
+  });
+  if (!row) throw new AppError('ATTENDANCE_NOT_FOUND', 404, 'Attendance record not found.');
+  input.guard?.({ id: row.id, voided: row.voidedAt !== null, markedByRole: row.markedBy?.role ?? null, voidedByRole: row.voidedBy?.role ?? null });
+  if (row.voidedAt) return { id: row.id, outcome: 'ALREADY_VOIDED' };
+
+  await tx.attendance.update({ where: { id: row.id }, data: { voidedAt: new Date(), voidedById: input.actorId, voidReason: input.reason } });
+  await logInTransaction(tx, {
+    action: AUDIT_ACTION.ATTENDANCE_VOIDED,
+    description: 'Attendance voided by staff',
+    targetType: 'Attendance',
+    targetId: row.id,
+    organizationId,
+    metadata: { userId: peek.userId, classSessionId: peek.classSessionId, reason: input.reason, source: row.source, status: row.status },
+    context: input.context,
+  });
+  return { id: row.id, outcome: 'VOIDED' };
 };

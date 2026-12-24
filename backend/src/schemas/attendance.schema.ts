@@ -41,12 +41,25 @@ export type ZoomWebhookPayload = z.infer<typeof zoomWebhookPayloadSchema>;
 
 // ─── Manual Attendance ───────────────────────────────────────
 // Admin/Super Admin can manually mark attendance for a student
+// A mark is PRESENT unless the staff member says LATE or EXCUSED; who may set which, and for how long, is the correction policy.
 export const manualAttendanceSchema = z.object({
   userId: z.string().uuid('Invalid user ID.'),
   classSessionId: z.string().uuid('Invalid class session ID.'),
+  status: z.enum(['PRESENT', 'LATE', 'EXCUSED']).optional(),
 });
 
 export type ManualAttendanceInput = z.infer<typeof manualAttendanceSchema>;
+
+// The minimum reason length is the owner's setting (checked in the service, 422); the schema only bounds it.
+export const voidAttendanceSchema = z.object({
+  reason: z.string().trim().min(1, 'Give a reason.').max(300),
+});
+
+export type VoidAttendanceInput = z.infer<typeof voidAttendanceSchema>;
+
+export const attendanceIdParamSchema = z.object({
+  id: z.string().uuid('Invalid attendance ID.'),
+});
 
 // ─── Video Attendance ────────────────────────────────────────
 // Attendance logged when a student watches a recorded video
