@@ -3,15 +3,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, unstable_rethrow } from "next/navigation";
-import {
-  ArrowLeft,
-  Building2,
-  Clock,
-  FileText,
-  Hourglass,
-  Info,
-  Lock,
-} from "lucide-react";
+import { Building2, Clock, FileText, Hourglass, Info, Lock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ExamStatusBadge } from "@/components/features/ExamStatusBadge";
 import { ExamSit } from "./_components/ExamSit";
@@ -22,6 +14,7 @@ import { api } from "@/lib/api-server";
 import { ApiError } from "@/lib/api";
 import { examTypeLabel, formatExamWindow, getExamStatus, hallMessage, studentExamView } from "@/lib/exam";
 import type { ApiList, ApiSuccess, Course, ExamDetail, MySubmission } from "@/lib/types";
+import { BackLink } from "@/components/custom/BackLink";
 
 const opensAtFmt = new Intl.DateTimeFormat("en-LK", {
   dateStyle: "medium",
@@ -40,13 +33,7 @@ export default async function ExamDetailPage({
   const user = await requireUser(cookie);
 
   const backLink = (
-    <Link
-      href="/exams"
-      className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-    >
-      <ArrowLeft className="size-4" aria-hidden />
-      All exams
-    </Link>
+    <BackLink href="/exams">All exams</BackLink>
   );
 
   // Fetch the exam. Non-enrolled students get 403 NOT_ENROLLED → enrollment gate.

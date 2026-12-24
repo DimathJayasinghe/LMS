@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { DateFilter } from "@/components/custom/DateFilter";
 
 /**
  * Month selector for the report. Pushes `?month=YYYY-MM` so the page
@@ -12,16 +13,12 @@ export function MonthPicker({ month, current }: { month: string; current: string
   return (
     <label className="flex items-center gap-2 text-sm text-muted-foreground">
       Month
-      <input
+      <DateFilter
         type="month"
         value={month}
-        max={current}
-        onChange={(e) => {
-          const v = e.target.value;
-          router.push(v && v !== current ? `/admin/reports?month=${v}` : "/admin/reports");
-        }}
-        aria-label="Report month"
-        className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
+        label="Report month"
+        className="text-foreground"
+        onApply={(next) => router.push(next && next !== current ? `/admin/reports?month=${next}` : "/admin/reports")}
       />
     </label>
   );

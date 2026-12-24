@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/custom/PageHeader";
 import { CourseForm } from "../_components/CourseForm";
 import { api } from "@/lib/api-server";
 import type { AcademicStaff, ApiList, Subject, SubjectTeacherAssignment } from "@/lib/types";
+import { BackLink } from "@/components/custom/BackLink";
 
 export default async function NewClassPage() {
   const cookie = (await cookies()).toString();
@@ -30,6 +31,7 @@ export default async function NewClassPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
+      <BackLink href="/classes">All classes</BackLink>
       <PageHeader title="New class" description="Create a class inside one of your assigned subjects." />
       <CourseForm viewerRole={viewer.role} subjects={subjects} teachers={teachers} allowedTeacherIdsBySubject={allowedTeacherIdsBySubject} />
     </div>

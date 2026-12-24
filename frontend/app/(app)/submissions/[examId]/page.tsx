@@ -1,8 +1,7 @@
 import { guard401, requireUser } from "@/lib/session";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
-import { ArrowLeft, Ban, FileText, Info } from "lucide-react";
+import { Ban, FileText, Info } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ExamStatusBadge } from "@/components/features/ExamStatusBadge";
 import { ExamNotice } from "../../exams/[examId]/_components/ExamNotice";
@@ -13,6 +12,7 @@ import { SubmissionList } from "./_components/SubmissionList";
 import { api } from "@/lib/api-server";
 import { ApiError } from "@/lib/api";
 import { examTypeLabel, formatExamWindow, getExamStatus } from "@/lib/exam";
+import { BackLink } from "@/components/custom/BackLink";
 import type {
   AcademicStaff,
   ApiList,
@@ -34,13 +34,7 @@ export default async function GradeExamPage({
   if (user.role === "STUDENT") redirect("/exams");
 
   const backLink = (
-    <Link
-      href="/submissions"
-      className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors pointer-coarse:min-h-11 hover:text-foreground"
-    >
-      <ArrowLeft className="size-4" aria-hidden />
-      All submissions
-    </Link>
+    <BackLink href="/submissions">All submissions</BackLink>
   );
 
   let exam: ExamDetail;

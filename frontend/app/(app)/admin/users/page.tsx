@@ -1,8 +1,6 @@
 import { guard401, requireUser } from "@/lib/session";
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
-import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { UserFilters } from "./_components/UserFilters";
 import { GenerateMissingCodesDialog } from "./_components/GenerateMissingCodesDialog";
@@ -13,6 +11,7 @@ import { OrphanedClassesCard } from "./_components/OrphanedClassesCard";
 import { api } from "@/lib/api-server";
 import type { AcademicStaff, ApiList, OrphanedClassGroup, Role, UserListRow } from "@/lib/types";
 import { searchTerm } from "@/lib/search";
+import { Pager } from "@/components/custom/Pager";
 
 export const metadata = { title: "Users · LMS" };
 
@@ -93,34 +92,12 @@ export default async function UsersPage({
 
       <UserFilters search={term} role={role ?? "all"} status={status} missingDetails={missingDetails} roles={ROLES} viewerRole={viewer.role} />
 
-      <UsersTable users={res.data} viewerId={viewer.id} viewerRole={viewer.role} />
+      <div id="user-list" className="scroll-mt-20">
+        <UsersTable users={res.data} viewerId={viewer.id} viewerRole={viewer.role} />
+      </div>
 
       {total > 0 && (
-        <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
-          <span>
-            {total} user{total === 1 ? "" : "s"} · page {page} of {totalPages}
-          </span>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <Link
-                href={pageHref(page - 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
-              >
-                <ChevronLeft className="size-4" aria-hidden />
-                Prev
-              </Link>
-            )}
-            {page < totalPages && (
-              <Link
-                href={pageHref(page + 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
-              >
-                Next
-                <ChevronRight className="size-4" aria-hidden />
-              </Link>
-            )}
-          </div>
-        </div>
+        <Pager label="User pages" page={page} pages={totalPages} count={`${total} user${total === 1 ? "" : "s"}`} href={pageHref} anchor="user-list" />
       )}
     </div>
   );

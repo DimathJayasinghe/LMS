@@ -1,13 +1,13 @@
 import { guard401, requireUser } from "@/lib/session";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, unstable_rethrow } from "next/navigation";
-import { ArrowLeft, CalendarDays, Clock, Info } from "lucide-react";
+import { CalendarDays, Clock, Info } from "lucide-react";
 import { VideoPlayer } from "@/components/features/VideoPlayer";
 import { api } from "@/lib/api-server";
 import { ApiError } from "@/lib/api";
 import { formatDuration } from "@/lib/video";
 import type { ApiSuccess, VideoRecording } from "@/lib/types";
+import { BackLink } from "@/components/custom/BackLink";
 
 const sessionDateFmt = new Intl.DateTimeFormat("en-LK", {
   dateStyle: "medium",
@@ -33,13 +33,7 @@ export default async function VideoPage({
     if (e instanceof ApiError && e.status === 403) {
       return (
         <div className="mx-auto max-w-4xl">
-          <Link
-            href={`/classes/${classId}`}
-            className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="size-4" aria-hidden />
-            Back to class
-          </Link>
+          <BackLink href={`/classes/${classId}`}>Back to class</BackLink>
           <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-6 text-sm text-muted-foreground">
             Recordings are available to students enrolled in this class and the class teacher.
           </div>
@@ -54,13 +48,7 @@ export default async function VideoPage({
 
   return (
     <div className="mx-auto max-w-4xl">
-      <Link
-        href={`/classes/${classId}`}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        Back to class
-      </Link>
+      <BackLink href={`/classes/${classId}`}>Back to class</BackLink>
 
       <VideoPlayer videoId={video.id} courseId={classId} classSessionId={video.classSessionId} />
 

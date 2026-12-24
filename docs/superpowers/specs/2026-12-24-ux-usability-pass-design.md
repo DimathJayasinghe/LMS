@@ -55,3 +55,31 @@ than a reminder reaches), and the long audit action list (step 3).
 
 ## Not doing
 No new colours or brand change, no dark mode, no change to what any role may do.
+
+## Step 5 (added 2026-12-25): long lists must not bury what follows
+
+Owner request: a section with many records pushes the next section far down, which is bad on every screen; page it or give it
+its own page with a back button; keep the whole product consistent. The owner left the choice of pattern to us.
+
+### Approaches
+
+1. **Page every list in place.** Smallest change. The class page would still stack sessions, attendance, students and
+   recordings, so reaching the last one still means a long scroll.
+2. **Tabs.** Good for views of one record, but the app has no tabs and many pages with a back link; it would add a second
+   way of doing the same thing.
+3. **Own page with a back link, short preview on the parent.** **Chosen.** It is the pattern the app already uses.
+
+### Rules (copied into `context/frontend/05-ux-principles.md`)
+
+- A screen has at most one list that can grow without limit, and that list comes last.
+- Another such list shows at most 5 rows and "View all (n)", which opens its own page.
+- A second task (a form) gets its own page, linked from the header.
+- Lists show 20 rows a page. One `Pager` and one `BackLink` component do this everywhere.
+
+### Work
+
+- **Shared pieces:** `Pager` and `BackLink` replace the hand-written copies.
+- **Class page:** students, attendance, sessions and recordings get their own pages.
+- **Payments:** collecting and bulk upload get their own pages.
+- **Attendance:** the checked-in people who are not on the current page of students go in a closed section, so they do not
+  repeat in full on every page. The default `roster.pageSize` goes from 100 to 20 (owner decision, doc 19).

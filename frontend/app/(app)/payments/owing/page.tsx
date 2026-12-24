@@ -1,12 +1,12 @@
 import { guard401, requireUser } from "@/lib/session";
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
-import Link from "next/link";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { OutstandingTable } from "../_components/OutstandingTable";
 import { api } from "@/lib/api-server";
 import { currentPaymentMonth } from "@/lib/payhere";
 import type { ApiList, Course, OutstandingRow } from "@/lib/types";
+import { BackLink } from "@/components/custom/BackLink";
 
 export const metadata = { title: "Who owes · LMS" };
 
@@ -46,10 +46,10 @@ export default async function OwingPage({
 
   return (
     <div className="mx-auto max-w-6xl">
+      <BackLink href="/payments">All payments</BackLink>
       <PageHeader
         title="Who owes"
         description="Students with no paid fee for the month. Reminders start after the grace days."
-        action={<Link href="/payments" className="text-sm text-muted-foreground underline-offset-2 hover:underline">Back to payments</Link>}
       />
       <OutstandingTable
         rows={list.data}

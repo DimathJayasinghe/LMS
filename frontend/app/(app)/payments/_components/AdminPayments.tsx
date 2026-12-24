@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { NoMatches } from "@/components/custom/NoMatches";
 import { formatCurrency } from "@/lib/utils";
 import { BulkUpload } from "./BulkUpload";
@@ -13,6 +12,7 @@ import { PaymentsTable, type PaymentPanel } from "./PaymentsTable";
 import { TodaysCash } from "./TodaysCash";
 import type { CashSummary } from "@/lib/cash";
 import type { Payment, PaymentStatus, PaymentSummary } from "@/lib/types";
+import { Pager } from "@/components/custom/Pager";
 
 interface Props {
   payments: Payment[];
@@ -51,12 +51,12 @@ export function AdminPayments({
   institutes = [],
   todaysCash = null,
 }: Props) {
-  const [open, setOpen] = useState<{ panel: PaymentPanel; payment: Payment } | null>(null);
+  const [open, setOpen] = useState<{ panel: PaymentPanel; payment: Payment; list: string } | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
 
   const openPanel = (panel: PaymentPanel, payment: Payment, button: HTMLElement): void => {
     trigger.current = button;
-    setOpen({ panel, payment });
+    setOpen({ panel, payment, list });
   };
   const closePanel = (): void => {
     setOpen(null);
@@ -64,6 +64,9 @@ export function AdminPayments({
   };
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const list = `${month}|${status}|${search}|${page}`;
+  // Moving to another page or filter leaves the panel behind with the list it belonged to.
+  const shown = open?.list === list ? open : null;
 
   const filters = { month, status, search };
   const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
@@ -92,6 +95,7 @@ export function AdminPayments({
       <PaymentFilters {...filters} statuses={statuses} />
 
       {/* Records */}
+      <div id="payment-list" className="scroll-mt-20">
       {payments.length === 0 && search ? (
         <NoMatches
           message={`No payments in ${monthName} match “${search}”${status === "all" ? "" : " with these filters"}.`}
@@ -105,37 +109,14 @@ export function AdminPayments({
       ) : (
         <PaymentsTable payments={payments} canOverride={canOverride} onOpen={openPanel} />
       )}
+      </div>
 
       {/* Keyed by payment: another row's button must start a new form, never keep the last row's amount. */}
-      {open?.panel === "override" && <PaymentOverrideForm key={open.payment.id} payment={open.payment} onClose={closePanel} />}
-      {open?.panel === "ledger" && <PaymentAdjustmentPanel key={open.payment.id} payment={open.payment} onClose={closePanel} />}
+      {shown?.panel === "override" && <PaymentOverrideForm key={shown.payment.id} payment={shown.payment} onClose={closePanel} />}
+      {shown?.panel === "ledger" && <PaymentAdjustmentPanel key={shown.payment.id} payment={shown.payment} onClose={closePanel} />}
 
       {total > 0 && (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>
-            {total} payment{total === 1 ? "" : "s"} · page {page} of {totalPages}
-          </span>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <a
-                href={paymentsHref(filters, page - 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
-              >
-                <ChevronLeft className="size-4" aria-hidden />
-                Prev
-              </a>
-            )}
-            {page < totalPages && (
-              <a
-                href={paymentsHref(filters, page + 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
-              >
-                Next
-                <ChevronRight className="size-4" aria-hidden />
-              </a>
-            )}
-          </div>
-        </div>
+        <Pager label="Payment pages" page={page} pages={totalPages} count={`${total} payment${total === 1 ? "" : "s"}`} href={(to) => paymentsHref(filters, to)} anchor="payment-list" />
       )}
 
       {/* Collect at entrance */}

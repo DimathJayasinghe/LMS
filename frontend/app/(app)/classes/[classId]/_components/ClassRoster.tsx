@@ -3,8 +3,8 @@ import { Users } from "lucide-react";
 import { NoMatches } from "@/components/custom/NoMatches";
 import { PaymentStatusBadge } from "@/components/custom/PaymentStatusBadge";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import type { RosterList } from "@/lib/types";
+import { Pager } from "@/components/custom/Pager";
 
 const enrolledOn = (iso: string): string =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Colombo" });
@@ -31,7 +31,7 @@ export function ClassRoster({ classId, roster, search = "" }: { classId: string;
 
   return (
     <section aria-labelledby="class-roster-heading">
-      <h2 id="class-roster-heading" className="mb-3 flex items-center gap-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
+      <h2 id="class-roster-heading" className="mb-3 flex scroll-mt-20 items-center gap-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
         <Users className="size-4" aria-hidden />
         {search ? `Students (${count} found)` : `Students (${count})`}
       </h2>
@@ -103,15 +103,7 @@ export function ClassRoster({ classId, roster, search = "" }: { classId: string;
       )}
 
       {pages > 1 && (
-        <nav aria-label="Roster pages" className="mt-3 flex items-center justify-between gap-2 text-sm text-muted-foreground">
-          {page > 1 ? (
-            <Button asChild size="sm" variant="outline"><Link href={pageHref(classId, search, page - 1)} scroll={false}>Previous</Link></Button>
-          ) : <span />}
-          <span>Page {page} of {pages}</span>
-          {page < pages ? (
-            <Button asChild size="sm" variant="outline"><Link href={pageHref(classId, search, page + 1)} scroll={false}>Next</Link></Button>
-          ) : <span />}
-        </nav>
+        <Pager label="Roster pages" page={page} pages={pages} href={(to) => pageHref(classId, search, to)} anchor="class-roster-heading" />
       )}
     </section>
   );

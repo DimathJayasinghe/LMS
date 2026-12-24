@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { PaymentStatusBadge } from "@/components/custom/PaymentStatusBadge";
 import { formatCurrency } from "@/lib/utils";
 import type { Payment, PaymentMethod } from "@/lib/types";
+import { BackLink } from "@/components/custom/BackLink";
 
 const dateFmt = new Intl.DateTimeFormat("en-LK", {
   dateStyle: "medium",
@@ -34,6 +35,7 @@ export function PaymentReceipt({ payment }: { payment: Payment }) {
 
   return (
     <div className="mx-auto max-w-lg space-y-6 py-10 print:py-0">
+      <BackLink href="/payments" className="mb-0 print:hidden">All payments</BackLink>
       <div className="flex items-center justify-between print:hidden">
         <h1 className="text-lg font-semibold text-foreground">Payment receipt</h1>
         <Button size="sm" variant="outline" onClick={() => window.print()}>

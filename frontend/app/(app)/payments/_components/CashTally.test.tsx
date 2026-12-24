@@ -89,3 +89,14 @@ describe("the filters", () => {
     expect(screen.getByText("No counted days are waiting for review.")).toBeInTheDocument();
   });
 });
+
+describe("the date filters", () => {
+  it("waits for a whole date before reloading, so a typed year is not lost", () => {
+    setup();
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "0002-11-14" } });
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("From")).toHaveValue("0002-11-14");
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-11-01" } });
+    expect(push).toHaveBeenCalledExactlyOnceWith("/payments/cash?from=2026-11-01&to=2026-11-20");
+  });
+});

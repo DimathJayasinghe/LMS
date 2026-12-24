@@ -185,7 +185,7 @@ describe("AdminPayments — search", () => {
 
   it("keeps the search on the next page", () => {
     render(<AdminPayments {...baseProps} search="nimal" total={45} />);
-    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", `/payments?month=${MONTH}&search=nimal&page=2`);
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", `/payments?month=${MONTH}&search=nimal&page=2#payment-list`);
   });
 
   it("names the month that was searched and offers the way back", () => {
@@ -221,6 +221,14 @@ describe("AdminPayments — the panels under the list", () => {
     expect(screen.getByLabelText("Override amount")).toHaveValue(1800);
     expect(screen.getByLabelText("Override status")).toHaveValue("PENDING");
     expect(screen.getByRole("heading", { name: "Review payment override" })).toHaveFocus();
+  });
+
+  it("closes the panel when the list moves to another page", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<AdminPayments {...two} />);
+    await user.click(override("Nimal"));
+    rerender(<AdminPayments {...two} page={2} total={40} payments={[payment("p3", "Sunil", "SUCCESS")]} />);
+    expect(screen.queryByRole("heading", { name: "Review payment override" })).not.toBeInTheDocument();
   });
 
   it("moves focus to the ledger and back when it is closed", async () => {

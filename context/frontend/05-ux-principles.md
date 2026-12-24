@@ -58,6 +58,9 @@ Unprefixed classes are the mobile design; prefixed utilities are progressive enh
   to the button on close. Key it by the record, so it never keeps the previous record's values.
 - A row shows one main action; the rest go behind a "More" menu (`components/ui/dropdown-menu.tsx`), with the
   destructive one last and set apart.
+- One way for each thing that repeats: `Pager` moves between the pages of a list (and shows the list's start), `BackLink`
+  sits above the title of every sub-page and names where it goes, `NoMatches` answers a search with no result,
+  `PageHeader` holds the title and the main action. Do not write another; extend the shared one.
 - Give small feedback (press, hover fade, saved message) with motion that respects `prefers-reduced-motion`.
 - **Popovers / dropdowns must fit the viewport on mobile.** A fixed-width (`w-80`) anchored popover can run
   off a 375px screen — make it a viewport-inset panel on mobile and only anchor on `sm+`, e.g.

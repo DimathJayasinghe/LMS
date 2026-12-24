@@ -1,12 +1,11 @@
 import { guard401, requireUser } from "@/lib/session";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { VideoForm } from "./_components/VideoForm";
 import { api } from "@/lib/api-server";
 import type { ApiList, ClassSession } from "@/lib/types";
+import { BackLink } from "@/components/custom/BackLink";
 
 export const metadata = { title: "Upload recording · LMS" };
 
@@ -28,13 +27,7 @@ export default async function NewVideoPage({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link
-        href={`/classes/${classId}`}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        Back to class
-      </Link>
+      <BackLink href={`/classes/${classId}`}>Back to class</BackLink>
 
       <PageHeader title="Upload recording" description="Upload a video for a session, straight to Bunny." />
 
