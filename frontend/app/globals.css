@@ -174,9 +174,10 @@ html{
 /* Touch screens: every control is at least 44px tall (context/frontend/05-ux-principles.md), including the raw
    buttons, selects and inputs that do not go through the Button and Input components. */
 @media (pointer: coarse) {
-  button:not([role="switch"], [role="checkbox"]),
+  /* data-inline marks a button that sits inside a sentence, which a tall box would break apart. */
+  button:not([role="switch"], [role="checkbox"], [data-inline]),
   select,
-  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]),
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
   [data-slot="button"] {
     min-height: 2.75rem;
   }

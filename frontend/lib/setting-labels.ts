@@ -50,8 +50,8 @@ const LABELS: Record<string, string> = {
   'identity.register.duplicateWarning': 'Warn about possible duplicate students',
   'identity.adminCanSeeAddress': 'Front desk can see addresses',
   'identity.adminCanSearchNic': 'Front desk can search by NIC',
-  'identity.auditFullRecordReads': 'Log views of full student records',
-  'identity.contactChange.byStaffOnly': 'Only staff can change a mobile number',
+  'identity.auditFullRecordReads': 'Log views of full user records',
+  'identity.contactChange.byStaffOnly': 'Students must ask staff to change their mobile number',
   'identity.notifyOldPhoneOnChange': 'Text the old number when a mobile changes',
   'console.lookbackDays': 'Days of history on the console',
 };
@@ -61,3 +61,12 @@ export const settingLabel = (key: string): string => {
   const words = key.split(".").slice(1).join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
   return LABELS[key] ?? words.charAt(0).toUpperCase() + words.slice(1);
 };
+
+const WARN_OR_BLOCK: [string, string][] = [["WARN", "Warn"], ["BLOCK", "Block"]];
+
+/** Settings whose values are a fixed list of words. The rest of the text settings are warn-or-block policies. */
+const CHOICES: Record<string, [string, string][]> = {
+  "handover.defaultEffectiveMonth": [["NEXT", "From next month"], ["CURRENT", "From this month"]],
+};
+
+export const settingChoices = (key: string): [string, string][] => CHOICES[key] ?? WARN_OR_BLOCK;

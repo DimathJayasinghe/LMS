@@ -55,3 +55,14 @@ describe('finding a setting', () => {
     expect(save).toBeEnabled();
   });
 });
+
+it('offers the month choices for hand-over, not warn or block, and saves the chosen one', async () => {
+  patch.mockResolvedValue({});
+  render(<SettingsForm settings={[{ key: 'handover.defaultEffectiveMonth', value: 'NEXT', default: 'NEXT' }]} />);
+  const field = screen.getByLabelText('Hand-over takes effect');
+  expect(field).toHaveDisplayValue('From next month');
+  expect(screen.queryByRole('option', { name: 'Warn' })).not.toBeInTheDocument();
+  fireEvent.change(field, { target: { value: 'CURRENT' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Hand-over takes effect' }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith('/settings/handover.defaultEffectiveMonth', { value: 'CURRENT' }));
+});

@@ -136,7 +136,7 @@ export function UsersTable({ users, viewerId, viewerRole }: Props) {
                 </td>
 
                 <td className="px-4 py-3">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 pointer-coarse:flex-nowrap">
                     <Badge
                       variant="outline"
                       className={

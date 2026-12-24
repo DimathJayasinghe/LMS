@@ -122,13 +122,13 @@ export function AdminPayments({
         </select>
         <Link
           href={`/payments/owing?month=${month}`}
-          className="ml-auto inline-flex items-center rounded-lg border border-border px-3 py-2 text-sm transition-colors hover:bg-muted"
+          className="ml-auto inline-flex items-center rounded-lg border border-border px-3 py-2 pointer-coarse:min-h-11 text-sm transition-colors hover:bg-muted"
         >
           Who owes
         </Link>
         <Link
           href="/payments/cash"
-          className="inline-flex items-center rounded-lg border border-border px-3 py-2 text-sm transition-colors hover:bg-muted"
+          className="inline-flex items-center rounded-lg border border-border px-3 py-2 pointer-coarse:min-h-11 text-sm transition-colors hover:bg-muted"
         >
           Cash
         </Link>

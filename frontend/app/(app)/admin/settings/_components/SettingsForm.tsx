@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
-import { settingLabel } from "@/lib/setting-labels";
+import { settingChoices, settingLabel } from "@/lib/setting-labels";
 
 export interface Setting { key: string; value: unknown; default: unknown }
 
@@ -31,7 +31,7 @@ function SettingField({ setting, hidden }: { setting: Setting; hidden: boolean }
     {typeof setting.default === "boolean" ? <select id={setting.key} className={controlClass} value={String(value)} disabled={fixed || busy} onChange={(event) => setValue(event.target.value === "true")}><option value="true">On</option><option value="false">Off</option></select>
       : typeof setting.default === "number" ? <input id={setting.key} className={controlClass} type="number" value={typeof value === "number" ? value : ""} disabled={busy} onChange={(event) => setValue(event.target.value === "" ? null : Number(event.target.value))} />
       : Array.isArray(setting.default) ? <input id={setting.key} className={controlClass} value={typeof value === "string" ? value : ""} disabled={busy} onChange={(event) => setValue(event.target.value)} />
-      : <select id={setting.key} className={controlClass} value={String(value)} disabled={busy} onChange={(event) => setValue(event.target.value)}><option value="WARN">Warn</option><option value="BLOCK">Block</option></select>}
+      : <select id={setting.key} className={controlClass} value={String(value)} disabled={busy} onChange={(event) => setValue(event.target.value)}>{settingChoices(setting.key).map(([option, text]) => <option key={option} value={option}>{text}</option>)}</select>}
     <button type="button" className="rounded-md border border-border px-3 py-2 text-sm disabled:opacity-50" disabled={busy || fixed || value === saved} aria-label={`Save ${label}`} onClick={() => void save()}>Save</button>
     {fixed && <p className="text-xs text-muted-foreground">Fixed policy</p>}
     {message && <p role="status" className="text-sm sm:col-span-3">{message}</p>}
@@ -52,14 +52,14 @@ export function SettingsForm({ settings }: { settings: Setting[] }) {
   return <div className="space-y-6">
     <div className="sticky top-16 z-10 space-y-2 bg-background py-2">
       <input type="search" aria-label="Search settings" placeholder="Search settings, for example grace or late" value={query} onChange={(event) => setQuery(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm" />
-      {!query && <nav aria-label="Setting groups" className="flex gap-2 overflow-x-auto sm:flex-wrap">{groups.map((group) => <a key={group} href={`#settings-${group}`} className="inline-flex h-9 shrink-0 items-center rounded-full border border-border px-4 text-sm capitalize hover:bg-muted">{group}</a>)}</nav>}
+      {!query && <nav aria-label="Setting groups" className="flex gap-2 overflow-x-auto sm:flex-wrap">{groups.map((group) => <a key={group} href={`#settings-${group}`} className="inline-flex h-9 pointer-coarse:h-11 shrink-0 items-center rounded-full border border-border px-4 text-sm capitalize hover:bg-muted">{group}</a>)}</nav>}
     </div>
     {shown.size === 0 && <p role="status" className="text-sm text-muted-foreground">No setting matches “{query.trim()}”.</p>}
     {groups.map((group) => {
       const inGroup = settings.filter((setting) => setting.key.startsWith(`${group}.`));
       const empty = !inGroup.some((setting) => shown.has(setting.key));
       // Hidden, not removed, so a value typed but not yet saved survives a search.
-      return <section key={group} id={`settings-${group}`} hidden={empty} className="min-w-0 scroll-mt-40 rounded-xl border border-border p-4"><h2 className="pb-2 text-lg font-semibold capitalize">{group}</h2>{inGroup.map((setting) => <SettingField key={setting.key} setting={setting} hidden={!shown.has(setting.key)} />)}</section>;
+      return <section key={group} id={`settings-${group}`} hidden={empty} className="min-w-0 scroll-mt-56 rounded-xl border border-border p-4"><h2 className="pb-2 text-lg font-semibold capitalize">{group}</h2>{inGroup.map((setting) => <SettingField key={setting.key} setting={setting} hidden={!shown.has(setting.key)} />)}</section>;
     })}
   </div>;
 }
