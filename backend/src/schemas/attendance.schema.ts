@@ -2,12 +2,20 @@ import { z } from 'zod';
 import { scanCodeSchema } from './scan-code.schema';
 
 // ─── Barcode Scan ────────────────────────────────────────────
-export const scanBarcodeSchema = z.object({
-  barcode: scanCodeSchema.min(3, 'Barcode must be at least 3 characters.').max(64),
-  classSessionId: z.string().uuid('Invalid class session ID.'),
-  instituteId: z.string().uuid('Invalid institute ID.'),
-  source: z.enum(['BARCODE', 'QR']).default('BARCODE'),
-});
+// No classSessionId means auto mode: the student's own open session at the branch is found (D-OPS-3).
+// overrideReason is the owner's reason for scanning outside the window (D-ACCESS-3); it only makes sense for a chosen session.
+export const scanBarcodeSchema = z
+  .object({
+    barcode: scanCodeSchema.min(3, 'Barcode must be at least 3 characters.').max(64),
+    classSessionId: z.string().uuid('Invalid class session ID.').optional(),
+    instituteId: z.string().uuid('Invalid institute ID.'),
+    source: z.enum(['BARCODE', 'QR']).default('BARCODE'),
+    overrideReason: z.string().trim().min(3, 'Give a reason of at least 3 characters.').max(300).optional(),
+  })
+  .refine((scan) => scan.overrideReason === undefined || scan.classSessionId !== undefined, {
+    message: 'An override reason needs a chosen class session.',
+    path: ['overrideReason'],
+  });
 
 export type ScanBarcodeInput = z.infer<typeof scanBarcodeSchema>;
 

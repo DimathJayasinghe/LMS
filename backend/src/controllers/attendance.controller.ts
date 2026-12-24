@@ -21,15 +21,16 @@ import { logger } from '@/config/logger';
 export const scanBarcode = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const input = scanBarcodeSchema.parse(req.body);
-    const { attendance, context } = await AttendanceService.scanBarcode(input, extractAuditContext(req));
+    const { attendance, context, outcome } = await AttendanceService.scanBarcode(input, req.user!, extractAuditContext(req));
 
     void AuditService.log({
       action: AUDIT_ACTION.ATTENDANCE_BARCODE,
       targetType: 'Attendance',
       targetId: attendance.id,
       metadata: {
-        classSessionId: input.classSessionId,
+        classSessionId: attendance.classSessionId,
         instituteId: input.instituteId,
+        mode: input.classSessionId ? 'MANUAL_SESSION' : 'AUTO',
         source: input.source,
         enrollmentState: context.enrollmentState,
         warnings: context.warnings,
@@ -39,7 +40,7 @@ export const scanBarcode = asyncHandler(
 
     res.status(200).json({
       status: 'success',
-      data: { ...attendance, context },
+      data: { ...attendance, outcome, context },
       message: 'Attendance recorded successfully.',
     });
   },

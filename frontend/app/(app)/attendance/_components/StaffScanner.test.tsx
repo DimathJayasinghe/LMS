@@ -80,14 +80,17 @@ const contextFor = (name: string, index: number, patch: Partial<ScanContext> = {
   month: "2026-11",
   graceUntil: "2026-11-10",
   warnings: [],
+  late: false,
+  session: { id: "s1", title: "Lecture 1", courseName: "Physics", courseId: "c1" },
   student: { name, indexNumber: index, profileImage: null },
   ...patch,
 });
 const scanned = (id: string, userId: string, name: string, index: number, patch: Partial<ScanContext> = {}) => ({
-  data: { ...rec(id, userId, name, index), context: contextFor(name, index, patch) },
+  data: { ...rec(id, userId, name, index), outcome: "CREATED" as const, context: contextFor(name, index, patch) },
 });
 
 beforeEach(() => {
+  window.localStorage.clear();
   get.mockReset().mockImplementation((path: string) => {
     if (path.startsWith("/classes/c1/sessions"))
       return Promise.resolve({ data: sessions, count: 1 });
@@ -99,6 +102,7 @@ beforeEach(() => {
 });
 
 async function pickSession(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Choose class and session" }));
   await user.selectOptions(screen.getByLabelText("Select institute"), institutes[0]!.id);
   await user.selectOptions(screen.getByLabelText("Select class"), "c1");
   await screen.findByRole("option", { name: /Lecture 1/ });
@@ -109,6 +113,7 @@ describe("StaffScanner — session gating", () => {
   it("disables the scan field until a session is picked, then enables it", async () => {
     const user = userEvent.setup();
     render(<StaffScanner classes={classes} institutes={institutes} />);
+    await user.click(screen.getByRole("button", { name: "Choose class and session" }));
     expect(screen.getByLabelText("Scan code")).toBeDisabled();
     expect(screen.getByLabelText("Select class")).toBeDisabled();
     await pickSession(user);
@@ -295,5 +300,192 @@ describe("StaffScanner — manual mark", () => {
     });
     const roster = screen.getByText("Checked in").closest("div")!.parentElement!;
     expect(await within(roster).findByText("Kamal")).toBeInTheDocument();
+  });
+});
+
+const autoPost = (body: Record<string, unknown>) => ({ barcode: "LMS-042", instituteId: institutes[0]!.id, source: "BARCODE", ...body });
+
+describe("StaffScanner - auto mode (the default)", () => {
+  it("needs only an institute: no class or session pickers, and the scan sends no session", async () => {
+    post.mockResolvedValue(scanned("a1", "u1", "Nimal", 42));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+
+    expect(screen.queryByLabelText("Select class")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Scan code")).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Select institute"), institutes[0]!.id);
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+
+    expect(post).toHaveBeenCalledWith("/attendance/scan", autoPost({}));
+    expect(post.mock.calls[0]![1]).not.toHaveProperty("classSessionId");
+    expect(await screen.findByText(/Nimal #42 checked in/)).toBeInTheDocument();
+  });
+
+  it("lists what this device scanned under Recent scans, with the class credited", async () => {
+    post.mockResolvedValue(scanned("a1", "u1", "Nimal", 42, { late: true }));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Select institute"), institutes[0]!.id);
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+
+    const panel = (await screen.findByText("Recent scans")).closest("div")!.parentElement!;
+    expect(within(panel).getByText("Nimal")).toBeInTheDocument();
+    expect(within(panel).getByText(/Physics/)).toBeInTheDocument();
+    expect(within(panel).getByText("Late")).toBeInTheDocument();
+  });
+
+  it("says a late scan was late", async () => {
+    post.mockResolvedValue(scanned("a1", "u1", "Nimal", 42, { late: true }));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Select institute"), institutes[0]!.id);
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+    expect(await screen.findByText(/checked in \(late\)/)).toBeInTheDocument();
+  });
+
+  it("asks which class when the student has two open, and re-sends the same code with the chosen session", async () => {
+    post.mockRejectedValueOnce(
+      new ApiError(409, "choose", "SESSION_CHOICE_REQUIRED", undefined, undefined, {
+        candidates: [
+          { id: "s1", title: "Mechanics 1", courseName: "Physics", startsAt: "2026-12-24T09:30:00Z", endsAt: "2026-12-24T10:30:00Z" },
+          { id: "s2", title: "Organic 1", courseName: "Chemistry", startsAt: "2026-12-24T09:30:00Z", endsAt: "2026-12-24T10:30:00Z" },
+        ],
+      }),
+    );
+    post.mockResolvedValueOnce(scanned("a1", "u1", "Nimal", 42));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Select institute"), institutes[0]!.id);
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+
+    const picker = await screen.findByRole("group", { name: "Choose the class" });
+    expect(within(picker).getByText("Physics")).toBeInTheDocument();
+    expect(within(picker).getByText("Chemistry")).toBeInTheDocument();
+    await user.click(within(picker).getByRole("button", { name: /Chemistry/ }));
+
+    expect(post).toHaveBeenLastCalledWith("/attendance/scan", autoPost({ classSessionId: "s2" }));
+    expect(await screen.findByText(/Nimal #42 checked in/)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Choose the class" })).not.toBeInTheDocument();
+  });
+
+  it("can cancel the class choice, which writes nothing", async () => {
+    post.mockRejectedValueOnce(new ApiError(409, "choose", "SESSION_CHOICE_REQUIRED", undefined, undefined, { candidates: [] }));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Select institute"), institutes[0]!.id);
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("group", { name: "Choose the class" })).not.toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("says plainly when the student has no class open here", async () => {
+    post.mockRejectedValueOnce(new ApiError(404, "none", "NO_OPEN_SESSION_HERE"));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Select institute"), institutes[0]!.id);
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+    expect(await screen.findByText(/not enrolled in any class open here right now, so nothing was recorded/i)).toBeInTheDocument();
+  });
+
+  it("falls back to choosing by hand when the owner has switched auto mode off", async () => {
+    post.mockRejectedValueOnce(new ApiError(400, "off", "SESSION_REQUIRED"));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Select institute"), institutes[0]!.id);
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+    expect(await screen.findByText(/automatic class matching is switched off/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Select class")).toBeInTheDocument();
+  });
+
+  it("points Mark by name at manual mode, since marking needs a session", async () => {
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Select institute"), institutes[0]!.id);
+    expect(screen.getByLabelText("Search student")).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "choose them" }));
+    expect(screen.getByLabelText("Select class")).toBeInTheDocument();
+  });
+
+  it("tells the clerk a voided record was not restored, and that a repeat scan was already in", async () => {
+    post.mockResolvedValueOnce({ data: { ...scanned("a1", "u1", "Nimal", 42).data, outcome: "VOIDED" } });
+    post.mockResolvedValueOnce({ data: { ...scanned("a1", "u1", "Nimal", 42).data, outcome: "REFRESHED" } });
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Select institute"), institutes[0]!.id);
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+    expect(await screen.findByText(/voided record for this class. It was not restored/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+    expect(await screen.findByText(/already checked in/)).toBeInTheDocument();
+  });
+});
+
+describe("StaffScanner - the scan window", () => {
+  const windowDetails = (canOverride: boolean) => ({ position: "AFTER", opensAt: "2026-12-24T08:30:00Z", closesAt: "2026-12-24T11:00:00Z", canOverride });
+
+  it("tells the front desk the window is closed, with the times, and offers no override", async () => {
+    post.mockRejectedValueOnce(new ApiError(409, "closed", "SCAN_WINDOW_CLOSED", undefined, undefined, windowDetails(false)));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await pickSession(user);
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+
+    expect(await screen.findByText(/Outside the scan window for this class, so nothing was recorded. It is open from 2:00 pm to 4:30 pm/i)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Scan outside the window" })).not.toBeInTheDocument();
+  });
+
+  it("lets the owner record it anyway with a reason, and re-sends the same code and session with that reason", async () => {
+    post.mockRejectedValueOnce(new ApiError(409, "closed", "SCAN_WINDOW_CLOSED", undefined, undefined, windowDetails(true)));
+    post.mockResolvedValueOnce(scanned("a1", "u1", "Nimal", 42, { late: true }));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await pickSession(user);
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+
+    const form = await screen.findByRole("form", { name: "Scan outside the window" });
+    const record = within(form).getByRole("button", { name: "Record anyway" });
+    expect(record).toBeDisabled();
+    await user.type(within(form).getByLabelText("Override reason"), "Power cut delayed the door");
+    await user.click(record);
+
+    expect(post).toHaveBeenLastCalledWith("/attendance/scan", {
+      barcode: "LMS-042",
+      classSessionId: "s1",
+      instituteId: institutes[0]!.id,
+      source: "BARCODE",
+      overrideReason: "Power cut delayed the door",
+    });
+    expect(await screen.findByText(/checked in \(late\)/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Scan outside the window" })).not.toBeInTheDocument();
+  });
+
+  it("asks for a real reason: a blank or two-letter reason keeps the button off", async () => {
+    post.mockRejectedValueOnce(new ApiError(409, "closed", "SCAN_WINDOW_CLOSED", undefined, undefined, windowDetails(true)));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await pickSession(user);
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+    const form = await screen.findByRole("form", { name: "Scan outside the window" });
+    await user.type(within(form).getByLabelText("Override reason"), "  ok ");
+    expect(within(form).getByRole("button", { name: "Record anyway" })).toBeDisabled();
+  });
+});
+
+describe("StaffScanner - the remembered branch", () => {
+  it("opens on the branch this desk scanned at last, and remembers a new pick", async () => {
+    window.localStorage.setItem("lms.scanner.instituteId", institutes[0]!.id);
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    expect(await screen.findByLabelText("Scan code")).toBeEnabled();
+    expect(screen.getByLabelText("Select institute")).toHaveValue(institutes[0]!.id);
+
+    await user.selectOptions(screen.getByLabelText("Select institute"), "");
+    expect(window.localStorage.getItem("lms.scanner.instituteId")).toBeNull();
+  });
+
+  it("ignores a remembered branch that is no longer on the list", () => {
+    window.localStorage.setItem("lms.scanner.instituteId", "gone");
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    expect(screen.getByLabelText("Select institute")).toHaveValue("");
   });
 });

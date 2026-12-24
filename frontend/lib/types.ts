@@ -708,7 +708,31 @@ export interface ScanContext {
   month: string;
   graceUntil: string | null;
   warnings: ScanWarning[];
+  /** The scan came after the late mark, so the row is LATE. */
+  late: boolean;
+  /** The session credited: the chosen one, or the one auto mode found. */
+  session: { id: string; title: string; courseName: string; courseId: string };
   student: { name: string; indexNumber: number; profileImage: string | null };
+}
+
+/** What happened to the attendance row: written, refreshed (already there), or left voided by staff. */
+export type ScanOutcome = "CREATED" | "REPLACED" | "REFRESHED" | "VOIDED";
+
+/** A session offered when a student has more than one class open at the branch (409 SESSION_CHOICE_REQUIRED). */
+export interface ScanSessionCandidate {
+  id: string;
+  title: string;
+  courseName: string;
+  startsAt: string;
+  endsAt: string;
+}
+
+/** 409 SCAN_WINDOW_CLOSED details. */
+export interface ScanWindowDetails {
+  position: "BEFORE" | "AFTER";
+  opensAt: string;
+  closesAt: string;
+  canOverride: boolean;
 }
 
 /** An attendance record (see attendance.endpoints.md). Relations included on query reads. */
@@ -740,7 +764,7 @@ export interface AttendanceRecord {
 }
 
 /** POST /attendance/scan responds with the record and what the door needs to know. */
-export type ScanAttendanceRecord = AttendanceRecord & { context: ScanContext };
+export type ScanAttendanceRecord = AttendanceRecord & { outcome: ScanOutcome; context: ScanContext };
 
 export interface AttendanceReconciliation {
   sessionId: string;

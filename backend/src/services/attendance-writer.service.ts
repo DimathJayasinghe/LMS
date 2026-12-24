@@ -32,6 +32,12 @@ export interface RecordAttendanceInput {
   scannedAt?: Date;
   /** Who is credited in the audit row: the scanning clerk, the reconciling teacher, or the student for their own join. */
   context: AuditContext;
+  /**
+   * The status an automatic write implies (a late door scan is LATE). Used when the row is created, and when a stronger source
+   * replaces a weaker one: the door scan is the authority on physical arrival, so an earlier remote join cannot mask a late arrival.
+   * A refresh never changes the status.
+   */
+  status?: AttendanceStatus;
   /** Present only for a staff mark: who marked it and the status they chose. */
   staff?: { markedById: string; status: AttendanceStatus };
   instituteId?: string;
@@ -68,7 +74,7 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
     });
 
   if (!existing) {
-    const status = input.staff?.status ?? AttendanceStatus.PRESENT;
+    const status = input.staff?.status ?? input.status ?? AttendanceStatus.PRESENT;
     const created = await tx.attendance.create({
       data: {
         userId: input.userId,
@@ -113,10 +119,16 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
       source: input.source,
       scannedAt: input.scannedAt ?? input.at,
       lastSeenAt,
+      ...(input.status ? { status: input.status } : {}),
       ...(input.instituteId ? { instituteId: input.instituteId } : {}),
       ...(input.snapshot ?? {}),
     },
   });
-  await audit(existing.id, AUDIT_ACTION.ATTENDANCE_SOURCE_UPGRADED, 'Attendance source upgraded to a stronger one', { source: input.source, previousSource: existing.source });
+  await audit(existing.id, AUDIT_ACTION.ATTENDANCE_SOURCE_UPGRADED, 'Attendance source upgraded to a stronger one', {
+    source: input.source,
+    previousSource: existing.source,
+    previousStatus: existing.status,
+    status: input.status ?? existing.status,
+  });
   return { id: existing.id, outcome: 'REPLACED' };
 };

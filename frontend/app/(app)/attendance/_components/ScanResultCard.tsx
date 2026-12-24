@@ -13,8 +13,10 @@ const TONE_CLASS: Record<Tone, string> = {
 const ALERTS: ScanWarning[] = ["NOT_ENROLLED", "FEE_UNPAID"];
 
 /** The face and the state of the student just scanned, so the clerk can act before the next one steps up. */
-export function ScanResultCard({ context, classId }: { context: ScanContext; classId: string }) {
+export function ScanResultCard({ context, classId }: { context: ScanContext; classId?: string }) {
   const { student, warnings, month, graceUntil } = context;
+  // In auto mode no class was picked on screen: the class the scan was credited to is the one to enrol in.
+  const enrolHref = `/classes/${classId || context.session.courseId}`;
   const tone: Tone = warnings.some((w) => ALERTS.includes(w)) ? "alert" : warnings.length > 0 ? "warn" : "ok";
   const graceDate = graceUntil ? dateFmt.format(new Date(`${graceUntil}T12:00:00+05:30`)) : null;
   const owes = warnings.includes("FEE_IN_GRACE") || warnings.includes("FEE_UNPAID");
@@ -30,12 +32,17 @@ export function ScanResultCard({ context, classId }: { context: ScanContext; cla
         </div>
       )}
       <div className="min-w-0 space-y-1 text-sm">
-        <p className="text-base font-semibold">{student.name}</p>
-        <p className="text-xs opacity-80">#{student.indexNumber}</p>
+        <p className="text-base font-semibold">
+          {student.name}
+          {context.late && <span className="ml-2 rounded-full border border-amber-500/60 bg-amber-100 px-2 py-0.5 align-middle text-xs font-medium text-amber-900">Late</span>}
+        </p>
+        <p className="text-xs opacity-80">
+          #{student.indexNumber} · {context.session.courseName}
+        </p>
         {warnings.includes("NOT_ENROLLED") && (
           <p className="flex flex-wrap items-center gap-2 font-medium">
             Not enrolled in this class
-            <Link href={`/classes/${classId}`} className="underline">Enrol</Link>
+            <Link href={enrolHref} className="underline">Enrol</Link>
           </p>
         )}
         {warnings.includes("MODE_MISMATCH") && <p className="font-medium">Enrolled for online classes only</p>}

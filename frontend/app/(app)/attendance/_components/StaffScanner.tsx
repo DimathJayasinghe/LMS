@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, CameraOff, Check, Loader2, ScanLine, Search, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { api, ApiError } from "@/lib/api";
 import { QrCamera } from "@/components/custom/QrCamera";
-import { attendanceSourceLabel } from "@/lib/attendance";
+import { rememberInstituteId, useLastInstituteId } from "@/lib/last-institute";
 import { useStudentLookup } from "@/lib/student-lookup";
 import { ScanResultCard } from "./ScanResultCard";
+import { ScanRosterPanel, type RecentScan } from "./ScanRosterPanel";
+import { SessionChoicePicker } from "./SessionChoicePicker";
+import { WindowOverrideForm } from "./WindowOverrideForm";
+import { scanErrorMessage } from "./scan-errors";
 import type {
   ApiList,
   ApiSuccess,
@@ -19,6 +22,8 @@ import type {
   Institute,
   ScanAttendanceRecord,
   ScanContext,
+  ScanSessionCandidate,
+  ScanWindowDetails,
   StudentLookupRow,
 } from "@/lib/types";
 
@@ -30,50 +35,37 @@ interface Props {
 const inputClass =
   "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
 
-const timeFmt = new Intl.DateTimeFormat("en-LK", { timeStyle: "short", timeZone: "Asia/Colombo" });
 const dayFmt = new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeZone: "Asia/Colombo" });
 
 const isToday = (iso: string): boolean =>
   new Date(iso).toDateString() === new Date().toDateString();
 
-function scanErrorMessage(e: unknown): string {
-  if (!(e instanceof ApiError)) return "Something went wrong. Try again.";
-  switch (e.code) {
-    case "BARCODE_NOT_FOUND":
-      return "No student found for this code.";
-    case "CARD_REPORTED_LOST":
-      return "Card reported lost, ask for ID.";
-    case "LEGACY_CODE_NOT_ACCEPTED":
-      return "This older card is no longer accepted. Ask for ID and issue a new card.";
-    case "AMBIGUOUS_CODE":
-      return "This code matches more than one student. Search by name or index number instead.";
-    case "STUDENT_DEACTIVATED":
-      return "That student account is deactivated.";
-    case "INVALID_ROLE_FOR_ATTENDANCE":
-      return "That code doesn't belong to a student.";
-    case "INSTITUTE_NOT_FOUND":
-      return "That institute is unavailable. Choose another location.";
-    case "SESSION_INSTITUTE_MISMATCH":
-      return "This session is scheduled at a different institute.";
-    case "SCAN_BLOCKED_NOT_ENROLLED":
-      return "Not enrolled in this class, so nothing was recorded. Enrol them first.";
-    case "SCAN_BLOCKED_UNPAID":
-      return "This month's fee is not covered, so nothing was recorded. Collect payment first.";
-    default:
-      return e.message;
-  }
-}
+type Mode = "auto" | "manual";
+type Tone = "ok" | "warn" | "error";
+
+/** A scan that needs the clerk (or the owner) to decide before it can be written; the code is held, never re-typed. */
+type Pending =
+  | { kind: "choice"; barcode: string; source: AttendanceSource; candidates: ScanSessionCandidate[] }
+  | { kind: "override"; barcode: string; source: AttendanceSource; sessionId: string; window: ScanWindowDetails };
+
+const RECENT_LIMIT = 20;
 
 export function StaffScanner({ classes, institutes }: Props) {
-  const [instituteId, setInstituteId] = useState("");
+  const savedInstituteId = useLastInstituteId();
+  const [pickedInstituteId, setPickedInstituteId] = useState<string | null>(null);
+  // The branch picked on screen, else the one this desk scanned at last (if it is still on the list).
+  const instituteId = pickedInstituteId ?? (institutes.some((i) => i.id === savedInstituteId) ? savedInstituteId : "");
   const [classId, setClassId] = useState("");
   const [sessions, setSessions] = useState<ClassSession[]>([]);
   const [sessionId, setSessionId] = useState("");
   const [roster, setRoster] = useState<AttendanceRecord[]>([]);
+  const [recent, setRecent] = useState<RecentScan[]>([]);
+  const [mode, setMode] = useState<Mode>("auto");
+  const [pending, setPending] = useState<Pending | null>(null);
 
   const [scanValue, setScanValue] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; msg: string; alert?: boolean } | null>(null);
+  const [result, setResult] = useState<{ tone: Tone; msg: string; alert?: boolean } | null>(null);
   const [scanContext, setScanContext] = useState<ScanContext | null>(null);
 
   const [cameraOn, setCameraOn] = useState(false);
@@ -85,7 +77,9 @@ export function StaffScanner({ classes, institutes }: Props) {
   const lastDecoded = useRef<{ value: string; at: number }>({ value: "", at: 0 });
 
   const selectInstitute = (id: string): void => {
-    setInstituteId(id);
+    rememberInstituteId(id);
+    setPickedInstituteId(id);
+    setPending(null);
     setClassId("");
     setSessionId("");
     setSessions([]);
@@ -93,6 +87,13 @@ export function StaffScanner({ classes, institutes }: Props) {
     setResult(null);
     setScanContext(null);
     setCameraOn(false);
+  };
+
+  const switchMode = (next: Mode): void => {
+    setMode(next);
+    setPending(null);
+    setResult(null);
+    setScanContext(null);
   };
 
   // Load sessions when a class is chosen (resets happen in selectClass).
@@ -147,26 +148,63 @@ export function StaffScanner({ classes, institutes }: Props) {
   const addToRoster = (rec: AttendanceRecord): void =>
     setRoster((prev) => [rec, ...prev.filter((r) => r.userId !== rec.userId)]);
 
-  const submitScan = async (raw: string, source: AttendanceSource): Promise<void> => {
+  const noteRecent = (rec: ScanAttendanceRecord): void =>
+    setRecent((prev) =>
+      [
+        {
+          id: rec.id,
+          name: rec.user?.name ?? rec.context.student.name,
+          indexNumber: rec.user?.indexNumber ?? rec.context.student.indexNumber,
+          at: rec.lastSeenAt,
+          courseName: rec.context.session.courseName,
+          late: rec.context.late,
+        },
+        ...prev.filter((r) => r.id !== rec.id),
+      ].slice(0, RECENT_LIMIT),
+    );
+
+  const scanOutcomeResult = (rec: ScanAttendanceRecord): { tone: Tone; msg: string } => {
+    const who = `${rec.user?.name ?? "Student"} #${rec.user?.indexNumber ?? "?"}`;
+    if (rec.outcome === "VOIDED") return { tone: "warn", msg: `${who} has a voided record for this class. It was not restored: ask the teacher or the owner.` };
+    if (rec.outcome === "REFRESHED") return { tone: "ok", msg: `${who} was already checked in` };
+    return { tone: "ok", msg: `${who} checked in${rec.context.late ? " (late)" : ""}` };
+  };
+
+  const submitScan = async (
+    raw: string,
+    source: AttendanceSource,
+    extra: { classSessionId?: string; overrideReason?: string } = {},
+  ): Promise<void> => {
     const barcode = raw.trim();
-    if (!barcode || !instituteId || !sessionId || busy) return;
+    const chosenSession = extra.classSessionId ?? (mode === "manual" ? sessionId : undefined);
+    if (!barcode || !instituteId || busy || (mode === "manual" && !chosenSession)) return;
     setBusy(true);
+    setPending(null);
     try {
       const res = await api.post<ApiSuccess<ScanAttendanceRecord>>("/attendance/scan", {
         barcode,
-        classSessionId: sessionId,
         instituteId,
         source,
+        ...(chosenSession ? { classSessionId: chosenSession } : {}),
+        ...(extra.overrideReason ? { overrideReason: extra.overrideReason } : {}),
       });
-      addToRoster(res.data);
+      if (res.data.classSessionId === sessionId) addToRoster(res.data);
+      noteRecent(res.data);
       setScanContext(res.data.context);
-      setResult({
-        ok: true,
-        msg: `${res.data.user?.name ?? "Student"} #${res.data.user?.indexNumber ?? "?"} checked in`,
-      });
+      setResult(scanOutcomeResult(res.data));
     } catch (e) {
       setScanContext(null);
-      setResult({ ok: false, msg: scanErrorMessage(e), alert: e instanceof ApiError && e.code === "CARD_REPORTED_LOST" });
+      if (e instanceof ApiError && e.code === "SESSION_CHOICE_REQUIRED") {
+        const candidates = (e.details as { candidates?: ScanSessionCandidate[] } | undefined)?.candidates ?? [];
+        setPending({ kind: "choice", barcode, source, candidates });
+        setResult(null);
+      } else if (e instanceof ApiError && e.code === "SCAN_WINDOW_CLOSED" && chosenSession && (e.details as ScanWindowDetails | undefined)?.canOverride) {
+        setPending({ kind: "override", barcode, source, sessionId: chosenSession, window: e.details as ScanWindowDetails });
+        setResult(null);
+      } else {
+        if (e instanceof ApiError && e.code === "SESSION_REQUIRED") setMode("manual");
+        setResult({ tone: "error", msg: scanErrorMessage(e), alert: e instanceof ApiError && e.code === "CARD_REPORTED_LOST" });
+      }
     } finally {
       setBusy(false);
       setScanValue("");
@@ -190,10 +228,10 @@ export function StaffScanner({ classes, institutes }: Props) {
       });
       addToRoster(res.data);
       setScanContext(null);
-      setResult({ ok: true, msg: `${res.data.user?.name ?? u.name} checked in (manual)` });
+      setResult({ tone: "ok", msg: `${res.data.user?.name ?? u.name} checked in (manual)` });
       setManualTerm("");
     } catch (e) {
-      setResult({ ok: false, msg: e instanceof ApiError ? e.message : "Couldn't mark attendance." });
+      setResult({ tone: "error", msg: e instanceof ApiError ? e.message : "Couldn't mark attendance." });
     }
   };
 
@@ -202,13 +240,15 @@ export function StaffScanner({ classes, institutes }: Props) {
     setCameraOn((on) => !on);
   };
 
-  const ready = Boolean(instituteId && sessionId);
+  const ready = Boolean(instituteId && (mode === "auto" || sessionId));
+  const sessionPicked = mode === "manual";
 
   return (
     <div className="grid gap-6 md:grid-cols-[1fr_20rem]">
       <div className="space-y-4">
+        {/* Institute, and the class and session when chosen by hand */}
         {/* Session picker */}
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className={`grid gap-3 ${mode === "manual" ? "sm:grid-cols-3" : "sm:grid-cols-[1fr_auto] sm:items-end"}`}>
           <label className="space-y-1.5">
             <span className="text-xs font-medium text-muted-foreground">Institute</span>
             <select
@@ -226,49 +266,68 @@ export function StaffScanner({ classes, institutes }: Props) {
               ))}
             </select>
           </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Class</span>
-            <select
-              value={classId}
-              onChange={(e) => selectClass(e.target.value)}
-              disabled={!instituteId}
-              aria-label="Select class"
-              className={`${inputClass} w-full disabled:opacity-50`}
-            >
-              <option value="">{instituteId ? "Select a class..." : "Pick an institute first"}</option>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                  {c.year ? ` · ${c.year}` : ""}
+          {mode === "manual" ? (
+            <>
+            <label className="space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">Class</span>
+              <select
+                value={classId}
+                onChange={(e) => selectClass(e.target.value)}
+                disabled={!instituteId}
+                aria-label="Select class"
+                className={`${inputClass} w-full disabled:opacity-50`}
+              >
+                <option value="">{instituteId ? "Select a class..." : "Pick an institute first"}</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.year ? ` · ${c.year}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">Session</span>
+              <select
+                value={sessionId}
+                onChange={(e) => selectSession(e.target.value)}
+                disabled={!classId || sessions.length === 0}
+                aria-label="Select session"
+                className={`${inputClass} w-full disabled:opacity-50`}
+              >
+                <option value="">
+                  {!classId
+                    ? "Pick a class first"
+                    : sessions.length === 0
+                      ? "No sessions"
+                      : "Select a session…"}
                 </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Session</span>
-            <select
-              value={sessionId}
-              onChange={(e) => selectSession(e.target.value)}
-              disabled={!classId || sessions.length === 0}
-              aria-label="Select session"
-              className={`${inputClass} w-full disabled:opacity-50`}
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {dayFmt.format(new Date(s.date))}
+                    {isToday(s.date) ? " · Today" : ""}
+                    {s.title ? ` · ${s.title}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground sm:pb-2">The student&apos;s own class at this institute is found automatically.</p>
+          )}
+        </div>
+        <div role="group" aria-label="How to find the class" className="inline-flex rounded-lg border border-border p-0.5 text-sm">
+          {(["auto", "manual"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={mode === m}
+              onClick={() => switchMode(m)}
+              className={`rounded-md px-3 py-1.5 ${mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
             >
-              <option value="">
-                {!classId
-                  ? "Pick a class first"
-                  : sessions.length === 0
-                    ? "No sessions"
-                    : "Select a session…"}
-              </option>
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {dayFmt.format(new Date(s.date))}
-                  {isToday(s.date) ? " · Today" : ""}
-                  {s.title ? ` · ${s.title}` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+              {m === "auto" ? "Find class automatically" : "Choose class and session"}
+            </button>
+          ))}
         </div>
 
         {/* Scan field + camera toggle */}
@@ -291,7 +350,7 @@ export function StaffScanner({ classes, institutes }: Props) {
                 }}
                 disabled={!ready || busy}
                 autoFocus
-                placeholder={ready ? "Scan or type a code, then Enter" : "Pick a session first"}
+                placeholder={ready ? "Scan or type a code, then Enter" : mode === "auto" ? "Pick an institute first" : "Pick a session first"}
                 aria-label="Scan code"
                 className={`${inputClass} w-full pl-9 disabled:opacity-50`}
               />
@@ -313,15 +372,31 @@ export function StaffScanner({ classes, institutes }: Props) {
             <p
               role={result.alert ? "alert" : undefined}
               className={`mt-2 flex items-center gap-1.5 text-sm ${
-                result.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"
+                result.tone === "ok" ? "text-emerald-600 dark:text-emerald-400" : result.tone === "warn" ? "text-amber-700" : "text-destructive"
               } ${result.alert ? "rounded-lg bg-destructive/10 px-3 py-2 text-base font-semibold" : ""}`}
             >
-              {result.ok ? <Check className="size-4" aria-hidden /> : <X className="size-4" aria-hidden />}
+              {result.tone === "error" ? <X className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}
               {result.msg}
             </p>
           )}
 
-          {scanContext && <ScanResultCard context={scanContext} classId={classId} />}
+          {pending?.kind === "choice" && (
+            <SessionChoicePicker
+              candidates={pending.candidates}
+              onPick={(id) => void submitScan(pending.barcode, pending.source, { classSessionId: id })}
+              onCancel={() => setPending(null)}
+            />
+          )}
+          {pending?.kind === "override" && (
+            <WindowOverrideForm
+              window={pending.window}
+              busy={busy}
+              onConfirm={(reason) => void submitScan(pending.barcode, pending.source, { classSessionId: pending.sessionId, overrideReason: reason })}
+              onCancel={() => setPending(null)}
+            />
+          )}
+
+          {scanContext && <ScanResultCard context={scanContext} classId={mode === "manual" ? classId : undefined} />}
 
           {cameraOn && (
             <div className="mt-3">
@@ -346,7 +421,19 @@ export function StaffScanner({ classes, institutes }: Props) {
             <UserPlus className="size-4" aria-hidden />
             Mark by name
           </h2>
-          <p className="mt-1 text-xs text-muted-foreground">For students who forgot their code.</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            For students who forgot their code.
+            {mode === "auto" && (
+              <>
+                {" "}
+                It needs a class and session:{" "}
+                <button type="button" className="underline" onClick={() => switchMode("manual")}>
+                  choose them
+                </button>
+                .
+              </>
+            )}
+          </p>
           <div className="relative mt-3">
             <Search
               className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -355,7 +442,7 @@ export function StaffScanner({ classes, institutes }: Props) {
             <input
               value={manualTerm}
               onChange={(e) => setManualTerm(e.target.value)}
-              disabled={!ready}
+              disabled={!ready || mode === "auto"}
               placeholder="Search student name or index…"
               aria-label="Search student"
               className={`${inputClass} w-full pl-9 disabled:opacity-50`}
@@ -378,38 +465,7 @@ export function StaffScanner({ classes, institutes }: Props) {
         </div>
       </div>
 
-      {/* Live roster */}
-      <div className="rounded-2xl border border-border bg-card p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-foreground">Checked in</h2>
-          <Badge variant="outline" className="tabular-nums">
-            {roster.length}
-          </Badge>
-        </div>
-        {!ready ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">Pick a session to begin.</p>
-        ) : roster.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">No check-ins yet.</p>
-        ) : (
-          <ul className="space-y-2">
-            {roster.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-foreground">
-                    {r.user?.name ?? "Student"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    #{r.user?.indexNumber ?? "?"} · {timeFmt.format(new Date(r.lastSeenAt))}
-                  </p>
-                </div>
-                <Badge variant="outline" className="shrink-0 font-normal">
-                  {attendanceSourceLabel(r.source)}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <ScanRosterPanel sessionPicked={sessionPicked} ready={ready} roster={roster} recent={recent} />
     </div>
   );
 }

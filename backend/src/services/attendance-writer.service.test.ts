@@ -71,6 +71,34 @@ describe('source precedence', () => {
     expect(m.audit).not.toHaveBeenCalled();
   });
 
+  it('never changes the status on a refresh: a repeat scan cannot turn an on-time row late, or a late one on time', async () => {
+    m.tx.attendance.findUnique.mockResolvedValue(row({ source: AttendanceSource.QR, status: AttendanceStatus.LATE }));
+    await recordAttendance(m.tx as never, scan({ status: AttendanceStatus.PRESENT, at: LATER }));
+    expect(m.tx.attendance.update.mock.calls[0]![0].data).toEqual({ lastSeenAt: LATER });
+
+    m.tx.attendance.update.mockClear();
+    m.tx.attendance.findUnique.mockResolvedValue(row({ source: AttendanceSource.QR, status: AttendanceStatus.PRESENT }));
+    await recordAttendance(m.tx as never, scan({ status: AttendanceStatus.LATE, at: LATER }));
+    expect(m.tx.attendance.update.mock.calls[0]![0].data).toEqual({ lastSeenAt: LATER });
+  });
+
+  it('lets a late door scan that replaces an earlier remote join set LATE, so a join cannot mask a late arrival, and audits both statuses', async () => {
+    m.tx.attendance.findUnique.mockResolvedValue(row({ source: AttendanceSource.ZOOM_WEBHOOK, status: AttendanceStatus.PRESENT }));
+    await recordAttendance(m.tx as never, scan({ status: AttendanceStatus.LATE, at: LATER }));
+    expect(m.tx.attendance.update.mock.calls[0]![0].data).toMatchObject({ source: AttendanceSource.QR, status: AttendanceStatus.LATE });
+    expect(m.audit).toHaveBeenCalledWith(m.tx, expect.objectContaining({
+      action: 'ATTENDANCE_SOURCE_UPGRADED',
+      metadata: expect.objectContaining({ previousStatus: AttendanceStatus.PRESENT, status: AttendanceStatus.LATE, previousSource: AttendanceSource.ZOOM_WEBHOOK }),
+    }));
+  });
+
+  it('leaves the status alone when the replacing write implies none (a live join replacing a recording watch)', async () => {
+    m.tx.attendance.findUnique.mockResolvedValue(row({ source: AttendanceSource.VIDEO, status: AttendanceStatus.PRESENT }));
+    await recordAttendance(m.tx as never, scan({ source: AttendanceSource.ZOOM_WEBHOOK, at: LATER }));
+    expect(m.tx.attendance.update.mock.calls[0]![0].data).not.toHaveProperty('status');
+    expect(m.audit).toHaveBeenCalledWith(m.tx, expect.objectContaining({ metadata: expect.objectContaining({ previousStatus: AttendanceStatus.PRESENT, status: AttendanceStatus.PRESENT }) }));
+  });
+
   it('never moves lastSeenAt backwards when an older event arrives late', async () => {
     m.tx.attendance.findUnique.mockResolvedValue(row({ lastSeenAt: LATER }));
     await recordAttendance(m.tx as never, scan({ at: AT }));
@@ -109,6 +137,18 @@ describe('creating a row', () => {
   it('writes a staff mark as MANUAL with the marker and the chosen status', async () => {
     await recordAttendance(m.tx as never, { ...base, source: AttendanceSource.MANUAL, staff: staff(AttendanceStatus.LATE) });
     expect(m.tx.attendance.create.mock.calls[0]![0].data).toMatchObject({ source: AttendanceSource.MANUAL, status: AttendanceStatus.LATE, markedById: 'desk-1' });
+  });
+
+  it('writes a late door scan as LATE, and an automatic write with no status as PRESENT', async () => {
+    await recordAttendance(m.tx as never, scan({ status: AttendanceStatus.LATE }));
+    expect(m.tx.attendance.create.mock.calls[0]![0].data).toMatchObject({ status: AttendanceStatus.LATE });
+    await recordAttendance(m.tx as never, scan());
+    expect(m.tx.attendance.create.mock.calls[1]![0].data).toMatchObject({ status: AttendanceStatus.PRESENT });
+  });
+
+  it('lets the staff status win over an automatic one', async () => {
+    await recordAttendance(m.tx as never, { ...base, source: AttendanceSource.MANUAL, status: AttendanceStatus.LATE, staff: staff(AttendanceStatus.EXCUSED) });
+    expect(m.tx.attendance.create.mock.calls[0]![0].data).toMatchObject({ status: AttendanceStatus.EXCUSED });
   });
 
   it('refuses a MANUAL write that names no staff member', async () => {

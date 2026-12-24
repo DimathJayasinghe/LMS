@@ -8,7 +8,10 @@ import { assertStudentContentAccess } from '@/services/access.service';
 import { resolveStudentByCode } from '@/services/scan-code.service';
 import { recordAttendance } from '@/services/attendance-writer.service';
 import { assertScanAllowed, evaluateScan, type ScanContext } from '@/services/scan-context.service';
-import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { assertMayOverrideWindow, gateScanWindow, readScanPolicy } from '@/services/scan-window.service';
+import { resolveOpenSessionForStudent, type ScanSession } from '@/services/scan-session-resolver.service';
+import { logInTransaction } from '@/services/audit.service';
+import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import type { AuthenticatedUser } from '@/types/auth.types';
 import type { AuditContext } from '@/types/audit.types';
 import type { ScanBarcodeInput, ManualAttendanceInput, AttendanceQuery } from '@/schemas/attendance.schema';
@@ -60,65 +63,71 @@ const attendanceWithRelationsSelect = {
 // The scanner also shows the student's photo so the clerk can compare faces at the door.
 const scanSelect = {
   ...attendanceWithRelationsSelect,
+  status: true,
+  voidedAt: true,
   user: { select: { ...attendanceWithRelationsSelect.user.select, profileImage: true } },
 } satisfies Prisma.AttendanceSelect;
 
-/** What the scanner shows after a scan: the enrollment and fee state, and the face to compare. */
+/** What happened to the row: written, refreshed (already there), or left voided by staff. */
+export type ScanOutcome = 'CREATED' | 'REPLACED' | 'REFRESHED' | 'VOIDED';
+
+/** What the scanner shows after a scan: the enrollment and fee state, the session credited, and the face to compare. */
 export type ScanResult = {
   attendance: AttendanceRecord;
-  context: ScanContext & { student: { name: string; indexNumber: number; profileImage: string | null } };
+  outcome: ScanOutcome;
+  context: ScanContext & {
+    late: boolean;
+    session: { id: string; title: string; courseName: string; courseId: string };
+    student: { name: string; indexNumber: number; profileImage: string | null };
+  };
 };
 
 // ─── Helpers ─────────────────────────────────────────────────
 
 const ensureClassSessionExists = async (
   sessionId: string,
-): Promise<{
-  id: string;
-  courseId: string;
-  organizationId: string;
-  deletedAt: Date | null;
-  timetableSlot: { instituteId: string | null } | null;
-}> => {
+): Promise<ScanSession & { deletedAt: Date | null; timetableSlot: { instituteId: string | null } | null }> => {
   const found = await prisma.classSession.findUnique({
     where: { id: sessionId },
     select: {
       id: true,
+      title: true,
       courseId: true,
+      date: true,
+      durationMinutes: true,
       deletedAt: true,
       timetableSlot: { select: { instituteId: true } },
-      course: { select: { organizationId: true } },
+      course: { select: { name: true, organizationId: true } },
     },
   });
-  const session = found && { ...found, organizationId: found.course?.organizationId ?? DEFAULT_ORGANIZATION_ID };
 
-  if (!session || session.deletedAt) {
+  if (!found || found.deletedAt) {
     throw new AppError('CLASS_SESSION_NOT_FOUND', 404, 'Class session not found or has been deleted.');
   }
 
-  return session;
+  const { course, ...rest } = found;
+  return { ...rest, courseName: course.name, organizationId: course.organizationId ?? DEFAULT_ORGANIZATION_ID };
 };
 
 // ─── Barcode Scan ────────────────────────────────────────────
-// Admin scans a student's barcode at the physical entrance.
-// Uses upsert to prevent duplicate records from rapid scans.
+// The front desk or the owner scans a student's code at the physical entrance. Without a chosen session (auto mode, D-OPS-3)
+// the student's own open session at the branch is credited. Check order: structural refusals, then the scan window, then
+// session resolution, then the warnings (D-ACCESS-3). Anything refused writes nothing.
 
-export const scanBarcode = async (input: ScanBarcodeInput, auditContext: AuditContext): Promise<ScanResult> => {
-  const session = await ensureClassSessionExists(input.classSessionId);
+export const scanBarcode = async (input: ScanBarcodeInput, actor: AuthenticatedUser, auditContext: AuditContext): Promise<ScanResult> => {
+  assertMayOverrideWindow(actor, input.overrideReason);
+  const chosen = input.classSessionId ? await ensureClassSessionExists(input.classSessionId) : null;
 
   const institute = await prisma.institute.findUnique({
     where: { id: input.instituteId },
-    select: { id: true, isActive: true },
+    select: { id: true, isActive: true, organizationId: true },
   });
 
   if (!institute || !institute.isActive) {
     throw new AppError('INSTITUTE_NOT_FOUND', 404, 'Institute not found or inactive.');
   }
 
-  if (
-    session.timetableSlot?.instituteId &&
-    session.timetableSlot.instituteId !== input.instituteId
-  ) {
+  if (chosen?.timetableSlot?.instituteId && chosen.timetableSlot.instituteId !== input.instituteId) {
     throw new AppError(
       'SESSION_INSTITUTE_MISMATCH',
       409,
@@ -137,29 +146,58 @@ export const scanBarcode = async (input: ScanBarcodeInput, auditContext: AuditCo
     throw new AppError('INVALID_ROLE_FOR_ATTENDANCE', 400, 'Attendance can only be marked for students.');
   }
 
+  const organizationId = chosen?.organizationId ?? institute.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const now = await getNow(organizationId);
+  const policy = await readScanPolicy(organizationId);
+  const session: ScanSession = chosen ?? (await resolveOpenSessionForStudent({ studentId: student.id, instituteId: input.instituteId, organizationId, now, policy }));
+  const gate = gateScanWindow(session, now, policy, actor, input.overrideReason);
+
   // The door warns about enrollment and fees and records them; only the organization's policies refuse.
-  const now = await getNow(session.organizationId);
   const { context, block } = await evaluateScan({ studentId: student.id, courseId: session.courseId, organizationId: session.organizationId, now });
   assertScanAllowed(block);
 
   // One writer for every source: rapid scans settle to one row, the snapshot is taken on the first scan only, and a scan is the
   // strongest automatic source (it replaces a live join or a recording watch, never a row staff touched).
-  const record = await prisma.$transaction(async (tx) => {
-    const { id } = await recordAttendance(tx, {
+  const { record, written } = await prisma.$transaction(async (tx) => {
+    if (gate.overridden) {
+      await logInTransaction(tx, {
+        action: AUDIT_ACTION.SCAN_WINDOW_OVERRIDDEN,
+        description: 'Scan accepted outside the scan window by the owner',
+        targetType: 'ClassSession',
+        targetId: session.id,
+        organizationId: session.organizationId,
+        metadata: { userId: student.id, reason: input.overrideReason ?? '', opensAt: gate.window.opensAt.toISOString(), closesAt: gate.window.closesAt.toISOString() },
+        context: auditContext,
+      });
+    }
+    const result = await recordAttendance(tx, {
       userId: student.id,
-      classSessionId: input.classSessionId,
+      classSessionId: session.id,
       organizationId: session.organizationId,
       source: input.source,
       at: now,
+      status: gate.late ? AttendanceStatus.LATE : AttendanceStatus.PRESENT,
       context: auditContext,
       instituteId: input.instituteId,
       snapshot: { enrollmentStateAtScan: context.enrollmentState, paidAtScan: context.paidThisMonth },
     });
-    return tx.attendance.findUniqueOrThrow({ where: { id }, select: scanSelect });
+    return { record: await tx.attendance.findUniqueOrThrow({ where: { id: result.id }, select: scanSelect }), written: result.outcome };
   });
 
-  const { profileImage, name, indexNumber } = record.user;
-  return { attendance: record, context: { ...context, student: { name, indexNumber, profileImage } } };
+  const { voidedAt, ...attendance } = record;
+  const { profileImage, name, indexNumber } = attendance.user;
+  return {
+    attendance,
+    // A voided row is not reinstated by a scan, so the door must not say it was recorded.
+    outcome: voidedAt ? 'VOIDED' : written === 'STAFF_EDITED' ? 'REFRESHED' : written,
+    context: {
+      ...context,
+      // The row's own status, not this scan's time: a repeat scan after the late mark must not make an on-time row look late.
+      late: attendance.status === AttendanceStatus.LATE,
+      session: { id: session.id, title: session.title, courseName: session.courseName, courseId: session.courseId },
+      student: { name, indexNumber, profileImage },
+    },
+  };
 };
 
 // ─── Zoom Webhook ────────────────────────────────────────────

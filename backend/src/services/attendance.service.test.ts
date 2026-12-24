@@ -33,7 +33,14 @@ vi.mock('@/services/clock.service', () => ({ getNow }));
 // The writer has its own tests; here only what each caller hands it is checked.
 vi.mock('@/services/attendance-writer.service', () => ({ recordAttendance: record }));
 // The scan reads the owner's legacy-card switch; this file exercises scanning, not that setting.
-vi.mock('@/services/settings.service', () => ({ createSettingsReader: () => async () => true }));
+vi.mock('@/services/settings.service', () => ({
+	createSettingsReader: () => async (key: string) => ({
+		'attendance.scan.opensBeforeStartMinutes': 60,
+		'attendance.scan.lateAfterStartMinutes': 15,
+		'attendance.scan.closesAfterEndMinutes': 30,
+		'attendance.scan.autoMode': true,
+	} as Record<string, unknown>)[key] ?? true,
+}));
 vi.mock('@/services/scan-context.service', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@/services/scan-context.service')>()),
 	evaluateScan,
@@ -62,7 +69,17 @@ const ADMIN = { userId: 'fd-1', role: Role.ADMIN };
 const owningTeacher = { userId: 'teacher-1', role: Role.TEACHER };
 const otherTeacher = { userId: 'teacher-2', role: Role.TEACHER };
 
-const session = { id: 'session-1', courseId: 'course-1', deletedAt: null, timetableSlot: null, course: { organizationId: 'org-1' } };
+const START = new Date('2026-12-11T03:00:00Z');
+const session = {
+	id: 'session-1',
+	title: 'Mechanics 1',
+	courseId: 'course-1',
+	date: START,
+	durationMinutes: 60,
+	deletedAt: null,
+	timetableSlot: null,
+	course: { name: 'A/L Physics', organizationId: 'org-1' },
+};
 const course = { id: 'course-1', teacherId: 'teacher-1' };
 const student = { id: 'student-1', deletedAt: null, role: Role.STUDENT };
 const enrolledPaid = {
@@ -90,14 +107,15 @@ beforeEach(() => {
 	attendanceRead.mockReset().mockResolvedValue({ id: 'attendance-1', user: { name: 'Nimal Perera', indexNumber: 42, profileImage: 'https://cdn.example/p.jpg' } });
 	record.mockReset().mockResolvedValue({ id: 'attendance-1', outcome: 'CREATED' });
 	evaluateScan.mockReset().mockResolvedValue({ context: enrolledPaid, block: null });
-	getNow.mockReset().mockImplementation(async () => new Date());
+	// Five minutes into the session: inside the window and on time.
+	getNow.mockReset().mockImplementation(async () => new Date(START.getTime() + 5 * 60_000));
 	attendanceFindMany.mockClear();
 	attendanceCount.mockClear();
 });
 
 describe('scanBarcode - institute-aware resolution', () => {
 	it('resolves an institute-issued barcode and marks that student', async () => {
-		await scanBarcode(scanInput, auditContext);
+		await scanBarcode(scanInput, ADMIN, auditContext);
 
 		expect(queryRaw).toHaveBeenCalledTimes(1);
 		expect(record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: student.id, source: AttendanceSource.BARCODE, context: auditContext }));
@@ -106,7 +124,7 @@ describe('scanBarcode - institute-aware resolution', () => {
 	it('resolves the global LMS barcode when no institute barcode matches', async () => {
 		queryRaw.mockResolvedValue([{ kind: 'USER', instituteId: null, ...student }]);
 
-		await scanBarcode({ ...scanInput, barcode: 'LMS-000001', source: AttendanceSource.QR }, auditContext);
+		await scanBarcode({ ...scanInput, barcode: 'LMS-000001', source: AttendanceSource.QR }, ADMIN, auditContext);
 
 		expect(queryRaw).toHaveBeenCalledTimes(1);
 		expect(record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: student.id, source: AttendanceSource.QR }));
@@ -116,14 +134,14 @@ describe('scanBarcode - institute-aware resolution', () => {
 		queryRaw.mockResolvedValue([]);
 		retiredFind.mockResolvedValueOnce({ id: 'r1' });
 
-		await expect(scanBarcode({ ...scanInput, barcode: 'OLD0CODE12' }, auditContext)).rejects.toMatchObject({ code: 'CARD_REPORTED_LOST', statusCode: 409 });
+		await expect(scanBarcode({ ...scanInput, barcode: 'OLD0CODE12' }, ADMIN, auditContext)).rejects.toMatchObject({ code: 'CARD_REPORTED_LOST', statusCode: 409 });
 		expect(record).not.toHaveBeenCalled();
 	});
 
 	it('rejects an unknown or inactive institute before resolving the barcode', async () => {
 		instituteFindUnique.mockResolvedValueOnce({ id: scanInput.instituteId, isActive: false });
 
-		await expect(scanBarcode(scanInput, auditContext)).rejects.toMatchObject({
+		await expect(scanBarcode(scanInput, ADMIN, auditContext)).rejects.toMatchObject({
 			code: 'INSTITUTE_NOT_FOUND',
 			statusCode: 404,
 		});
@@ -136,7 +154,7 @@ describe('scanBarcode - institute-aware resolution', () => {
 			timetableSlot: { instituteId: '33333333-3333-4333-8333-333333333333' },
 		});
 
-		await expect(scanBarcode(scanInput, auditContext)).rejects.toMatchObject({
+		await expect(scanBarcode(scanInput, ADMIN, auditContext)).rejects.toMatchObject({
 			code: 'SESSION_INSTITUTE_MISMATCH',
 			statusCode: 409,
 		});
@@ -146,7 +164,7 @@ describe('scanBarcode - institute-aware resolution', () => {
 	it('rejects a deactivated student resolved from an institute barcode', async () => {
 		queryRaw.mockResolvedValue([{ kind: 'CARD', instituteId: scanInput.instituteId, ...student, deletedAt: new Date() }]);
 
-		await expect(scanBarcode(scanInput, auditContext)).rejects.toMatchObject({
+		await expect(scanBarcode(scanInput, ADMIN, auditContext)).rejects.toMatchObject({
 			code: 'STUDENT_DEACTIVATED',
 			statusCode: 403,
 		});
@@ -156,7 +174,7 @@ describe('scanBarcode - institute-aware resolution', () => {
 	it('rejects a non-student resolved from an institute barcode', async () => {
 		queryRaw.mockResolvedValue([{ kind: 'CARD', instituteId: scanInput.instituteId, ...student, role: Role.TEACHER }]);
 
-		await expect(scanBarcode(scanInput, auditContext)).rejects.toMatchObject({
+		await expect(scanBarcode(scanInput, ADMIN, auditContext)).rejects.toMatchObject({
 			code: 'INVALID_ROLE_FOR_ATTENDANCE',
 			statusCode: 400,
 		});
@@ -166,7 +184,7 @@ describe('scanBarcode - institute-aware resolution', () => {
 	it('returns BARCODE_NOT_FOUND when neither institute nor LMS barcode matches', async () => {
 		queryRaw.mockResolvedValue([]);
 
-		await expect(scanBarcode(scanInput, auditContext)).rejects.toMatchObject({
+		await expect(scanBarcode(scanInput, ADMIN, auditContext)).rejects.toMatchObject({
 			code: 'BARCODE_NOT_FOUND',
 			statusCode: 404,
 		});
@@ -179,7 +197,7 @@ describe('scanBarcode - institute-aware resolution', () => {
 			{ kind: 'USER', instituteId: null, ...student, id: 'student-2' },
 		]);
 
-		await expect(scanBarcode(scanInput, auditContext)).rejects.toMatchObject({
+		await expect(scanBarcode(scanInput, ADMIN, auditContext)).rejects.toMatchObject({
 			code: 'AMBIGUOUS_CODE',
 			statusCode: 409,
 		});
@@ -190,7 +208,7 @@ describe('scanBarcode - institute-aware resolution', () => {
 	it('resolves an institute card held at another institute (codes are organization-wide)', async () => {
 		queryRaw.mockResolvedValue([{ kind: 'CARD', instituteId: '99999999-9999-4999-8999-999999999999', ...student }]);
 
-		await scanBarcode(scanInput, auditContext);
+		await scanBarcode(scanInput, ADMIN, auditContext);
 
 		expect(record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: student.id }));
 	});
@@ -409,7 +427,7 @@ describe('getStudentAttendance - role and target scoping', () => {
 
 describe('scanBarcode - enrollment and fee state at the door', () => {
 	it('evaluates the student against the session course in the course organization, after the structural checks', async () => {
-		await scanBarcode(scanInput, auditContext);
+		await scanBarcode(scanInput, ADMIN, auditContext);
 
 		expect(evaluateScan).toHaveBeenCalledWith({
 			studentId: student.id,
@@ -423,7 +441,7 @@ describe('scanBarcode - enrollment and fee state at the door', () => {
 		const moment = new Date('2026-12-11T03:00:00Z');
 		getNow.mockResolvedValue(moment);
 
-		await scanBarcode(scanInput, auditContext);
+		await scanBarcode(scanInput, ADMIN, auditContext);
 
 		expect(getNow).toHaveBeenCalledWith('org-1');
 		expect(evaluateScan).toHaveBeenCalledWith(expect.objectContaining({ now: moment }));
@@ -433,7 +451,7 @@ describe('scanBarcode - enrollment and fee state at the door', () => {
 	it('snapshots the state, the fee and the institute on the first scan', async () => {
 		evaluateScan.mockResolvedValue({ context: { ...enrolledPaid, enrollmentState: 'NOT_ENROLLED', paidThisMonth: false, covered: 'UNPAID', warnings: ['NOT_ENROLLED'] }, block: null });
 
-		await scanBarcode(scanInput, auditContext);
+		await scanBarcode(scanInput, ADMIN, auditContext);
 
 		expect(record.mock.calls[0]![1]).toMatchObject({
 			snapshot: { enrollmentStateAtScan: 'NOT_ENROLLED', paidAtScan: false },
@@ -442,17 +460,20 @@ describe('scanBarcode - enrollment and fee state at the door', () => {
 	});
 
 	it('hands the writer the scan\'s snapshot on every scan: the writer keeps the first one (see the writer tests)', async () => {
-		await scanBarcode(scanInput, auditContext);
+		await scanBarcode(scanInput, ADMIN, auditContext);
 
 		expect(record.mock.calls[0]![1].snapshot).toEqual({ enrollmentStateAtScan: 'ENROLLED', paidAtScan: true });
 	});
 
 	it('returns the record with the context and the face to compare, never a blocked flag', async () => {
-		const result = await scanBarcode(scanInput, auditContext);
+		const result = await scanBarcode(scanInput, ADMIN, auditContext);
 
 		expect(result.attendance).toMatchObject({ id: 'attendance-1' });
+		expect(result.outcome).toBe('CREATED');
 		expect(result.context).toEqual({
 			...enrolledPaid,
+			late: false,
+			session: { id: 'session-1', title: 'Mechanics 1', courseName: 'A/L Physics', courseId: 'course-1' },
 			student: { name: 'Nimal Perera', indexNumber: 42, profileImage: 'https://cdn.example/p.jpg' },
 		});
 		expect(result.context).not.toHaveProperty('block');
@@ -464,21 +485,21 @@ describe('scanBarcode - enrollment and fee state at the door', () => {
 	])('refuses with %s and writes nothing when the policy says so', async (code, statusCode) => {
 		evaluateScan.mockResolvedValue({ context: enrolledPaid, block: code });
 
-		await expect(scanBarcode(scanInput, auditContext)).rejects.toMatchObject({ code, statusCode });
+		await expect(scanBarcode(scanInput, ADMIN, auditContext)).rejects.toMatchObject({ code, statusCode });
 		expect(record).not.toHaveBeenCalled();
 	});
 
 	it('does not evaluate fees for a refused identity (structural refusal comes first)', async () => {
 		queryRaw.mockResolvedValue([{ kind: 'CARD', instituteId: scanInput.instituteId, ...student, deletedAt: new Date() }]);
 
-		await expect(scanBarcode(scanInput, auditContext)).rejects.toMatchObject({ code: 'STUDENT_DEACTIVATED' });
+		await expect(scanBarcode(scanInput, ADMIN, auditContext)).rejects.toMatchObject({ code: 'STUDENT_DEACTIVATED' });
 		expect(evaluateScan).not.toHaveBeenCalled();
 	});
 
 	it('falls back to the default organization for a course with none', async () => {
-		classSessionFindUnique.mockResolvedValueOnce({ ...session, course: { organizationId: null } });
+		classSessionFindUnique.mockResolvedValueOnce({ ...session, course: { name: 'A/L Physics', organizationId: null } });
 
-		await scanBarcode(scanInput, auditContext);
+		await scanBarcode(scanInput, ADMIN, auditContext);
 
 		expect(evaluateScan).toHaveBeenCalledWith(expect.objectContaining({ organizationId: '00000000-0000-4000-8000-000000000001' }));
 	});
