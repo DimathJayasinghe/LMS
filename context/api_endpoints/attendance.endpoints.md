@@ -22,10 +22,12 @@ Enum: `SUPER_ADMIN/TEACHER/ADMIN/MARKER/STUDENT`. In the tables below, `ADMIN` =
   per-student-and-session lock, so a race between a scan and a join settles to one row. Among automatic sources the
   entrance scan (`QR`/`BARCODE`) beats the live join (`ZOOM_WEBHOOK`), which beats a recording watch: a weaker source never
   replaces a stronger one and only refreshes `lastSeenAt` (which never moves backwards). A row staff touched
-  (`markedById` set) is locked against every automatic writer. A staff edit changes the status and `markedById` but never
+  (`markedById` set, or source `MANUAL`, which older rows carry without a marker) is locked against every automatic writer. A staff edit changes the status and `markedById` but never
   the original `source`. An automatic write onto a voided row does not reinstate it. Creating a row, replacing a weaker
   source and a staff mark each write one audit row in the same transaction (`ATTENDANCE_RECORDED`,
-  `ATTENDANCE_SOURCE_UPGRADED`, `ATTENDANCE_STAFF_MARKED`); a refresh writes none.
+  `ATTENDANCE_SOURCE_UPGRADED`, `ATTENDANCE_STAFF_MARKED`; each names the student and the session); a refresh writes none. The
+  scan keeps its separate per-scan door log `ATTENDANCE_BARCODE` (every scan, repeats included, with the enrollment state and
+  warnings; it no longer carries the raw scan code).
 - Session, course and student attendance lists leave out voided rows.
 - Entrance scanning is institute-aware for the session (the institute must match the timetable slot),
   but a **code identifies exactly one student across the LMS card (`User.barcode`) and every

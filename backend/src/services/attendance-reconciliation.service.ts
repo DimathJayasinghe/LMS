@@ -27,6 +27,11 @@ export interface AttendanceReconciliation {
   unmatched: UnmatchedParticipant[];
 }
 
+/** Students written per transaction when applying a Zoom reconciliation. */
+const RECONCILE_CHUNK_SIZE = 50;
+/** Each chunk is about 4 queries per student; the Prisma default of 5 s is too tight on a loaded database. */
+const RECONCILE_TX_TIMEOUT_MS = 30_000;
+
 const loadPreview = async (
   sessionId: string,
   actor: AuthenticatedUser,
@@ -110,26 +115,29 @@ export const reconcileZoomAttendance = async (
   const { preview, organizationId } = await loadPreview(sessionId, actor);
   const missing = preview.participants.filter((row) => row.status === 'MISSING');
 
-  // Through the one writer, in one transaction: a student who scanned in meanwhile keeps the stronger source, a row staff
-  // touched stays locked, and only rows that did not exist count as applied.
-  const applied = missing.length === 0
-    ? 0
-    : await prisma.$transaction(async (tx) => {
-        let created = 0;
-        for (const row of missing) {
-          const result = await recordAttendance(tx, {
-            userId: row.userId,
-            classSessionId: sessionId,
-            organizationId,
-            source: AttendanceSource.ZOOM_WEBHOOK,
-            at: row.lastLeaveAt,
-            scannedAt: row.firstJoinAt,
-            context: { actorId: actor.userId, actorRole: actor.role },
-          });
-          if (result.outcome === 'CREATED') created += 1;
-        }
-        return created;
-      });
+  // Through the one writer, a chunk per transaction: a student who scanned in meanwhile keeps the stronger source, a row staff
+  // touched stays locked, and only rows that did not exist count as applied. Chunks keep each transaction (and the advisory locks
+  // it holds) short for a big class; a failed chunk leaves the earlier ones applied and a repeat run finishes the rest.
+  let applied = 0;
+  for (let from = 0; from < missing.length; from += RECONCILE_CHUNK_SIZE) {
+    const chunk = missing.slice(from, from + RECONCILE_CHUNK_SIZE);
+    applied += await prisma.$transaction(async (tx) => {
+      let created = 0;
+      for (const row of chunk) {
+        const result = await recordAttendance(tx, {
+          userId: row.userId,
+          classSessionId: sessionId,
+          organizationId,
+          source: AttendanceSource.ZOOM_WEBHOOK,
+          at: row.lastLeaveAt,
+          scannedAt: row.firstJoinAt,
+          context: { actorId: actor.userId, actorRole: actor.role },
+        });
+        if (result.outcome === 'CREATED') created += 1;
+      }
+      return created;
+    }, { timeout: RECONCILE_TX_TIMEOUT_MS });
+  }
 
   return { ...preview, applied };
 };

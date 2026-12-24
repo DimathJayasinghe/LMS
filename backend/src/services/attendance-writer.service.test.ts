@@ -45,7 +45,6 @@ describe('source precedence', () => {
     [AttendanceSource.ZOOM_WEBHOOK, AttendanceSource.BARCODE, 'REPLACED'],
     [AttendanceSource.VIDEO, AttendanceSource.QR, 'REPLACED'],
     [AttendanceSource.VIDEO, AttendanceSource.ZOOM_WEBHOOK, 'REPLACED'],
-    [AttendanceSource.MANUAL, AttendanceSource.QR, 'REPLACED'],
     [AttendanceSource.QR, AttendanceSource.QR, 'REFRESHED'],
     [AttendanceSource.QR, AttendanceSource.BARCODE, 'REFRESHED'],
     [AttendanceSource.BARCODE, AttendanceSource.QR, 'REFRESHED'],
@@ -90,7 +89,10 @@ describe('creating a row', () => {
       },
       select: { id: true },
     });
-    expect(m.audit).toHaveBeenCalledWith(m.tx, expect.objectContaining({ action: 'ATTENDANCE_RECORDED', targetType: 'Attendance', targetId: 'a1', organizationId: 'org-1', context }));
+    expect(m.audit).toHaveBeenCalledWith(m.tx, expect.objectContaining({
+      action: 'ATTENDANCE_RECORDED', targetType: 'Attendance', targetId: 'a1', organizationId: 'org-1', context,
+      metadata: { userId: 's1', classSessionId: 'c1', source: AttendanceSource.QR, status: AttendanceStatus.PRESENT },
+    }));
   });
 
   it('keeps the first-evidence time separate from the last time the student was seen (a Zoom reconcile passes both)', async () => {
@@ -134,7 +136,19 @@ describe('a row staff touched', () => {
     const data = m.tx.attendance.update.mock.calls[0]![0].data;
     expect(data).toMatchObject({ status: AttendanceStatus.EXCUSED, markedById: 'desk-1', lastSeenAt: LATER });
     expect(data).not.toHaveProperty('source');
-    expect(m.audit).toHaveBeenCalledWith(m.tx, expect.objectContaining({ action: 'ATTENDANCE_STAFF_MARKED', metadata: expect.objectContaining({ previousStatus: AttendanceStatus.PRESENT, status: AttendanceStatus.EXCUSED, source: AttendanceSource.QR }) }));
+    expect(m.audit).toHaveBeenCalledWith(m.tx, expect.objectContaining({ action: 'ATTENDANCE_STAFF_MARKED', description: 'Attendance marked by staff', metadata: expect.objectContaining({ previousStatus: AttendanceStatus.PRESENT, status: AttendanceStatus.EXCUSED, source: AttendanceSource.QR }) }));
+  });
+});
+
+describe('a MANUAL row with no marker (made before markedById existed)', () => {
+  it('is still staff-owned: no automatic source replaces it', async () => {
+    for (const source of [AttendanceSource.QR, AttendanceSource.BARCODE, AttendanceSource.ZOOM_WEBHOOK, AttendanceSource.VIDEO]) {
+      m.tx.attendance.update.mockClear();
+      m.tx.attendance.findUnique.mockResolvedValue(row({ source: AttendanceSource.MANUAL, markedById: null }));
+      const result = await recordAttendance(m.tx as never, scan({ source, at: LATER }));
+      expect(result.outcome).toBe('REFRESHED');
+      expect(m.tx.attendance.update.mock.calls[0]![0].data).toEqual({ lastSeenAt: LATER });
+    }
   });
 });
 

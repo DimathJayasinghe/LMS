@@ -488,38 +488,38 @@ describe('markManualAttendance - state is recorded, never refused', () => {
 	const manualInput = { userId: student.id, classSessionId: '11111111-1111-4111-8111-111111111111' };
 
 	it('snapshots the same state as the door', async () => {
-		await markManualAttendance(manualInput, ADMIN);
+		await markManualAttendance(manualInput, ADMIN, auditContext);
 
 		expect(evaluateScan).toHaveBeenCalledWith(expect.objectContaining({ studentId: student.id, courseId: 'course-1', organizationId: 'org-1' }));
 		expect(record.mock.calls[0]![1]).toMatchObject({
 			source: AttendanceSource.MANUAL,
 			snapshot: { enrollmentStateAtScan: 'ENROLLED', paidAtScan: true },
 			staff: { markedById: ADMIN.userId, status: 'PRESENT' },
-			context: { actorId: ADMIN.userId, actorRole: Role.ADMIN },
+			context: auditContext,
 		});
 	});
 
 	it('marks the student even when the door policy would have refused the scan', async () => {
 		evaluateScan.mockResolvedValue({ context: { ...enrolledPaid, covered: 'UNPAID', paidThisMonth: false }, block: 'SCAN_BLOCKED_UNPAID' });
 
-		await expect(markManualAttendance(manualInput, ADMIN)).resolves.toBeDefined();
+		await expect(markManualAttendance(manualInput, ADMIN, auditContext)).resolves.toBeDefined();
 		expect(record).toHaveBeenCalled();
 	});
 
 	it.each([Role.TEACHER, Role.MARKER, Role.STUDENT])('is refused for %s before anything is read or written (who may write is decided where the row is written)', async (role) => {
-		await expect(markManualAttendance(manualInput, { userId: 'x', role } as never)).rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+		await expect(markManualAttendance(manualInput, { userId: 'x', role } as never, auditContext)).rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
 		expect(userFindUnique).not.toHaveBeenCalled();
 		expect(record).not.toHaveBeenCalled();
 	});
 
 	it('lets the owner mark too', async () => {
-		await expect(markManualAttendance(manualInput, SUPER_ADMIN)).resolves.toBeDefined();
+		await expect(markManualAttendance(manualInput, SUPER_ADMIN, auditContext)).resolves.toBeDefined();
 	});
 
 	it('checks the student before evaluating anything', async () => {
 		userFindUnique.mockResolvedValue({ ...student, role: Role.TEACHER });
 
-		await expect(markManualAttendance(manualInput, ADMIN)).rejects.toMatchObject({ code: 'INVALID_ROLE_FOR_ATTENDANCE' });
+		await expect(markManualAttendance(manualInput, ADMIN, auditContext)).rejects.toMatchObject({ code: 'INVALID_ROLE_FOR_ATTENDANCE' });
 		expect(evaluateScan).not.toHaveBeenCalled();
 	});
 });

@@ -82,7 +82,7 @@ export const handleZoomWebhook = asyncHandler(
 export const markManualAttendance = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const input = manualAttendanceSchema.parse(req.body);
-    const attendance = await AttendanceService.markManualAttendance(input, req.user!);
+    const attendance = await AttendanceService.markManualAttendance(input, req.user!, extractAuditContext(req));
 
     // The attendance writer records the change in its own transaction (ATTENDANCE_RECORDED or ATTENDANCE_STAFF_MARKED).
 

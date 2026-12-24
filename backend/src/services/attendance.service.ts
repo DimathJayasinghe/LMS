@@ -220,7 +220,7 @@ export const handleZoomWebhook = async (
 // ─── Manual Attendance ───────────────────────────────────────
 // Admin can manually mark a student as present (e.g., reconciliation)
 
-export const markManualAttendance = async (input: ManualAttendanceInput, actor: AuthenticatedUser): Promise<AttendanceRecord> => {
+export const markManualAttendance = async (input: ManualAttendanceInput, actor: AuthenticatedUser, auditContext: AuditContext): Promise<AttendanceRecord> => {
   // Re-checked here as well as at the route: who may write what is decided where the row is written.
   if (actor.role !== Role.SUPER_ADMIN && actor.role !== Role.ADMIN) {
     throw new AppError('FORBIDDEN', 403, 'Only the front desk or the owner can mark attendance by hand.');
@@ -255,7 +255,7 @@ export const markManualAttendance = async (input: ManualAttendanceInput, actor: 
       organizationId: session.organizationId,
       source: AttendanceSource.MANUAL,
       at: now,
-      context: { actorId: actor.userId, actorRole: actor.role },
+      context: auditContext,
       staff: { markedById: actor.userId, status: AttendanceStatus.PRESENT },
       snapshot: { enrollmentStateAtScan: context.enrollmentState, paidAtScan: context.paidThisMonth },
     });

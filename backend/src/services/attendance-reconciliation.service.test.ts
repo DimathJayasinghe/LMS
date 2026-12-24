@@ -7,6 +7,7 @@ const {
   userFindMany,
   attendanceFindMany,
   record,
+  transaction,
   listPastMeetingParticipants,
 } = vi.hoisted(() => ({
   assertCourseAccess: vi.fn(),
@@ -14,6 +15,7 @@ const {
   userFindMany: vi.fn(),
   attendanceFindMany: vi.fn(),
   record: vi.fn(),
+  transaction: vi.fn(),
   listPastMeetingParticipants: vi.fn(),
 }));
 
@@ -22,7 +24,7 @@ vi.mock('@/config/database', () => ({
     classSession: { findUnique: classSessionFindUnique },
     user: { findMany: userFindMany },
     attendance: { findMany: attendanceFindMany },
-    $transaction: async (run: (tx: unknown) => Promise<unknown>) => run({}),
+    $transaction: transaction,
   },
 }));
 vi.mock('@/services/class.service', () => ({ assertCourseAccess }));
@@ -58,6 +60,7 @@ beforeEach(() => {
   userFindMany.mockReset().mockResolvedValue([student]);
   attendanceFindMany.mockReset().mockResolvedValue([]);
   record.mockReset().mockResolvedValue({ id: 'a1', outcome: 'CREATED' });
+  transaction.mockReset().mockImplementation(async (run: (tx: unknown) => Promise<unknown>) => run({}));
   listPastMeetingParticipants.mockReset().mockResolvedValue([zoomRow]);
 });
 
@@ -150,6 +153,31 @@ describe('reconcileZoomAttendance', () => {
     expect(record).not.toHaveBeenCalled();
     expect(result.summary.alreadyRecorded).toBe(1);
     expect(result.applied).toBe(0);
+  });
+
+  it('writes a big class in chunks of 50 per transaction, with an explicit timeout, and sums what it created', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({ ...student, id: `student-${i}`, indexNumber: 1000 + i }));
+    userFindMany.mockResolvedValue(many);
+    listPastMeetingParticipants.mockResolvedValue(many.map((s) => ({ ...zoomRow, name: `S (#${s.indexNumber})` })));
+
+    const result = await reconcileZoomAttendance('session-1', actor);
+
+    expect(record).toHaveBeenCalledTimes(120);
+    expect(transaction.mock.calls.map((c) => c[1])).toEqual(Array(3).fill({ timeout: 30_000 }));
+    expect(result.applied).toBe(120);
+  });
+
+  it('keeps the chunks already applied when a later one fails, and a repeat finishes the rest', async () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ ...student, id: `student-${i}`, indexNumber: 1000 + i }));
+    userFindMany.mockResolvedValue(many);
+    listPastMeetingParticipants.mockResolvedValue(many.map((s) => ({ ...zoomRow, name: `S (#${s.indexNumber})` })));
+    record.mockImplementation(async (_tx: unknown, input: { userId: string }) => {
+      if (input.userId === 'student-55') throw new Error('db down');
+      return { id: input.userId, outcome: 'CREATED' };
+    });
+
+    await expect(reconcileZoomAttendance('session-1', actor)).rejects.toThrow('db down');
+    expect(transaction).toHaveBeenCalledTimes(2);
   });
 
   it('does not put the organization in the preview the controller returns', async () => {

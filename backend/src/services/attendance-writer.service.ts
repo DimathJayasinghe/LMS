@@ -56,8 +56,16 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
     select: { id: true, source: true, markedById: true, voidedAt: true, status: true, lastSeenAt: true },
   });
 
-  const audit = (id: string, action: string, metadata: Prisma.InputJsonValue): Promise<void> =>
-    logInTransaction(tx, { action, description: 'Attendance recorded', targetType: 'Attendance', targetId: id, organizationId, metadata, context: input.context });
+  const audit = (id: string, action: string, description: string, metadata: Record<string, string>): Promise<void> =>
+    logInTransaction(tx, {
+      action,
+      description,
+      targetType: 'Attendance',
+      targetId: id,
+      organizationId,
+      metadata: { userId: input.userId, classSessionId: input.classSessionId, ...metadata },
+      context: input.context,
+    });
 
   if (!existing) {
     const status = input.staff?.status ?? AttendanceStatus.PRESENT;
@@ -76,7 +84,7 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
       },
       select: { id: true },
     });
-    await audit(created.id, AUDIT_ACTION.ATTENDANCE_RECORDED, { source: input.source, status });
+    await audit(created.id, AUDIT_ACTION.ATTENDANCE_RECORDED, 'Attendance recorded', { source: input.source, status });
     return { id: created.id, outcome: 'CREATED' };
   }
 
@@ -87,12 +95,14 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
       where: { id: existing.id },
       data: { status: input.staff.status, markedById: input.staff.markedById, lastSeenAt },
     });
-    await audit(existing.id, AUDIT_ACTION.ATTENDANCE_STAFF_MARKED, { source: existing.source, previousStatus: existing.status, status: input.staff.status });
+    await audit(existing.id, AUDIT_ACTION.ATTENDANCE_STAFF_MARKED, 'Attendance marked by staff', { source: existing.source, previousStatus: existing.status, status: input.staff.status });
     return { id: existing.id, outcome: 'STAFF_EDITED' };
   }
 
+  // A MANUAL row is staff-owned even when the marker is missing: rows made before `markedById` existed carry only the source.
+  const staffOwned = existing.markedById !== null || existing.source === AttendanceSource.MANUAL;
   const stronger = SOURCE_RANK[input.source] > SOURCE_RANK[existing.source];
-  if (existing.markedById || existing.voidedAt || !stronger) {
+  if (staffOwned || existing.voidedAt || !stronger) {
     await tx.attendance.update({ where: { id: existing.id }, data: { lastSeenAt } });
     return { id: existing.id, outcome: 'REFRESHED' };
   }
@@ -107,6 +117,6 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
       ...(input.snapshot ?? {}),
     },
   });
-  await audit(existing.id, AUDIT_ACTION.ATTENDANCE_SOURCE_UPGRADED, { source: input.source, previousSource: existing.source });
+  await audit(existing.id, AUDIT_ACTION.ATTENDANCE_SOURCE_UPGRADED, 'Attendance source upgraded to a stronger one', { source: input.source, previousSource: existing.source });
   return { id: existing.id, outcome: 'REPLACED' };
 };
