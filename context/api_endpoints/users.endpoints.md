@@ -155,6 +155,8 @@ desk the desk view (name, index, role, and a student's phone and code).
 | POST | `/staff` | SUPER_ADMIN | Create a teacher, front-desk or marker account with a one-time temporary password, shown once. |
 | POST | `/students` | SUPER_ADMIN, ADMIN | Register a walk-in student at the front desk, with a card and a one-time temporary password, shown once. |
 | PATCH | `/:id/contact` | SUPER_ADMIN, ADMIN | Change a student's or guardian's mobile after confirming identity; the old number is notified. |
+| GET | `/:id/institute-cards` | SUPER_ADMIN, ADMIN | A student's institute cards, for the front desk. |
+| POST | `/:id/institute-cards/:cardId/retire` | SUPER_ADMIN, ADMIN | Take a lost institute card out of use for good. |
 | POST | `/:id/report-lost` | SUPER_ADMIN, ADMIN | A student's card or phone is lost: new random code, old one retired, sessions ended. |
 | POST | `/generate-missing-codes` | SUPER_ADMIN | Random codes for students who have none, returned for printing. |
 | POST | `/:id/reset-password` | SUPER_ADMIN, ADMIN | Staff-assisted reset: one-time temporary password, shown once. |
@@ -549,6 +551,24 @@ In one transaction, serialized per student, the number is saved and one `CONTACT
 
 **Success (200, `Cache-Control: no-store`)**: `{ "status": "success", "data": { "user": { "id", "name", "indexNumber" }, "changed": ["phone"] } }`. `409 CONTACT_UNCHANGED` when the number is already on file (an older `07x` row matches the same number typed as `+94`).
 
+### GET `/:id/institute-cards`
+
+`ADMIN` or `SUPER_ADMIN`, target a `STUDENT` (`403` for any other account, `404` for an unknown id). The student's institute cards (`StudentBarcode`) with the institute named, so a lost one can be taken out of use. `Cache-Control: no-store` (codes are credentials).
+
+```json
+{ "status": "success", "data": [ { "id": "uuid", "barcode": "NUG-4821", "institute": { "id": "uuid", "name": "Nugegoda", "code": "NUG" } } ], "count": 1 }
+```
+
+### POST `/:id/institute-cards/:cardId/retire`
+
+`ADMIN` or `SUPER_ADMIN`. Takes one institute card out of use for good: its code goes on the retired list (never issued again to anyone, and a scan answers `409 CARD_REPORTED_LOST` to staff) and the card row is removed. The card is looked up by id **and** student, so another student's card id is `404 STUDENT_BARCODE_NOT_FOUND`; retiring twice is `404` the second time. Serialized with a reissue of the same student. One `INSTITUTE_CARD_RETIRED` audit row names the reason, how identity was confirmed and the institute, never the code. A student can still remove their own card (`DELETE /users/me/institute-barcodes/:id`), which frees the code instead of retiring it.
+
+**Required header:** `Idempotency-Key: <uuid>`, bound to the caller, the method and the URL.
+
+**Request body** (strict, both required): `reason` is one of `LOST_CARD`, `LOST_PHONE`, `STOLEN`, `OTHER` and `identityCheck` one of `IN_PERSON_CARD`, `GUARDIAN_PHONE`, `OWNER_KNOWS`.
+
+**Success (200, no-store):** `{ "status": "success", "data": { "retired": true } }`. `409 CARD_CODE_SHARED` when the card's value is also the student's LMS card code (a retire would leave it alive through that card): use `POST /:id/report-lost` instead.
+
 ### POST `/:id/report-lost`
 
 A student's card or phone is lost. `ADMIN` or `SUPER_ADMIN`, target a `STUDENT` (`403 FORBIDDEN` for any other account, `409 ACCOUNT_DEACTIVATED` for a deactivated one). In one transaction: a new random code is drawn (`attendance.code.length`), the old code is retired for good, every session of the student ends (`tokenVersion` bump, refresh tokens deleted), and one `CARD_REPORTED_LOST` audit row records who asked, the reason and how identity was confirmed (never a code). Concurrent reissues of one student are serialized.
@@ -618,7 +638,7 @@ The temporary password has `identity.tempPassword.length` characters (default 10
 
 ### PATCH `/:id/barcode`
 
-Assigns a specific barcode to a user (a pre-printed card). The code is trimmed printable ASCII, 3–50 characters, never the closed `LMS-<number>` format and never a code that was retired. When it **replaces** an existing code, the previous code is retired for good (scanning it answers `CARD_REPORTED_LOST` to staff) and the account's sessions end; saving the same code again changes nothing. For a lost card or phone use `POST /:id/report-lost`, which draws a new random code.
+Assigns a specific barcode to a user (a pre-printed card). The code is trimmed printable ASCII, 3–50 characters, never the closed `LMS-<number>` format, never a code that was retired, and never a code the student already holds as an institute card. When it **replaces** an existing code, the previous code is retired for good (scanning it answers `CARD_REPORTED_LOST` to staff) and the account's sessions end; saving the same code again changes nothing. For a lost card or phone use `POST /:id/report-lost`, which draws a new random code.
 
 **Required header:** `Idempotency-Key: <uuid>` — a fresh v4 UUID per request. Missing or malformed
 keys return 400. The key is bound to the caller, the method and the URL: the same caller repeating the same request gets the

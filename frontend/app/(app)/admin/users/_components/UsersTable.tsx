@@ -13,6 +13,7 @@ import { AccountChangeDialog } from "./AccountChangeDialog";
 import { ResetPasswordDialog } from "./ResetPasswordDialog";
 import { ReportLostDialog } from "./ReportLostDialog";
 import { ChangeContactDialog } from "./ChangeContactDialog";
+import { InstituteCardsDialog } from "./InstituteCardsDialog";
 import type { Role, UserListRow } from "@/lib/types";
 
 interface Props {
@@ -149,6 +150,7 @@ export function UsersTable({ users, viewerId, viewerRole }: Props) {
                     {canResetPassword({ id: viewerId, role: viewerRole }, u) && <ResetPasswordDialog user={u} />}
                     {u.role === "STUDENT" && active && <ReportLostDialog user={u} onDone={() => router.refresh()} />}
                     {u.role === "STUDENT" && active && <ChangeContactDialog user={u} onDone={() => router.refresh()} />}
+                    {u.role === "STUDENT" && <InstituteCardsDialog user={u} />}
                     {canChangeRole && <AccountChangeDialog kind="role" user={u} />}
                     {canChangeStatus && (active ? (
                       <AccountChangeDialog kind="deactivate" user={u} />

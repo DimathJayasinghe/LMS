@@ -20,6 +20,7 @@ vi.mock('@/services/user.service', () => ({}));
 vi.mock('@/services/password-reset.service', () => ({}));
 vi.mock('@/services/staff-account.service', () => ({}));
 vi.mock('@/services/contact-change.service', () => ({}));
+vi.mock('@/services/institute-card.service', () => ({}));
 vi.mock('@/services/student-lookup.service', () => ({ lookupStudents: m.lookup }));
 
 import { userRoutes } from './user.routes';

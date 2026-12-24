@@ -15,6 +15,7 @@ const {
 	assertScanCodeFree,
 	resolveStudentByCode,
 	retireScanCode,
+	queryRaw,
 } = vi.hoisted(() => ({
 	findUnique: vi.fn(),
 	update: vi.fn(),
@@ -28,6 +29,7 @@ const {
 	assertScanCodeFree: vi.fn(),
 	resolveStudentByCode: vi.fn(),
 	retireScanCode: vi.fn(),
+	queryRaw: vi.fn(),
 }));
 
 const txClient = {
@@ -35,6 +37,7 @@ const txClient = {
 	refreshToken: { deleteMany },
 	institute: { findUnique: instituteFindUnique },
 	studentBarcode: { findUnique: studentBarcodeFindUnique, create: studentBarcodeCreate },
+	$queryRaw: queryRaw,
 };
 
 vi.mock('@/config/database', () => ({
@@ -76,6 +79,7 @@ beforeEach(() => {
 	withAdvisoryLock.mockReset().mockResolvedValue(undefined);
 	update.mockReset();
 	retireScanCode.mockReset().mockResolvedValue(undefined);
+	queryRaw.mockReset().mockResolvedValue([]);
 	instituteFindUnique.mockReset();
 	studentBarcodeFindUnique.mockReset();
 	studentBarcodeCreate.mockReset();
@@ -196,6 +200,17 @@ describe('assignBarcode — privileged-target guard and code uniqueness', () => 
 		expect(assertScanCodeFree).not.toHaveBeenCalled();
 		expect(retireScanCode).not.toHaveBeenCalled();
 		expect(deleteMany).not.toHaveBeenCalled();
+	});
+
+	it('refuses a code the student already holds as an institute card, so retiring either cannot leave the other alive', async () => {
+		findUnique.mockResolvedValueOnce(baseUser({ barcode: 'OLD-1' }));
+		queryRaw.mockResolvedValueOnce([{ id: 'card-1' }]);
+		await expect(assignBarcode('target-id', { barcode: 'nug-4821' }, Role.ADMIN)).rejects.toMatchObject({ code: 'CODE_UNAVAILABLE', statusCode: 409 });
+		const [strings, ...values] = queryRaw.mock.calls[0]!;
+		expect((strings as string[]).join('?')).toMatch(/FROM "StudentBarcode" WHERE "userId" = \? AND upper\("barcode"\) = upper\(\?\)/);
+		expect(values).toEqual(['target-id', 'nug-4821']);
+		expect(retireScanCode).not.toHaveBeenCalled();
+		expect(update).not.toHaveBeenCalled();
 	});
 
 	it('first code for an account that has none: nothing to retire, no session change', async () => {

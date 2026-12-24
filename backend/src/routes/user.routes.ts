@@ -15,6 +15,8 @@ import {
     listUsersQuerySchema,
     resetPasswordSchema,
     reportLostSchema,
+    retireInstituteCardSchema,
+    instituteCardParamSchema,
     changeContactSchema,
     resolveBarcodeQuerySchema,
     studentBarcodeIdParamSchema,
@@ -249,6 +251,26 @@ userRoutes.patch(
     validateBody(changeContactSchema),
     checkActorIdempotency,
     UserController.changeContact,
+);
+
+// GET /api/users/:id/institute-cards — A student's institute cards, for the front desk to retire a lost one (Admin + Super Admin)
+userRoutes.get(
+    '/:id/institute-cards',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN, Role.ADMIN),
+    validateParams(userIdParamSchema),
+    UserController.listInstituteCards,
+);
+
+// POST /api/users/:id/institute-cards/:cardId/retire — Take a lost institute card out of use for good (Admin + Super Admin)
+userRoutes.post(
+    '/:id/institute-cards/:cardId/retire',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN, Role.ADMIN),
+    validateParams(instituteCardParamSchema),
+    validateBody(retireInstituteCardSchema),
+    checkActorIdempotency,
+    UserController.retireInstituteCard,
 );
 
 // POST /api/users/:id/report-lost — A student's card or phone is lost: new random code, old one retired, sessions ended (Admin + Super Admin)

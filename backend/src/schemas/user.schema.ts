@@ -162,3 +162,17 @@ export const changeContactSchema = z
 	.refine((body) => body.phone !== undefined || body.guardianMobile !== undefined, { message: 'Give a mobile number to change.', path: ['phone'] });
 
 export type ChangeContactInput = z.infer<typeof changeContactSchema>;
+
+// ─── Institute cards (front desk) ───────────────────────────
+export const instituteCardParamSchema = z.object({
+	id: z.string().uuid(),
+	cardId: z.string().uuid(),
+});
+
+/** The same two answers a lost-card report takes: what happened, and how identity was confirmed. */
+export const retireInstituteCardSchema = z
+	.object({ reason: z.enum(LOST_REASONS), identityCheck: z.enum(IDENTITY_CHECKS) })
+	.strict();
+
+export type RetireInstituteCardInput = z.infer<typeof retireInstituteCardSchema>;
+
