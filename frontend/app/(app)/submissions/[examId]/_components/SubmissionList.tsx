@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { NoMatches } from "@/components/custom/NoMatches";
 import { SearchBox } from "@/components/custom/SearchBox";
 import { matchesSearch } from "@/lib/search";
@@ -38,6 +38,7 @@ interface Props {
  */
 export function SubmissionList({ submissions, ...row }: Props) {
   const [term, setTerm] = useState("");
+  const searchBox = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<Filter>("all");
   // What matched when the filter was chosen stays listed, so a row does not vanish the moment its marks are saved.
   const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set());
@@ -55,7 +56,7 @@ export function SubmissionList({ submissions, ...row }: Props) {
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchBox term={term} onTermChange={setTerm} label="Search students" placeholder="Search name or index number…" />
+        <SearchBox term={term} onTermChange={setTerm} inputRef={searchBox} label="Search students" placeholder="Search name or index number…" />
         <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
           {FILTERS.map((f) => (
             <button
@@ -77,7 +78,7 @@ export function SubmissionList({ submissions, ...row }: Props) {
         {visible.size < submissions.length ? `Showing ${visible.size} of ${submissions.length}` : ""}
       </p>
       {visible.size === 0 && (
-        <NoMatches message="No students match." label="Show all" onReset={() => { setTerm(""); choose("all"); }} />
+        <NoMatches message="No students match." label="Show all" onReset={() => { setTerm(""); choose("all"); searchBox.current?.focus(); }} />
       )}
       <ul className="space-y-3">
         {submissions.map((submission) => (

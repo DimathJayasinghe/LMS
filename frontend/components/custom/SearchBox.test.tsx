@@ -25,6 +25,19 @@ describe("UrlSearchBox", () => {
     expect(push).toHaveBeenCalledWith("/exams?status=ended", { scroll: false });
   });
 
+  it("leaves focus in the box after clearing, ready for the next search", async () => {
+    render(box("chem"));
+    await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(input()).toHaveFocus();
+  });
+
+  it("still offers to clear a search in effect after its text is deleted by hand", async () => {
+    render(box("chem"));
+    await userEvent.clear(input());
+    await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(push).toHaveBeenCalledWith("/exams?status=ended", { scroll: false });
+  });
+
   it("only empties the box when nothing was applied yet", async () => {
     render(box());
     await userEvent.type(input(), "ch");

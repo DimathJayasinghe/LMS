@@ -66,5 +66,6 @@ describe("SubmissionList", () => {
     await userEvent.click(chip("Show all"));
     expect(shown()).toEqual(["Kasun", "Nimali", "Amaya"]);
     expect(box()).toHaveValue("");
+    expect(box()).toHaveFocus();
   });
 });

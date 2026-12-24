@@ -47,6 +47,13 @@ describe("ExamsPage search", () => {
     expect(screen.queryByText("No exams yet.")).toBeNull();
   });
 
+  it("keeps the search box when a status has no exams, so the chips do not jump", async () => {
+    exams = [];
+    await show({ status: "active" });
+    expect(screen.getByRole("searchbox", { name: "Search exams" })).toBeInTheDocument();
+    expect(screen.getByText("No exams match this filter.")).toBeInTheDocument();
+  });
+
   it("offers no search box when there is nothing to search", async () => {
     exams = [];
     await show({});

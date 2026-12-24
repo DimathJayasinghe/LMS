@@ -1,4 +1,4 @@
-/** The API applies the same limit to its `search` parameters. */
+/** The longest search the box and the address accept. */
 export const MAX_SEARCH_LENGTH = 100;
 
 /** The raw `?search=` value as one trimmed term. A repeated parameter arrives as a list; the first one counts. */

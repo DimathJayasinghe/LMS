@@ -91,7 +91,7 @@ export default async function ExamsPage({
         }
       />
 
-      {(exams.length > 0 || term) && (
+      {(exams.length > 0 || term || active !== "all") && (
         <div className="mb-3 flex max-w-md">
           <UrlSearchBox value={term} path="/exams" keep={{ status: active === "all" ? "" : active }} label="Search exams" placeholder="Search title or class…" />
         </div>

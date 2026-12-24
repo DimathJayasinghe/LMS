@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { MAX_SEARCH_LENGTH, searchTerm } from "@/lib/search";
@@ -23,11 +23,16 @@ interface Props {
   onSubmit?: (term: string) => void;
   /** The search in effect now, for lists that only search on Enter. */
   applied?: string;
+  /** For a caller that has to put focus back in the box. */
+  inputRef?: RefObject<HTMLInputElement | null>;
   label: string;
   placeholder: string;
 }
 
-export function SearchBox({ term, onTermChange, onSubmit, applied, label, placeholder }: Props) {
+export function SearchBox({ term, onTermChange, onSubmit, applied, inputRef, label, placeholder }: Props) {
+  const own = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? own;
+
   return (
     <form
       role="search"
@@ -39,6 +44,7 @@ export function SearchBox({ term, onTermChange, onSubmit, applied, label, placeh
     >
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
       <Input
+        ref={input}
         type="search"
         value={term}
         onChange={(event) => onTermChange(event.target.value)}
@@ -47,13 +53,15 @@ export function SearchBox({ term, onTermChange, onSubmit, applied, label, placeh
         maxLength={MAX_SEARCH_LENGTH}
         className="pl-9 pr-11 [&::-webkit-search-cancel-button]:hidden"
       />
-      {term && (
+      {(term || applied) && (
         <button
           type="button"
           aria-label="Clear search"
           onClick={() => {
             onTermChange("");
             if (applied) onSubmit?.("");
+            // This button goes away with the text, so focus would otherwise fall to the page.
+            input.current?.focus();
           }}
           className="absolute right-0 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors pointer-coarse:size-11 hover:text-foreground"
         >
