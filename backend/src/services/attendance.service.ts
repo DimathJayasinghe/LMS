@@ -1,4 +1,4 @@
-import { AttendanceSource, Prisma, Role } from '@prisma/client';
+import { AttendanceSource, AttendanceStatus, Prisma, Role } from '@prisma/client';
 import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
@@ -6,9 +6,11 @@ import { logger } from '@/config/logger';
 import { assertCourseAccess } from '@/services/class.service';
 import { assertStudentContentAccess } from '@/services/access.service';
 import { resolveStudentByCode } from '@/services/scan-code.service';
+import { recordAttendance } from '@/services/attendance-writer.service';
 import { assertScanAllowed, evaluateScan, type ScanContext } from '@/services/scan-context.service';
 import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import type { AuthenticatedUser } from '@/types/auth.types';
+import type { AuditContext } from '@/types/audit.types';
 import type { ScanBarcodeInput, ManualAttendanceInput, AttendanceQuery } from '@/schemas/attendance.schema';
 
 // ─── Return type for attendance records ──────────────────────
@@ -101,7 +103,7 @@ const ensureClassSessionExists = async (
 // Admin scans a student's barcode at the physical entrance.
 // Uses upsert to prevent duplicate records from rapid scans.
 
-export const scanBarcode = async (input: ScanBarcodeInput): Promise<ScanResult> => {
+export const scanBarcode = async (input: ScanBarcodeInput, auditContext: AuditContext): Promise<ScanResult> => {
   const session = await ensureClassSessionExists(input.classSessionId);
 
   const institute = await prisma.institute.findUnique({
@@ -140,28 +142,20 @@ export const scanBarcode = async (input: ScanBarcodeInput): Promise<ScanResult> 
   const { context, block } = await evaluateScan({ studentId: student.id, courseId: session.courseId, organizationId: session.organizationId, now });
   assertScanAllowed(block);
 
-  // Upsert prevents duplicates from rapid scans (plan §10). The snapshot is taken on the first scan only.
-  const record = await prisma.attendance.upsert({
-    where: {
-      userId_classSessionId: {
-        userId: student.id,
-        classSessionId: input.classSessionId,
-      },
-    },
-    create: {
+  // One writer for every source: rapid scans settle to one row, the snapshot is taken on the first scan only, and a scan is the
+  // strongest automatic source (it replaces a live join or a recording watch, never a row staff touched).
+  const record = await prisma.$transaction(async (tx) => {
+    const { id } = await recordAttendance(tx, {
       userId: student.id,
       classSessionId: input.classSessionId,
+      organizationId: session.organizationId,
       source: input.source,
-      scannedAt: now,
-      lastSeenAt: now,
+      at: now,
+      context: auditContext,
       instituteId: input.instituteId,
-      enrollmentStateAtScan: context.enrollmentState,
-      paidAtScan: context.paidThisMonth,
-    },
-    update: {
-      lastSeenAt: now,
-    },
-    select: scanSelect,
+      snapshot: { enrollmentStateAtScan: context.enrollmentState, paidAtScan: context.paidThisMonth },
+    });
+    return tx.attendance.findUniqueOrThrow({ where: { id }, select: scanSelect });
   });
 
   const { profileImage, name, indexNumber } = record.user;
@@ -180,7 +174,7 @@ export const handleZoomWebhook = async (
   // Match the Zoom meeting ID to a class session
   const classSession = await prisma.classSession.findFirst({
     where: { zoomMeetingId: meetingId, deletedAt: null },
-    select: { id: true },
+    select: { id: true, course: { select: { organizationId: true } } },
   });
 
   if (!classSession) {
@@ -208,33 +202,29 @@ export const handleZoomWebhook = async (
 
   const now = joinTime ?? new Date();
 
-  // Upsert handles Zoom's reconnect storm (plan §10):
-  // 45 rapid reconnects → still only 1 attendance record
-  return prisma.attendance.upsert({
-    where: {
-      userId_classSessionId: {
-        userId: student.id,
-        classSessionId: classSession.id,
-      },
-    },
-    create: {
+  // 45 rapid reconnects still settle to one row: the writer only refreshes lastSeenAt after the first, and never lowers a stronger
+  // source (a door scan) or touches a row staff marked. The student is the actor of their own join.
+  return prisma.$transaction(async (tx) => {
+    const { id } = await recordAttendance(tx, {
       userId: student.id,
       classSessionId: classSession.id,
+      organizationId: classSession.course?.organizationId ?? null,
       source: AttendanceSource.ZOOM_WEBHOOK,
-      scannedAt: now,
-      lastSeenAt: now,
-    },
-    update: {
-      lastSeenAt: now,
-    },
-    select: attendanceSelect,
+      at: now,
+      context: { actorId: student.id, actorRole: Role.STUDENT },
+    });
+    return tx.attendance.findUniqueOrThrow({ where: { id }, select: attendanceSelect });
   });
 };
 
 // ─── Manual Attendance ───────────────────────────────────────
 // Admin can manually mark a student as present (e.g., reconciliation)
 
-export const markManualAttendance = async (input: ManualAttendanceInput): Promise<AttendanceRecord> => {
+export const markManualAttendance = async (input: ManualAttendanceInput, actor: AuthenticatedUser): Promise<AttendanceRecord> => {
+  // Re-checked here as well as at the route: who may write what is decided where the row is written.
+  if (actor.role !== Role.SUPER_ADMIN && actor.role !== Role.ADMIN) {
+    throw new AppError('FORBIDDEN', 403, 'Only the front desk or the owner can mark attendance by hand.');
+  }
   const session = await ensureClassSessionExists(input.classSessionId);
 
   const student = await prisma.user.findUnique({
@@ -258,27 +248,18 @@ export const markManualAttendance = async (input: ManualAttendanceInput): Promis
   const now = await getNow(session.organizationId);
   const { context } = await evaluateScan({ studentId: input.userId, courseId: session.courseId, organizationId: session.organizationId, now });
 
-  return prisma.attendance.upsert({
-    where: {
-      userId_classSessionId: {
-        userId: input.userId,
-        classSessionId: input.classSessionId,
-      },
-    },
-    create: {
+  return prisma.$transaction(async (tx) => {
+    const { id } = await recordAttendance(tx, {
       userId: input.userId,
       classSessionId: input.classSessionId,
+      organizationId: session.organizationId,
       source: AttendanceSource.MANUAL,
-      scannedAt: now,
-      lastSeenAt: now,
-      enrollmentStateAtScan: context.enrollmentState,
-      paidAtScan: context.paidThisMonth,
-    },
-    update: {
-      lastSeenAt: now,
-      source: AttendanceSource.MANUAL,
-    },
-    select: attendanceWithRelationsSelect,
+      at: now,
+      context: { actorId: actor.userId, actorRole: actor.role },
+      staff: { markedById: actor.userId, status: AttendanceStatus.PRESENT },
+      snapshot: { enrollmentStateAtScan: context.enrollmentState, paidAtScan: context.paidThisMonth },
+    });
+    return tx.attendance.findUniqueOrThrow({ where: { id }, select: attendanceWithRelationsSelect });
   });
 };
 
@@ -297,21 +278,17 @@ export const markVideoAttendance = async (
   // is the right gate here.) Non-students fall through the assertion.
   await assertStudentContentAccess(actor, session.courseId, { requirePaid: false });
 
-  return prisma.attendance.upsert({
-    where: {
-      userId_classSessionId: { userId: actor.userId, classSessionId },
-    },
-    create: {
+  const now = new Date();
+  return prisma.$transaction(async (tx) => {
+    const { id } = await recordAttendance(tx, {
       userId: actor.userId,
       classSessionId,
-      source: AttendanceSource.ZOOM_WEBHOOK, // Video attendance uses same source as online
-      scannedAt: new Date(),
-      lastSeenAt: new Date(),
-    },
-    update: {
-      lastSeenAt: new Date(),
-    },
-    select: attendanceSelect,
+      organizationId: session.organizationId,
+      source: AttendanceSource.ZOOM_WEBHOOK, // Video attendance uses the same source as online until the VIDEO source is switched on (Wave 2 T25)
+      at: now,
+      context: { actorId: actor.userId, actorRole: actor.role },
+    });
+    return tx.attendance.findUniqueOrThrow({ where: { id }, select: attendanceSelect });
   });
 };
 
@@ -325,7 +302,7 @@ export const getAttendanceBySession = async (
   await assertCourseAccess(session.courseId, actor);
 
   return prisma.attendance.findMany({
-    where: { classSessionId: sessionId },
+    where: { classSessionId: sessionId, voidedAt: null },
     select: attendanceWithRelationsSelect,
     orderBy: { scannedAt: 'asc' },
   });
@@ -343,6 +320,7 @@ export const getAttendanceByCourse = async (
   await assertCourseAccess(courseId, actor);
 
   const where: Prisma.AttendanceWhereInput = {
+    voidedAt: null,
     classSession: { courseId, deletedAt: null },
   };
 
@@ -390,6 +368,7 @@ export const getStudentAttendance = async (
 
   const where: Prisma.AttendanceWhereInput = {
     userId,
+    voidedAt: null,
     classSession: {
       deletedAt: null,
       // A teacher sees only rows from the courses they teach.

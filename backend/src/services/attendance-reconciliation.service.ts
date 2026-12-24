@@ -1,6 +1,7 @@
 import { AttendanceSource, Prisma, Role } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { assertCourseAccess } from '@/services/class.service';
+import { recordAttendance } from '@/services/attendance-writer.service';
 import { AppError } from '@/utils/app-error';
 import {
   buildReconciliationPreview,
@@ -29,14 +30,14 @@ export interface AttendanceReconciliation {
 const loadPreview = async (
   sessionId: string,
   actor: AuthenticatedUser,
-): Promise<AttendanceReconciliation> => {
+): Promise<{ preview: AttendanceReconciliation; organizationId: string | null }> => {
   if (actor.role !== Role.SUPER_ADMIN && actor.role !== Role.TEACHER) {
     throw new AppError('FORBIDDEN', 403, 'Only course teachers can reconcile Zoom attendance.');
   }
 
   const session = await prisma.classSession.findUnique({
     where: { id: sessionId },
-    select: { id: true, courseId: true, zoomMeetingId: true, deletedAt: true },
+    select: { id: true, courseId: true, zoomMeetingId: true, deletedAt: true, course: { select: { organizationId: true } } },
   });
   if (!session || session.deletedAt) {
     throw new AppError('CLASS_SESSION_NOT_FOUND', 404, 'Class session not found or has been deleted.');
@@ -83,7 +84,7 @@ const loadPreview = async (
   );
   const alreadyRecorded = preview.participants.filter((row) => row.status === 'RECORDED').length;
 
-  return {
+  const reconciliation: AttendanceReconciliation = {
     sessionId,
     zoomMeetingId: session.zoomMeetingId,
     summary: {
@@ -97,28 +98,38 @@ const loadPreview = async (
     participants: preview.participants,
     unmatched: preview.unmatched,
   };
+  return { preview: reconciliation, organizationId: session.course?.organizationId ?? null };
 };
 
-export const previewZoomAttendance = loadPreview;
+export const previewZoomAttendance = async (sessionId: string, actor: AuthenticatedUser): Promise<AttendanceReconciliation> => (await loadPreview(sessionId, actor)).preview;
 
 export const reconcileZoomAttendance = async (
   sessionId: string,
   actor: AuthenticatedUser,
 ): Promise<AttendanceReconciliation & { applied: number }> => {
-  const preview = await loadPreview(sessionId, actor);
+  const { preview, organizationId } = await loadPreview(sessionId, actor);
   const missing = preview.participants.filter((row) => row.status === 'MISSING');
-  const applied = missing.length > 0
-    ? (await prisma.attendance.createMany({
-        data: missing.map((row) => ({
-          userId: row.userId,
-          classSessionId: sessionId,
-          source: AttendanceSource.ZOOM_WEBHOOK,
-          scannedAt: row.firstJoinAt,
-          lastSeenAt: row.lastLeaveAt,
-        })),
-        skipDuplicates: true,
-      })).count
-    : 0;
+
+  // Through the one writer, in one transaction: a student who scanned in meanwhile keeps the stronger source, a row staff
+  // touched stays locked, and only rows that did not exist count as applied.
+  const applied = missing.length === 0
+    ? 0
+    : await prisma.$transaction(async (tx) => {
+        let created = 0;
+        for (const row of missing) {
+          const result = await recordAttendance(tx, {
+            userId: row.userId,
+            classSessionId: sessionId,
+            organizationId,
+            source: AttendanceSource.ZOOM_WEBHOOK,
+            at: row.lastLeaveAt,
+            scannedAt: row.firstJoinAt,
+            context: { actorId: actor.userId, actorRole: actor.role },
+          });
+          if (result.outcome === 'CREATED') created += 1;
+        }
+        return created;
+      });
 
   return { ...preview, applied };
 };

@@ -1,29 +1,33 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Role } from '@prisma/client';
 
-const { classSessionFindUnique, enrollmentFindFirst, attendanceUpsert } = vi.hoisted(() => ({
+const { classSessionFindUnique, enrollmentFindFirst, attendanceRead, record } = vi.hoisted(() => ({
   classSessionFindUnique: vi.fn(),
   enrollmentFindFirst: vi.fn(),
-  attendanceUpsert: vi.fn(),
+  attendanceRead: vi.fn(),
+  record: vi.fn(),
 }));
+
+vi.mock('@/services/attendance-writer.service', () => ({ recordAttendance: record }));
 
 vi.mock('@/config/database', () => ({
   prisma: {
     classSession: { findUnique: classSessionFindUnique },
     enrollment: { findFirst: enrollmentFindFirst },
-    attendance: { upsert: attendanceUpsert },
+    $transaction: async (run: (tx: unknown) => Promise<unknown>) => run({ attendance: { findUniqueOrThrow: attendanceRead } }),
   },
 }));
 
 import { markVideoAttendance } from './attendance.service';
 
 const STUDENT = { userId: 'stu-1', role: Role.STUDENT };
-const session = { id: 'sess-1', courseId: 'course-1', deletedAt: null };
+const session = { id: 'sess-1', courseId: 'course-1', deletedAt: null, course: { organizationId: 'org-1' } };
 
 beforeEach(() => {
   classSessionFindUnique.mockReset().mockResolvedValue(session);
   enrollmentFindFirst.mockReset();
-  attendanceUpsert.mockReset().mockResolvedValue({ id: 'att-1', userId: 'stu-1', classSessionId: 'sess-1' });
+  attendanceRead.mockReset().mockResolvedValue({ id: 'att-1', userId: 'stu-1', classSessionId: 'sess-1' });
+  record.mockReset().mockResolvedValue({ id: 'att-1', outcome: 'CREATED' });
 });
 
 describe('markVideoAttendance — enrollment gate', () => {
@@ -34,7 +38,10 @@ describe('markVideoAttendance — enrollment gate', () => {
       where: { userId: 'stu-1', courseId: 'course-1', isActive: true },
       select: { id: true },
     });
-    expect(attendanceUpsert).toHaveBeenCalled();
+    // Same source as a live join until the VIDEO source is switched on (Wave 2), credited to the student, in the course organization.
+    expect(record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      userId: 'stu-1', classSessionId: 'sess-1', organizationId: 'org-1', source: 'ZOOM_WEBHOOK', context: { actorId: 'stu-1', actorRole: Role.STUDENT },
+    }));
   });
 
   it('rejects a student not enrolled in the course (no attendance written)', async () => {
@@ -43,7 +50,7 @@ describe('markVideoAttendance — enrollment gate', () => {
       code: 'NOT_ENROLLED',
       statusCode: 403,
     });
-    expect(attendanceUpsert).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
   });
 
   it('404s on a missing/deleted session before any gate', async () => {

@@ -21,14 +21,13 @@ import { logger } from '@/config/logger';
 export const scanBarcode = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const input = scanBarcodeSchema.parse(req.body);
-    const { attendance, context } = await AttendanceService.scanBarcode(input);
+    const { attendance, context } = await AttendanceService.scanBarcode(input, extractAuditContext(req));
 
     void AuditService.log({
       action: AUDIT_ACTION.ATTENDANCE_BARCODE,
       targetType: 'Attendance',
       targetId: attendance.id,
       metadata: {
-        barcode: input.barcode,
         classSessionId: input.classSessionId,
         instituteId: input.instituteId,
         source: input.source,
@@ -83,16 +82,9 @@ export const handleZoomWebhook = asyncHandler(
 export const markManualAttendance = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const input = manualAttendanceSchema.parse(req.body);
-    const attendance = await AttendanceService.markManualAttendance(input);
+    const attendance = await AttendanceService.markManualAttendance(input, req.user!);
 
-    void AuditService.log({
-      action: AUDIT_ACTION.ATTENDANCE_MANUAL,
-      description: 'Manual attendance recorded',
-      targetType: 'Attendance',
-      targetId: attendance.id,
-      metadata: { userId: input.userId, classSessionId: input.classSessionId },
-      context: extractAuditContext(req),
-    });
+    // The attendance writer records the change in its own transaction (ATTENDANCE_RECORDED or ATTENDANCE_STAFF_MARKED).
 
     res.status(200).json({
       status: 'success',
