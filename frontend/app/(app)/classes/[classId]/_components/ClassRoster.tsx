@@ -37,7 +37,7 @@ export function ClassRoster({ classId, roster, search = "" }: { classId: string;
           {count === 0 ? (
             "No students are enrolled in this class yet."
           ) : (
-            <>This page has no students. <Link href={pageHref(classId, search, 1)} className="underline">Back to the first page</Link>.</>
+            <>This page has no students. <Link href={pageHref(classId, search, 1)} scroll={false} className="underline">Back to the first page</Link>.</>
           )}
         </div>
       ) : (
@@ -87,11 +87,11 @@ export function ClassRoster({ classId, roster, search = "" }: { classId: string;
       {pages > 1 && (
         <nav aria-label="Roster pages" className="mt-3 flex items-center justify-between gap-2 text-sm text-muted-foreground">
           {page > 1 ? (
-            <Button asChild size="sm" variant="outline"><Link href={pageHref(classId, search, page - 1)}>Previous</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link href={pageHref(classId, search, page - 1)} scroll={false}>Previous</Link></Button>
           ) : <span />}
           <span>Page {page} of {pages}</span>
           {page < pages ? (
-            <Button asChild size="sm" variant="outline"><Link href={pageHref(classId, search, page + 1)}>Next</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link href={pageHref(classId, search, page + 1)} scroll={false}>Next</Link></Button>
           ) : <span />}
         </nav>
       )}

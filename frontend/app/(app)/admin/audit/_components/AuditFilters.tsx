@@ -1,7 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { DateFilter } from "@/components/custom/DateFilter";
+import { filterControlClass } from "@/components/custom/filter-control";
 import { SearchBox, useAddressTerm } from "@/components/custom/SearchBox";
+import { cn } from "@/lib/utils";
 import { AUDIT_ACTIONS, actionLabel } from "./audit-actions";
 
 interface Props {
@@ -11,8 +14,7 @@ interface Props {
   search: string;
 }
 
-const inputClass =
-  "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
+const labelClass = "flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:gap-2";
 
 export function AuditFilters({ action, from, to, search }: Props) {
   const router = useRouter();
@@ -40,7 +42,7 @@ export function AuditFilters({ action, from, to, search }: Props) {
         value={action}
         onChange={(e) => go({ action: e.target.value })}
         aria-label="Filter by action"
-        className={inputClass}
+        className={cn(filterControlClass, "w-full sm:w-auto")}
       >
         <option value="">All actions</option>
         {AUDIT_ACTIONS.map((a) => (
@@ -50,27 +52,16 @@ export function AuditFilters({ action, from, to, search }: Props) {
         ))}
       </select>
 
-      <label className="flex items-center gap-2 text-sm text-muted-foreground">
-        From
-        <input
-          type="date"
-          value={from}
-          onChange={(e) => go({ from: e.target.value })}
-          aria-label="From date"
-          className={inputClass}
-        />
-      </label>
-
-      <label className="flex items-center gap-2 text-sm text-muted-foreground">
-        To
-        <input
-          type="date"
-          value={to}
-          onChange={(e) => go({ to: e.target.value })}
-          aria-label="To date"
-          className={inputClass}
-        />
-      </label>
+      <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
+        <label className={labelClass}>
+          From
+          <DateFilter type="date" value={from} onApply={(next) => go({ from: next })} label="From date" className="min-w-0" />
+        </label>
+        <label className={labelClass}>
+          To
+          <DateFilter type="date" value={to} onApply={(next) => go({ to: next })} label="To date" className="min-w-0" />
+        </label>
+      </div>
 
       {(action || from || to || search) && (
         <button

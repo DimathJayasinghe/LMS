@@ -295,13 +295,20 @@ export default async function ClassDetailPage({
             )}
           </section>
 
-          {roster && (roster.count > 0 || studentSearch) && (
-            <div className="flex">
-              <UrlSearchBox value={studentSearch} path={`/classes/${classId}`} label="Find a student" placeholder="Find a student by name or index number…" />
+          {roster && (
+            // The search sits close to the two lists it narrows, and apart from the sessions above.
+            <div className="space-y-3">
+              {(roster.count > 0 || studentSearch) && (
+                <div className="flex">
+                  <UrlSearchBox value={studentSearch} path={`/classes/${classId}`} label="Find a student" placeholder="Find a student by name or index number…" />
+                </div>
+              )}
+              <div className="space-y-6">
+                {sessions.length > 0 && <SessionAttendancePanel sessions={sessions} roster={roster} search={studentSearch} />}
+                <ClassRoster classId={classId} roster={roster} search={studentSearch} />
+              </div>
             </div>
           )}
-          {roster && sessions.length > 0 && <SessionAttendancePanel sessions={sessions} roster={roster} search={studentSearch} />}
-          {roster && <ClassRoster classId={classId} roster={roster} search={studentSearch} />}
           {rosterFailed && (
             <p role="alert" className="rounded-2xl border border-dashed border-border bg-muted/30 p-6 text-sm text-muted-foreground">
               The student list could not be loaded. Reload the page to try again.

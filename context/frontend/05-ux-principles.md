@@ -47,6 +47,9 @@ Unprefixed classes are the mobile design; prefixed utilities are progressive enh
 - Long lists of options or records get a search box; keep what the user typed when the list is filtered.
   Use `components/custom/SearchBox.tsx` (`UrlSearchBox` for server pages): Enter applies it, a button clears it, and
   "nothing matched" (`NoMatches`) always offers the way back. Rows that hold unsaved input are hidden, never removed.
+- Controls in one filter row share a height and edge (`filterControlClass`); on a phone they sit in equal columns.
+  Date and month filters use `DateFilter`, which applies only a complete value.
+- A page's main action sits in its header, even when the form it opens is further down.
 - Rows of filters or chips wrap onto more lines; they never scroll sideways. Only data tables may scroll, and a
   table with row actions becomes cards on narrow screens instead (see `admin/users/_components/UsersTable.tsx`).
 - A row shows one main action; the rest go behind a "More" menu (`components/ui/dropdown-menu.tsx`), with the

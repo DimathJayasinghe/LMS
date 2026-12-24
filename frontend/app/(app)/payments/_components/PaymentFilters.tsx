@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { DateFilter } from "@/components/custom/DateFilter";
+import { filterControlClass } from "@/components/custom/filter-control";
 import { SearchBox, useAddressTerm } from "@/components/custom/SearchBox";
 import type { PaymentStatus } from "@/lib/types";
 
@@ -20,8 +21,7 @@ export function paymentsHref({ month, status, search }: Filters, page = 1): stri
   return `/payments?${query}`;
 }
 
-const inputClass = "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
-const linkClass = "inline-flex items-center rounded-lg border border-border px-3 py-2 text-sm transition-colors pointer-coarse:min-h-11 hover:bg-muted";
+const labelClass = "flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:gap-2";
 
 export function PaymentFilters({ month, status, search, statuses }: Filters & { statuses: PaymentStatus[] }) {
   const router = useRouter();
@@ -33,20 +33,23 @@ export function PaymentFilters({ month, status, search, statuses }: Filters & { 
   return (
     <div className="flex flex-wrap items-center gap-3">
       <SearchBox term={term} onTermChange={setTerm} onSubmit={(next) => go({ search: next })} applied={search} label="Search payments" placeholder="Search name or index number…" />
-      <label className="flex items-center gap-2 text-sm text-muted-foreground">
-        Month
-        <input type="month" value={month} onChange={(e) => e.target.value && go({ month: e.target.value })} aria-label="Filter by month" className={inputClass} />
-      </label>
-      <select value={status} onChange={(e) => go({ status: e.target.value as Filters["status"] })} aria-label="Filter by status" className={inputClass}>
-        <option value="all">All statuses</option>
-        {statuses.map((s) => (
-          <option key={s} value={s}>
-            {s.charAt(0) + s.slice(1).toLowerCase()}
-          </option>
-        ))}
-      </select>
-      <Link href={`/payments/owing?month=${month}`} className={linkClass}>Who owes</Link>
-      <Link href="/payments/cash" className={linkClass}>Cash</Link>
+      <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
+        <label className={labelClass}>
+          Month
+          <DateFilter type="month" value={month} onApply={(next) => next && go({ month: next })} label="Filter by month" className="min-w-0" />
+        </label>
+        <label className={labelClass}>
+          Status
+          <select value={status} onChange={(e) => go({ status: e.target.value as Filters["status"] })} aria-label="Filter by status" className={filterControlClass}>
+            <option value="all">All statuses</option>
+            {statuses.map((s) => (
+              <option key={s} value={s}>
+                {s.charAt(0) + s.slice(1).toLowerCase()}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
     </div>
   );
 }

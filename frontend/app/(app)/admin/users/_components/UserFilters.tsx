@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { filterControlClass } from "@/components/custom/filter-control";
 import { SearchBox, useAddressTerm } from "@/components/custom/SearchBox";
 import { roleLabel } from "@/lib/roles";
 import type { Role } from "@/lib/types";
@@ -15,9 +16,6 @@ interface Props {
   /** Decides what the search box promises: the owner may search email, NIC and card code; the front desk name, index number and phone. */
   viewerRole: Role;
 }
-
-const inputClass =
-  "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
 
 export function UserFilters({ search, role, status, missingDetails, roles, viewerRole }: Props) {
   const router = useRouter();
@@ -52,7 +50,7 @@ export function UserFilters({ search, role, status, missingDetails, roles, viewe
         value={role}
         onChange={(e) => go({ role: e.target.value })}
         aria-label="Filter by role"
-        className={inputClass}
+        className={filterControlClass}
       >
         <option value="all">All roles</option>
         {roles.map((r) => (
@@ -66,7 +64,7 @@ export function UserFilters({ search, role, status, missingDetails, roles, viewe
         value={status}
         onChange={(e) => go({ status: e.target.value })}
         aria-label="Filter by status"
-        className={inputClass}
+        className={filterControlClass}
       >
         <option value="active">Active</option>
         <option value="inactive">Inactive</option>

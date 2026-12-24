@@ -71,9 +71,9 @@ export function AdminPayments({
   return (
     <div className="space-y-6">
       {/* Month summary */}
-      <div className="grid gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {stats.map((s) => (
-          <div key={s.label} className="rounded-2xl border border-border bg-card p-4">
+          <div key={s.label} className="rounded-2xl border border-border bg-card p-4 first:col-span-2 sm:first:col-span-1">
             <p className="text-xs uppercase tracking-wide text-muted-foreground">{s.label}</p>
             <p className="mt-1 text-xl font-semibold tabular-nums text-foreground">{s.value}</p>
           </div>
@@ -130,25 +130,27 @@ export function AdminPayments({
                     <PaymentStatusBadge status={p.status} />
                   </td>
                   {canOverride && (
-                    <td className="space-y-1 px-4 py-3">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Override ${p.enrollment.user.name}'s payment`}
-                        onClick={() => { setSelectedLedger(null); setSelectedOverride(p); }}
-                      >
-                        Override
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Refund or view ledger for ${p.enrollment.user.name}`}
-                        onClick={() => { setSelectedOverride(null); setSelectedLedger(p); }}
-                      >
-                        Refund / ledger
-                      </Button>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Override ${p.enrollment.user.name}'s payment`}
+                          onClick={() => { setSelectedLedger(null); setSelectedOverride(p); }}
+                        >
+                          Override
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Refund or view ledger for ${p.enrollment.user.name}`}
+                          onClick={() => { setSelectedOverride(null); setSelectedLedger(p); }}
+                        >
+                          Refund / ledger
+                        </Button>
+                      </div>
                     </td>
                   )}
                 </tr>
@@ -195,7 +197,10 @@ export function AdminPayments({
 
       {/* Collect at entrance */}
       {todaysCash && <TodaysCash summary={todaysCash} />}
-      <CollectPayment timezone={timezone} institutes={institutes} />
+      {/* The header's "Collect payment" jumps here; the margin clears the sticky top bar. */}
+      <div id="collect-payment" className="scroll-mt-20">
+        <CollectPayment timezone={timezone} institutes={institutes} />
+      </div>
 
       {canBulkUpload && <BulkUpload />}
     </div>

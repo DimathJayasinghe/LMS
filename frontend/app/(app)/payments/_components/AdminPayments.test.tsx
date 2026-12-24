@@ -119,19 +119,7 @@ describe("AdminPayments — summary + table", () => {
   });
 });
 
-describe("AdminPayments — who owes", () => {
-  it("links to the who-owes list for the month on screen", () => {
-    render(<AdminPayments {...baseProps} />);
-    expect(screen.getByRole("link", { name: "Who owes" })).toHaveAttribute("href", `/payments/owing?month=${MONTH}`);
-  });
-});
-
 describe("AdminPayments — cash", () => {
-  it("links to the cash page", () => {
-    render(<AdminPayments {...baseProps} />);
-    expect(screen.getByRole("link", { name: "Cash" })).toHaveAttribute("href", "/payments/cash");
-  });
-
   it("shows the user's cash today above the collect form when it is available", () => {
     render(<AdminPayments {...baseProps} todaysCash={{ amount: 7500, payments: 3, needCount: 1 }} />);
     expect(screen.getByText("Your cash today")).toBeInTheDocument();
