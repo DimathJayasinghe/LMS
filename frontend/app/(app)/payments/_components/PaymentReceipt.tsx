@@ -3,7 +3,7 @@
 import { QRCodeSVG } from "qrcode.react";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PaymentStatusBadge } from "./PaymentStatusBadge";
+import { PaymentStatusBadge } from "@/components/custom/PaymentStatusBadge";
 import { formatCurrency } from "@/lib/utils";
 import type { Payment, PaymentMethod } from "@/lib/types";
 

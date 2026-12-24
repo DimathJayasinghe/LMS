@@ -46,32 +46,34 @@ export function UserFilters({ search, role, status, missingDetails, roles, viewe
         placeholder={viewerRole === "SUPER_ADMIN" ? "Search name, email, NIC, barcode…" : "Search name, index number or phone…"}
       />
 
-      <select
-        value={role}
-        onChange={(e) => go({ role: e.target.value })}
-        aria-label="Filter by role"
-        className={filterControlClass}
-      >
-        <option value="all">All roles</option>
-        {roles.map((r) => (
-          <option key={r} value={r}>
-            {roleLabel(r)}
-          </option>
-        ))}
-      </select>
+      <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
+        <select
+          value={role}
+          onChange={(e) => go({ role: e.target.value })}
+          aria-label="Filter by role"
+          className={filterControlClass}
+        >
+          <option value="all">All roles</option>
+          {roles.map((r) => (
+            <option key={r} value={r}>
+              {roleLabel(r)}
+            </option>
+          ))}
+        </select>
 
-      <select
-        value={status}
-        onChange={(e) => go({ status: e.target.value })}
-        aria-label="Filter by status"
-        className={filterControlClass}
-      >
-        <option value="active">Active</option>
-        <option value="inactive">Inactive</option>
-        <option value="all">All</option>
-      </select>
+        <select
+          value={status}
+          onChange={(e) => go({ status: e.target.value })}
+          aria-label="Filter by status"
+          className={filterControlClass}
+        >
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="all">All</option>
+        </select>
+      </div>
 
-      <label className="flex items-center gap-2 text-sm text-muted-foreground">
+      <label className="flex items-center gap-2 text-sm text-muted-foreground pointer-coarse:min-h-11">
         <input
           type="checkbox"
           checked={missingDetails}

@@ -7,7 +7,7 @@ import { NoMatches } from "@/components/custom/NoMatches";
 import { formatCurrency } from "@/lib/utils";
 import { BulkUpload } from "./BulkUpload";
 import { CollectPayment } from "./CollectPayment";
-import { PaymentStatusBadge } from "./PaymentStatusBadge";
+import { PaymentStatusBadge } from "@/components/custom/PaymentStatusBadge";
 import { PaymentOverrideForm } from "./PaymentOverrideForm";
 import { PaymentAdjustmentPanel } from "./PaymentAdjustmentPanel";
 import { PaymentFilters, paymentsHref } from "./PaymentFilters";
@@ -71,9 +71,10 @@ export function AdminPayments({
   return (
     <div className="space-y-6">
       {/* Month summary */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-6 gap-3 sm:grid-cols-5">
         {stats.map((s) => (
-          <div key={s.label} className="rounded-2xl border border-border bg-card p-4 first:col-span-2 sm:first:col-span-1">
+          // A phone shows two rows: the money with the paid count, then the three exceptions.
+          <div key={s.label} className="col-span-2 rounded-2xl border border-border bg-card p-3 first:col-span-4 sm:col-span-1 sm:p-4 sm:first:col-span-1">
             <p className="text-xs uppercase tracking-wide text-muted-foreground">{s.label}</p>
             <p className="mt-1 text-xl font-semibold tabular-nums text-foreground">{s.value}</p>
           </div>

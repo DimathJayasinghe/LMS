@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Users } from "lucide-react";
 import { NoMatches } from "@/components/custom/NoMatches";
+import { PaymentStatusBadge } from "@/components/custom/PaymentStatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { RosterList } from "@/lib/types";
@@ -64,7 +65,7 @@ export function ClassRoster({ classId, roster, search = "" }: { classId: string;
                   {showFee && (
                     <td className="px-4 py-3">
                       {row.feeState === "PAID" ? (
-                        <Badge variant="outline">Paid</Badge>
+                        <PaymentStatusBadge status="SUCCESS" />
                       ) : (
                         <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">Not paid</Badge>
                       )}
