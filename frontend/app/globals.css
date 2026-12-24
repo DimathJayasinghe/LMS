@@ -165,10 +165,38 @@
   html {
     @apply font-sans;
   }
+  /* Small feedback for every control, including raw ones: colour changes fade and a press moves it down a pixel.
+     Kept in the base layer so a component's own transition classes still win. */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+    button, select, input, textarea, a {
+      transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms, transform 100ms;
+    }
+    button:not(:disabled):active {
+      transform: translateY(1px);
+    }
+  }
 }
 
 html{
   font-size: 16px;
+}
+
+/* Touch screens: every control is at least 44px tall (context/frontend/05-ux-principles.md), including the raw
+   buttons, selects and inputs that do not go through the Button and Input components. */
+@media (pointer: coarse) {
+  /* data-inline marks a button that sits inside a sentence, which a tall box would break apart. */
+  button:not([role="switch"], [role="checkbox"], [data-inline]),
+  select,
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  [data-slot="button"] {
+    min-height: 2.75rem;
+  }
+  [data-slot="button"][data-size^="icon"] {
+    min-width: 2.75rem;
+  }
 }
 
 /* The registration slip is rendered into the body but only ever printed: it is hidden on screen, and while it is open

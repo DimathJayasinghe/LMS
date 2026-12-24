@@ -427,7 +427,7 @@ export function StaffScanner({ classes, institutes }: Props) {
               <>
                 {" "}
                 It needs a class and session:{" "}
-                <button type="button" className="underline" onClick={() => switchMode("manual")}>
+                <button type="button" data-inline className="underline" onClick={() => switchMode("manual")}>
                   choose them
                 </button>
                 .
