@@ -6,14 +6,16 @@ const {
   classSessionFindUnique,
   userFindMany,
   attendanceFindMany,
-  attendanceCreateMany,
+  record,
+  transaction,
   listPastMeetingParticipants,
 } = vi.hoisted(() => ({
   assertCourseAccess: vi.fn(),
   classSessionFindUnique: vi.fn(),
   userFindMany: vi.fn(),
   attendanceFindMany: vi.fn(),
-  attendanceCreateMany: vi.fn(),
+  record: vi.fn(),
+  transaction: vi.fn(),
   listPastMeetingParticipants: vi.fn(),
 }));
 
@@ -21,10 +23,12 @@ vi.mock('@/config/database', () => ({
   prisma: {
     classSession: { findUnique: classSessionFindUnique },
     user: { findMany: userFindMany },
-    attendance: { findMany: attendanceFindMany, createMany: attendanceCreateMany },
+    attendance: { findMany: attendanceFindMany },
+    $transaction: transaction,
   },
 }));
 vi.mock('@/services/class.service', () => ({ assertCourseAccess }));
+vi.mock('@/services/attendance-writer.service', () => ({ recordAttendance: record }));
 vi.mock('@/utils/zoom-attendance', () => ({ listPastMeetingParticipants }));
 
 import {
@@ -33,7 +37,7 @@ import {
 } from './attendance-reconciliation.service';
 
 const actor = { userId: 'teacher-1', role: Role.TEACHER };
-const session = { id: 'session-1', courseId: 'course-1', zoomMeetingId: '987654', deletedAt: null };
+const session = { id: 'session-1', courseId: 'course-1', zoomMeetingId: '987654', deletedAt: null, course: { organizationId: 'org-1' } };
 const student = {
   id: 'student-1',
   name: 'Nimal',
@@ -55,7 +59,8 @@ beforeEach(() => {
   classSessionFindUnique.mockReset().mockResolvedValue(session);
   userFindMany.mockReset().mockResolvedValue([student]);
   attendanceFindMany.mockReset().mockResolvedValue([]);
-  attendanceCreateMany.mockReset().mockResolvedValue({ count: 1 });
+  record.mockReset().mockResolvedValue({ id: 'a1', outcome: 'CREATED' });
+  transaction.mockReset().mockImplementation(async (run: (tx: unknown) => Promise<unknown>) => run({}));
   listPastMeetingParticipants.mockReset().mockResolvedValue([zoomRow]);
 });
 
@@ -102,7 +107,7 @@ describe('previewZoomAttendance', () => {
       }),
     }));
     expect(result.summary).toMatchObject({ matchedStudents: 1, missing: 1, alreadyRecorded: 0 });
-    expect(attendanceCreateMany).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
   });
 
   it('does not offer a matched student without an active course enrollment for syncing', async () => {
@@ -116,30 +121,67 @@ describe('previewZoomAttendance', () => {
 });
 
 describe('reconcileZoomAttendance', () => {
-  it('inserts only missing matched students with Zoom timestamps', async () => {
+  it('writes only the missing matched students through the one writer, with the Zoom times and the teacher as actor', async () => {
     const result = await reconcileZoomAttendance('session-1', actor);
 
-    expect(attendanceCreateMany).toHaveBeenCalledWith({
-      data: [{
-        userId: 'student-1',
-        classSessionId: 'session-1',
-        source: AttendanceSource.ZOOM_WEBHOOK,
-        scannedAt: zoomRow.joinTime,
-        lastSeenAt: zoomRow.leaveTime,
-      }],
-      skipDuplicates: true,
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith(expect.anything(), {
+      userId: 'student-1',
+      classSessionId: 'session-1',
+      organizationId: 'org-1',
+      source: AttendanceSource.ZOOM_WEBHOOK,
+      at: zoomRow.leaveTime,
+      scannedAt: zoomRow.joinTime,
+      context: { actorId: 'teacher-1', actorRole: Role.TEACHER },
     });
     expect(result.applied).toBe(1);
   });
 
-  it('is safe to repeat after the missing record has already been created', async () => {
-    attendanceFindMany.mockResolvedValue([{ userId: student.id }]);
-    attendanceCreateMany.mockResolvedValue({ count: 0 });
+  it('counts only rows that did not exist: a student who scanned in meanwhile is refreshed, not applied', async () => {
+    record.mockResolvedValue({ id: 'a1', outcome: 'REFRESHED' });
 
     const result = await reconcileZoomAttendance('session-1', actor);
 
-    expect(attendanceCreateMany).not.toHaveBeenCalled();
+    expect(result.applied).toBe(0);
+  });
+
+  it('is safe to repeat after the missing record has already been created', async () => {
+    attendanceFindMany.mockResolvedValue([{ userId: student.id }]);
+
+    const result = await reconcileZoomAttendance('session-1', actor);
+
+    expect(record).not.toHaveBeenCalled();
     expect(result.summary.alreadyRecorded).toBe(1);
     expect(result.applied).toBe(0);
+  });
+
+  it('writes a big class in chunks of 50 per transaction, with an explicit timeout, and sums what it created', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({ ...student, id: `student-${i}`, indexNumber: 1000 + i }));
+    userFindMany.mockResolvedValue(many);
+    listPastMeetingParticipants.mockResolvedValue(many.map((s) => ({ ...zoomRow, name: `S (#${s.indexNumber})` })));
+
+    const result = await reconcileZoomAttendance('session-1', actor);
+
+    expect(record).toHaveBeenCalledTimes(120);
+    expect(transaction.mock.calls.map((c) => c[1])).toEqual(Array(3).fill({ timeout: 30_000 }));
+    expect(result.applied).toBe(120);
+  });
+
+  it('keeps the chunks already applied when a later one fails, and a repeat finishes the rest', async () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ ...student, id: `student-${i}`, indexNumber: 1000 + i }));
+    userFindMany.mockResolvedValue(many);
+    listPastMeetingParticipants.mockResolvedValue(many.map((s) => ({ ...zoomRow, name: `S (#${s.indexNumber})` })));
+    record.mockImplementation(async (_tx: unknown, input: { userId: string }) => {
+      if (input.userId === 'student-55') throw new Error('db down');
+      return { id: input.userId, outcome: 'CREATED' };
+    });
+
+    await expect(reconcileZoomAttendance('session-1', actor)).rejects.toThrow('db down');
+    expect(transaction).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not put the organization in the preview the controller returns', async () => {
+    const result = await previewZoomAttendance('session-1', actor);
+    expect(result).not.toHaveProperty('organizationId');
   });
 });

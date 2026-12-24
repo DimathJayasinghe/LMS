@@ -344,6 +344,8 @@
 
 **Reversibility:** Mostly. Additive columns; precedence is code; old rows keep their source (mislabelled recording rows left as is).
 
+**Status (2026-12-24, Wave 1b Task 10, #141):** the writer, the precedence rule, the staff lock and the voided-row rule are built (`recordAttendance`); every existing writer (scan, Zoom webhook, recording watch, manual mark, Zoom reconciliation) goes through it and the lists ignore voided rows. Not built yet: who may mark what beyond owner and front desk (Task 12), the correction windows (Tasks 11 and 12), the `VIDEO` source switch (Wave 2).
+
 **Code impact:** ONE Attendance migration shared with D-ACCESS-3, D-ACCESS-6, D-ACCESS-7, D-EXAMS-8 and D-STRUCTURE-2: enum AttendanceStatus, AttendanceSource += VIDEO, columns status (default PRESENT), markedById, voidedAt, voidedById, voidReason, enrollmentStateAtScan, paidAtScan, durationSeconds, instituteId. recordAttendance helper used by scanBarcode, markManualAttendance, reconcileZoomAttendance, markVideoAttendance; teacher route added. Frontend source labels Entrance, Live, Recording, Teacher. Vitest: precedence across sources x existing source x locked, staff edit preserves source, front-desk window edges, ADMIN excuse denied. Size M.
 
 ### D-ACCESS-6: Live-class attendance: minimum duration, shared matcher, automatic reconciliation

@@ -17,6 +17,18 @@ The attendance endpoints require authentication (except for the Zoom webhook). T
 Enum: `SUPER_ADMIN/TEACHER/ADMIN/MARKER/STUDENT`. In the tables below, `ADMIN` = **`SUPER_ADMIN`** and `STAFF` = **`ADMIN`** (front-desk scans at the entrance).
 
 - `AttendanceSource` includes **`QR`** alongside `BARCODE`, `ZOOM_WEBHOOK`, and `MANUAL`.
+- **One writer, one row (D-ACCESS-5, #141).** The entrance scan, the Zoom join webhook, the recording watch, manual
+  marking and Zoom reconciliation all write through `recordAttendance` (`attendance-writer.service.ts`), under a
+  per-student-and-session lock, so a race between a scan and a join settles to one row. Among automatic sources the
+  entrance scan (`QR`/`BARCODE`) beats the live join (`ZOOM_WEBHOOK`), which beats a recording watch: a weaker source never
+  replaces a stronger one and only refreshes `lastSeenAt` (which never moves backwards). A row staff touched
+  (`markedById` set, or source `MANUAL`, which older rows carry without a marker) is locked against every automatic writer. A staff edit changes the status and `markedById` but never
+  the original `source`. An automatic write onto a voided row does not reinstate it. Creating a row, replacing a weaker
+  source and a staff mark each write one audit row in the same transaction (`ATTENDANCE_RECORDED`,
+  `ATTENDANCE_SOURCE_UPGRADED`, `ATTENDANCE_STAFF_MARKED`; each names the student and the session); a refresh writes none. The
+  scan keeps its separate per-scan door log `ATTENDANCE_BARCODE` (every scan, repeats included, with the enrollment state and
+  warnings; it no longer carries the raw scan code).
+- Session, course and student attendance lists leave out voided rows.
 - Entrance scanning is institute-aware for the session (the institute must match the timetable slot),
   but a **code identifies exactly one student across the LMS card (`User.barcode`) and every
   institute card (`StudentBarcode`)** (2026-11-21, audit F-07). One shared resolver
@@ -59,7 +71,7 @@ since the schema anticipates more than the code currently does:
    to Bunny's iframe via **Player.js** and fires `POST /attendance/video { classSessionId }` **once**
    the student has actually watched **≥ 30s** (accumulated forward playback only — seeks/scrubs don't
    count; `lib/watch.ts` `accumulateWatch`), or on `ended` for shorter clips. Best-effort (never
-   blocks/erroring over the player). The endpoint upserts (`source: ZOOM_WEBHOOK`, unchanged) and is
+   blocks/erroring over the player). The endpoint writes through the one attendance writer (`source: ZOOM_WEBHOOK`, unchanged, so a row already made by the door scan keeps its stronger source) and is
    now **enrollment-gated**: `markVideoAttendance` runs `assertStudentContentAccess(actor, courseId,
    { requirePaid: false })`, so a student can only mark attendance for a course they're enrolled in
    (previously any student could POST for any session). Payment is already enforced when the stream
@@ -195,7 +207,7 @@ Structural refusals (identity, institute) are decided before any enrollment or f
 
 ### POST `/zoom-webhook`
 
-Zoom webhook endpoint for `meeting.participant_joined`. Uses upsert to handle reconnect storms. Verified using Zoom's webhook signature headers (`x-zm-request-timestamp`, `x-zm-signature`) and `ZOOM_WEBHOOK_SECRET`.
+Zoom webhook endpoint for `meeting.participant_joined`. Goes through the one attendance writer, so reconnect storms settle to one row (later joins only refresh `lastSeenAt`) and a row made by the door scan or marked by staff is never replaced. Verified using Zoom's webhook signature headers (`x-zm-request-timestamp`, `x-zm-signature`) and `ZOOM_WEBHOOK_SECRET`.
 
 **Request body**
 
@@ -276,8 +288,11 @@ make concurrent/repeated application safe. Writes `ATTENDANCE_RECONCILED` to the
 
 ### POST `/manual`
 
-Manually mark attendance for a student (admin reconciliation fallback). It records the same
-enrollment and fee snapshot on a new row as the entrance scan does, and is never refused for it.
+Manually mark attendance for a student (front desk or owner; reconciliation fallback). It records the same
+enrollment and fee snapshot on a new row as the entrance scan does, and is never refused for it. The row is
+`MANUAL` and carries `markedById`, so it is locked against the door scan, the Zoom webhook and the recording watch. Marking
+a student who already has a row (for example one made by the door scan) changes the status and `markedById` but keeps the
+original `source`. Any other role gets `403 FORBIDDEN` before anything is read or written.
 
 **Request body**
 
