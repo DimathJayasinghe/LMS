@@ -163,8 +163,8 @@ export function VideoForm({ classId, sessions }: { classId: string; sessions: Cl
       )}
 
       {phase === "uploaded" ? (
-        <Button onClick={() => { router.push(`/classes/${classId}`); router.refresh(); }} size="lg">
-          Back to class
+        <Button onClick={() => { router.push(`/classes/${classId}/videos`); router.refresh(); }} size="lg">
+          View recordings
         </Button>
       ) : (
         <Button onClick={submit} disabled={disabled} size="lg">

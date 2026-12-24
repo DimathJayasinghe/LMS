@@ -33,8 +33,8 @@ describe("class lists", () => {
     expect(get).toHaveBeenLastCalledWith("/classes/c1/roster?page=3&search=nimal", { cookie: "" });
   });
 
-  it("answers not found for a class that does not exist", async () => {
-    get.mockRejectedValue(new ApiError(404, "No class"));
+  it.each([404, 403])("answers not found for a class that does not exist or is not theirs (%i)", async (status) => {
+    get.mockRejectedValue(new ApiError(status, "No class"));
     await expect(loadCourse("c1", "")).rejects.toThrow("NOT_FOUND");
   });
 });

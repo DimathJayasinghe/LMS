@@ -8,16 +8,22 @@ Spec: `docs/superpowers/specs/2026-12-24-ux-usability-pass-design.md`, step 5.
 - [x] `components/custom/BackLink.tsx`: names where it goes.
 - [x] Use them on users, audit, payments, "Who owes", the class student list and every sub-page.
 
-## Pull request E: split the long pages
+## Pull request E: split the class page
 
-- [ ] Class page: `/classes/[id]/students`, `/attendance`, `/sessions`, `/videos`, with 5-row previews where useful.
-      A class that is on now is always on the class page.
-- [ ] Payments: `/payments/collect` and `/payments/bulk-upload`.
-- [ ] Attendance "also checked in" section; `roster.pageSize` default 20.
-- [ ] Each new page checks the role and shows a load error, never an empty list.
+- [x] `/classes/[id]/students`, `/attendance`, `/sessions`, `/videos`; 5-row previews on the class page. A class that is
+      on now, or running up to an hour over, stays first.
+- [x] Attendance "also checked in" section, closed when the student list has more than one page; `roster.pageSize` default 20.
+- [x] Each new page checks the role and shows a load error, never an empty list.
+
+## Pull request F: split the payments page
+
+- [ ] `/payments/collect` (today's cash and collecting) and `/payments/bulk-upload` (owner), linked from the header.
+      Each checks the role and shows a load error.
 
 ## Later
 
 - The `/attendance` report list (no limit), the tables on `/admin/reports`, the timetable (upcoming under the week grid).
 - Cards on a phone for the student's own payments and "Who owes".
 - One empty-state box and one section heading (36 hand-written boxes today).
+- A long list of learning modules on the class page.
+- A marker is told to "enroll" to see a class's sessions; the line should say their role cannot.

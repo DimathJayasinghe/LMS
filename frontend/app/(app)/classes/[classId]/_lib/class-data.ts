@@ -12,12 +12,13 @@ export interface Listed<T> {
   failed: boolean;
 }
 
+/** Another teacher's class answers 403: to them it is not there, rather than a page that keeps failing to load. */
 export async function loadCourse(classId: string, cookie: string): Promise<Course> {
   try {
     return (await guard401(api.get<ApiSuccess<Course>>(`/classes/${classId}`, { cookie }))).data;
   } catch (e) {
     unstable_rethrow(e);
-    if (e instanceof ApiError && e.status === 404) notFound();
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) notFound();
     throw e;
   }
 }

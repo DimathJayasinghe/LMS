@@ -20,25 +20,27 @@ export function SessionList({ classId, sessions, isStaff }: { classId: string; s
       {sessions.map((session) => (
         <li key={session.id} className="flex flex-wrap items-center justify-between gap-3 bg-card p-4">
           <div>
-            <p className="text-sm font-medium text-foreground">{session.title ?? "Class session"}</p>
+            <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
+              {session.title ?? "Class session"}
+              {session.deletedAt ? (
+                <Badge variant="outline" className="border-destructive/40 text-destructive">Removed</Badge>
+              ) : (
+                <Badge variant="outline" className="font-normal">{classModeLabel(session.classType)}</Badge>
+              )}
+            </p>
             <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
               <Clock className="size-3.5" aria-hidden />
               {formatSessionDate(session.date)} · {session.durationMinutes} min
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {session.deletedAt ? (
-              <Badge variant="outline" className="border-destructive/40 text-destructive">Removed</Badge>
-            ) : (
-              <>
-                <Badge variant="outline">{classModeLabel(session.classType)}</Badge>
-                {isStaff && <SessionEditDialog classId={classId} session={session} />}
-                {canGoLive(session.classType) && (
-                  <LiveClassAction classId={classId} sessionId={session.id} scheduled={session.liveScheduled} isStaff={isStaff} />
-                )}
-              </>
-            )}
-          </div>
+          {!session.deletedAt && (
+            <div className="flex flex-wrap items-center gap-2">
+              {isStaff && <SessionEditDialog classId={classId} session={session} />}
+              {canGoLive(session.classType) && (
+                <LiveClassAction classId={classId} sessionId={session.id} scheduled={session.liveScheduled} isStaff={isStaff} />
+              )}
+            </div>
+          )}
         </li>
       ))}
     </ul>

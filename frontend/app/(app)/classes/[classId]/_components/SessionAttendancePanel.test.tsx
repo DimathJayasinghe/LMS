@@ -67,6 +67,13 @@ describe("SessionAttendancePanel", () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it("stays folded under a search that still spans pages", async () => {
+    const paged = { ...roster, count: 45, page: 1, pageSize: 2 } as RosterList;
+    get.mockResolvedValue(answer([{ id: "att-3", userId: "other-3", source: "BARCODE", status: "PRESENT", user: { id: "other-3", name: "Amara", indexNumber: 3 } }]));
+    render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={paged} search="ama" initialSessionId="newer" />);
+    expect((await screen.findByText("Also checked in, not on this page (1)")).closest("details")).not.toHaveAttribute("open");
+  });
+
   it("folds away people who are on other pages, so the list stays one page long", async () => {
     const paged = { ...roster, count: 45, page: 2, pageSize: 2 } as RosterList;
     const present = [3, 4, 5].map((n) => ({ id: `att-${n}`, userId: `other-${n}`, source: "BARCODE", status: "PRESENT", user: { id: `other-${n}`, name: `Other ${n}`, indexNumber: n } }));

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 import { Pager } from "@/components/custom/Pager";
 import { api, ApiError } from "@/lib/api";
 import { matchesStudent } from "@/lib/search";
@@ -122,8 +123,9 @@ export function SessionAttendancePanel({ classId, sessions, roster, search = "",
             <Pager label="Attendance pages" page={roster.page} pages={pages} count={`${roster.count} students`} href={(to) => address(to, sessionId)} anchor="attendance-list" />
           )}
           {others.length > 0 && (
-            <details className="mt-3" open={pages === 1 || search !== ""}>
-              <summary className="mb-2 flex cursor-pointer items-center text-sm font-medium text-foreground pointer-coarse:min-h-11">
+            <details className="group mt-3" open={pages === 1}>
+              <summary className="mb-2 flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-foreground pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground group-open:rotate-90 motion-safe:transition-transform" aria-hidden />
                 {pages > 1 ? `Also checked in, not on this page (${others.length})` : `Checked in, not on the student list (${others.length})`}
               </summary>
               <AttendanceRows people={others} {...rowProps} />
