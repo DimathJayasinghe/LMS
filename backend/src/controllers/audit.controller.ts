@@ -6,7 +6,7 @@ import { listAuditLogsQuerySchema } from '@/schemas/audit.schema';
 export const listAuditLogs = asyncHandler(
 	async (req: Request, res: Response): Promise<void> => {
 		const query = listAuditLogsQuerySchema.parse(req.query);
-		const { data, count } = await AuditService.listAuditLogs(query);
+		const { data, count } = await AuditService.listAuditLogs(query, req.user!.userId);
 
 		res.status(200).json({
 			status: 'success',

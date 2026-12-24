@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NoMatches } from "@/components/custom/NoMatches";
 import { formatCurrency } from "@/lib/utils";
 import { BulkUpload } from "./BulkUpload";
 import { CollectPayment } from "./CollectPayment";
 import { PaymentStatusBadge } from "./PaymentStatusBadge";
 import { PaymentOverrideForm } from "./PaymentOverrideForm";
 import { PaymentAdjustmentPanel } from "./PaymentAdjustmentPanel";
+import { PaymentFilters, paymentsHref } from "./PaymentFilters";
 import { TodaysCash } from "./TodaysCash";
 import type { CashSummary } from "@/lib/cash";
 import type { Payment, PaymentStatus, PaymentSummary } from "@/lib/types";
@@ -22,6 +22,8 @@ interface Props {
   page: number;
   month: string;
   status: PaymentStatus | "all";
+  /** A student name or index number the list was narrowed by. */
+  search?: string;
   statuses: PaymentStatus[];
   summary: PaymentSummary | null;
   canOverride: boolean;
@@ -34,9 +36,6 @@ interface Props {
   todaysCash?: CashSummary | null;
 }
 
-const inputClass =
-  "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
-
 export function AdminPayments({
   payments,
   total,
@@ -44,6 +43,7 @@ export function AdminPayments({
   page,
   month,
   status,
+  search = "",
   statuses,
   summary,
   canOverride,
@@ -52,28 +52,13 @@ export function AdminPayments({
   institutes = [],
   todaysCash = null,
 }: Props) {
-  const router = useRouter();
   const [selectedOverride, setSelectedOverride] = useState<Payment | null>(null);
   const [selectedLedger, setSelectedLedger] = useState<Payment | null>(null);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-  // Rebuild the URL from the current controls; any filter change resets to page 1.
-  const go = (next: { month?: string; status?: string }): void => {
-    const q = new URLSearchParams();
-    q.set("month", next.month ?? month);
-    const st = next.status ?? status;
-    if (st && st !== "all") q.set("status", st);
-    router.push(`/payments?${q.toString()}`);
-  };
-
-  const pageHref = (p: number): string => {
-    const q = new URLSearchParams();
-    q.set("month", month);
-    if (status !== "all") q.set("status", status);
-    if (p > 1) q.set("page", String(p));
-    return `/payments?${q.toString()}`;
-  };
+  const filters = { month, status, search };
+  const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
 
   const stats = [
     { label: "Collected", value: summary ? formatCurrency(summary.collectedTotal) : "—" },
@@ -95,47 +80,16 @@ export function AdminPayments({
         ))}
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          Month
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => e.target.value && go({ month: e.target.value })}
-            aria-label="Filter by month"
-            className={inputClass}
-          />
-        </label>
-        <select
-          value={status}
-          onChange={(e) => go({ status: e.target.value })}
-          aria-label="Filter by status"
-          className={inputClass}
-        >
-          <option value="all">All statuses</option>
-          {statuses.map((s) => (
-            <option key={s} value={s}>
-              {s.charAt(0) + s.slice(1).toLowerCase()}
-            </option>
-          ))}
-        </select>
-        <Link
-          href={`/payments/owing?month=${month}`}
-          className="ml-auto inline-flex items-center rounded-lg border border-border px-3 py-2 pointer-coarse:min-h-11 text-sm transition-colors hover:bg-muted"
-        >
-          Who owes
-        </Link>
-        <Link
-          href="/payments/cash"
-          className="inline-flex items-center rounded-lg border border-border px-3 py-2 pointer-coarse:min-h-11 text-sm transition-colors hover:bg-muted"
-        >
-          Cash
-        </Link>
-      </div>
+      <PaymentFilters {...filters} statuses={statuses} />
 
       {/* Records */}
-      {payments.length === 0 ? (
+      {payments.length === 0 && search ? (
+        <NoMatches
+          message={`No payments in ${monthName} match “${search}”${status === "all" ? "" : " with these filters"}.`}
+          label="Clear search"
+          href={paymentsHref({ ...filters, search: "" })}
+        />
+      ) : payments.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-10 text-center text-sm text-muted-foreground">
           No payments for these filters.
         </div>
@@ -219,7 +173,7 @@ export function AdminPayments({
           <div className="flex gap-2">
             {page > 1 && (
               <a
-                href={pageHref(page - 1)}
+                href={paymentsHref(filters, page - 1)}
                 className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
               >
                 <ChevronLeft className="size-4" aria-hidden />
@@ -228,7 +182,7 @@ export function AdminPayments({
             )}
             {page < totalPages && (
               <a
-                href={pageHref(page + 1)}
+                href={paymentsHref(filters, page + 1)}
                 className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
               >
                 Next

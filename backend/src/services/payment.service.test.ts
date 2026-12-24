@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Prisma, Role } from '@prisma/client';
 
-const { getNow, adjustmentCreate, paymentAggregate, paymentCount, paymentFindUnique, paymentUpdate, paymentCreate, enrollmentFindUnique, dispatch, getCurrentPaymentMonth, transaction, userFindUnique, paymentGroupBy, queryRaw } = vi.hoisted(() => ({
+const { getNow, adjustmentCreate, paymentAggregate, paymentCount, paymentFindUnique, paymentUpdate, paymentCreate, enrollmentFindUnique, dispatch, getCurrentPaymentMonth, transaction, userFindUnique, paymentGroupBy, queryRaw, paymentFindMany } = vi.hoisted(() => ({
+	paymentFindMany: vi.fn(),
 	getNow: vi.fn(),
 	adjustmentCreate: vi.fn(),
 	paymentAggregate: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock('@/config/database', () => ({
 		$queryRaw: queryRaw,
 		user: { findUnique: userFindUnique },
 		payment: {
+			findMany: paymentFindMany,
 			aggregate: paymentAggregate,
 			groupBy: paymentGroupBy,
 			count: paymentCount,
@@ -45,7 +47,7 @@ vi.mock('@/services/access.service', () => ({ getCurrentPaymentMonth }));
 vi.mock('@/services/clock.service', () => ({ getNow }));
 vi.mock('@/services/outstanding.service', () => ({ countOutstanding: vi.fn().mockResolvedValue({ count: 0, expected: '0.00' }) }));
 
-import { getPaymentsSummary, getFinancialReport, overridePayment, collectEntrancePayment } from './payment.service';
+import { getPaymentsSummary, getFinancialReport, listPayments, overridePayment, collectEntrancePayment } from './payment.service';
 
 beforeEach(() => {
 	adjustmentCreate.mockReset();
@@ -396,5 +398,26 @@ describe('financial report default month', () => {
 		userFindUnique.mockResolvedValue(null);
 		await expect(getFinancialReport(undefined, {}, { userId: 'owner', role: Role.SUPER_ADMIN })).rejects.toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
 		expect(paymentGroupBy).not.toHaveBeenCalled();
+	});
+});
+
+describe('listPayments search', () => {
+	const match = { AND: [{ OR: [{ name: { contains: 'nimali', mode: 'insensitive' } }] }] };
+
+	beforeEach(() => {
+		paymentFindMany.mockReset().mockResolvedValue([]);
+		paymentCount.mockResolvedValue(0);
+	});
+
+	it('finds the student among all the pages, keeping the month and status filters', async () => {
+		await listPayments({ page: 1, limit: 20, search: 'nimali', paymentMonth: '2026-12', status: 'SUCCESS', courseId: 'c1' });
+		const where = { status: 'SUCCESS', paymentMonth: '2026-12', enrollment: { courseId: 'c1', user: match } };
+		expect(paymentFindMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+		expect(paymentCount).toHaveBeenCalledWith({ where });
+	});
+
+	it('narrows by student even with no other enrollment filter', async () => {
+		await listPayments({ page: 1, limit: 20, search: 'nimali' });
+		expect(paymentCount).toHaveBeenCalledWith({ where: { enrollment: { user: match } } });
 	});
 });

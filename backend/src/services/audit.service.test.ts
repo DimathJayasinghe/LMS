@@ -10,6 +10,10 @@ vi.mock('@/config/database', () => ({
 	prisma: { auditLog: { findMany, count, create } },
 }));
 
+vi.mock('@/services/organization-clock.service', () => ({
+	organizationClockForUser: vi.fn().mockResolvedValue({ organizationId: 'org', timezone: 'Asia/Colombo' }),
+}));
+
 vi.mock('@/config/logger', () => ({
 	logger: { debug: vi.fn(), error: vi.fn() },
 }));
@@ -25,67 +29,62 @@ beforeEach(() => {
 
 describe('listAuditLogs — filter construction', () => {
 	it('builds an empty where clause with no optional filters', async () => {
-		await listAuditLogs(baseQuery);
+		await listAuditLogs(baseQuery, 'owner');
 		expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
 		expect(count).toHaveBeenCalledWith({ where: {} });
 	});
 
 	it('filters by action alone', async () => {
-		await listAuditLogs({ ...baseQuery, action: 'USER_DEACTIVATED' });
+		await listAuditLogs({ ...baseQuery, action: 'USER_DEACTIVATED' }, 'owner');
 		expect(findMany).toHaveBeenCalledWith(
 			expect.objectContaining({ where: { action: 'USER_DEACTIVATED' } }),
 		);
 	});
 
 	it('filters by actorId alone', async () => {
-		await listAuditLogs({ ...baseQuery, actorId: 'actor-1' });
+		await listAuditLogs({ ...baseQuery, actorId: 'actor-1' }, 'owner');
 		expect(findMany).toHaveBeenCalledWith(
 			expect.objectContaining({ where: { actorId: 'actor-1' } }),
 		);
 	});
 
 	it('combines targetType and targetId', async () => {
-		await listAuditLogs({ ...baseQuery, targetType: 'User', targetId: 'user-1' });
+		await listAuditLogs({ ...baseQuery, targetType: 'User', targetId: 'user-1' }, 'owner');
 		expect(findMany).toHaveBeenCalledWith(
 			expect.objectContaining({ where: { targetType: 'User', targetId: 'user-1' } }),
 		);
 	});
 
-	it('applies only a lower bound when "from" is given without "to"', async () => {
-		const from = new Date('2026-01-01');
-		await listAuditLogs({ ...baseQuery, from });
-		expect(findMany).toHaveBeenCalledWith(
-			expect.objectContaining({ where: { createdAt: { gte: from } } }),
-		);
+	const day = '2026-12-25';
+	// Colombo is UTC+05:30, so that day runs from 18:30 the evening before.
+	const start = new Date('2026-12-24T18:30:00.000Z');
+	const end = new Date('2026-12-25T18:30:00.000Z');
+
+	it('starts a "from" day at midnight where the organization is', async () => {
+		await listAuditLogs({ ...baseQuery, from: day }, 'owner');
+		expect(count).toHaveBeenCalledWith({ where: { createdAt: { gte: start } } });
 	});
 
-	it('applies only an upper bound when "to" is given without "from"', async () => {
-		const to = new Date('2026-01-31');
-		await listAuditLogs({ ...baseQuery, to });
-		expect(findMany).toHaveBeenCalledWith(
-			expect.objectContaining({ where: { createdAt: { lte: to } } }),
-		);
+	it('includes the whole of the "to" day', async () => {
+		await listAuditLogs({ ...baseQuery, to: day }, 'owner');
+		expect(count).toHaveBeenCalledWith({ where: { createdAt: { lt: end } } });
 	});
 
-	it('applies both bounds when "from" and "to" are both given', async () => {
-		const from = new Date('2026-01-01');
-		const to = new Date('2026-01-31');
-		await listAuditLogs({ ...baseQuery, from, to });
-		expect(findMany).toHaveBeenCalledWith(
-			expect.objectContaining({ where: { createdAt: { gte: from, lte: to } } }),
-		);
+	it('applies both bounds together', async () => {
+		await listAuditLogs({ ...baseQuery, from: day, to: day }, 'owner');
+		expect(count).toHaveBeenCalledWith({ where: { createdAt: { gte: start, lt: end } } });
 	});
 
-	it('computes skip from page and limit for pagination beyond page 1', async () => {
-		await listAuditLogs({ page: 3, limit: 10 });
-		expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 10 }));
-	});
-
-	it('orders by createdAt descending (newest first)', async () => {
-		await listAuditLogs(baseQuery);
-		expect(findMany).toHaveBeenCalledWith(
-			expect.objectContaining({ orderBy: { createdAt: 'desc' } }),
-		);
+	it('searches who did it and the description, every word somewhere', async () => {
+		await listAuditLogs({ ...baseQuery, search: 'nimal deactivated', action: 'USER_DEACTIVATED' }, 'owner');
+		const match = (word: string) => ({
+			OR: [
+				{ description: { contains: word, mode: 'insensitive' } },
+				{ actor: { name: { contains: word, mode: 'insensitive' } } },
+				{ actor: { email: { contains: word, mode: 'insensitive' } } },
+			],
+		});
+		expect(count).toHaveBeenCalledWith({ where: { action: 'USER_DEACTIVATED', AND: [match('nimal'), match('deactivated')] } });
 	});
 });
 

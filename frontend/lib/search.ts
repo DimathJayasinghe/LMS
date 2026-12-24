@@ -12,3 +12,11 @@ export function matchesSearch(term: string, ...values: (string | null | undefine
   const text = values.filter(Boolean).join(" ").toLowerCase();
   return term.toLowerCase().split(/\s+/).every((word) => text.includes(word));
 }
+
+/** The rule the API uses for students: every word is in the name, or is the whole index number (with or without `#`). */
+export function matchesStudent(term: string, name: string, indexNumber: number | undefined): boolean {
+  return term
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => name.toLowerCase().includes(word.toLowerCase()) || (indexNumber !== undefined && word.replace(/^#/, "") === String(indexNumber)));
+}

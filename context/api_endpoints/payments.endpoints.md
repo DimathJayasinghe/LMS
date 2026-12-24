@@ -320,6 +320,8 @@ Allows admins to list and filter all payments in the system.
   - `enrollmentId`: Filter by enrollment
   - `userId`: Filter by student
   - `courseId`: Filter by course
+  - `search`: a student's name or index number, up to 100 characters. Every word must match; `#12` means index number 12.
+    It combines with the other filters and `count` is the filtered total.
 - **Success Response (200 OK):**
   ```json
   {

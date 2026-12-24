@@ -12,6 +12,7 @@ import { RegisterStudentDialog } from "./_components/RegisterStudentDialog";
 import { OrphanedClassesCard } from "./_components/OrphanedClassesCard";
 import { api } from "@/lib/api-server";
 import type { AcademicStaff, ApiList, OrphanedClassGroup, Role, UserListRow } from "@/lib/types";
+import { searchTerm } from "@/lib/search";
 
 export const metadata = { title: "Users · LMS" };
 
@@ -21,10 +22,11 @@ const ROLES: Role[] = ["SUPER_ADMIN", "TEACHER", "ADMIN", "MARKER", "STUDENT"];
 export default async function UsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string; role?: string; status?: string; missingDetails?: string; page?: string }>;
+  searchParams: Promise<{ search?: string | string[]; role?: string; status?: string; missingDetails?: string; page?: string }>;
 }) {
   const cookie = (await cookies()).toString();
   const sp = await searchParams;
+  const term = searchTerm(sp.search);
 
   const viewer = await requireUser(cookie);
   if (viewer.role !== "SUPER_ADMIN" && viewer.role !== "ADMIN") redirect("/dashboard");
@@ -36,7 +38,7 @@ export default async function UsersPage({
     : "active";
 
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE), status });
-  if (sp.search) query.set("search", sp.search);
+  if (term) query.set("search", term);
   if (role) query.set("role", role);
   const missingDetails = sp.missingDetails === "true";
   if (missingDetails) query.set("missingDetails", "true");
@@ -59,7 +61,7 @@ export default async function UsersPage({
   // Preserve current filters when moving pages.
   const pageHref = (p: number): string => {
     const q = new URLSearchParams();
-    if (sp.search) q.set("search", sp.search);
+    if (term) q.set("search", term);
     if (role) q.set("role", role);
     if (status !== "active") q.set("status", status);
     if (missingDetails) q.set("missingDetails", "true");
@@ -84,7 +86,7 @@ export default async function UsersPage({
 
       <OrphanedClassesCard groups={orphaned} teachers={teachers} />
 
-      <UserFilters search={sp.search ?? ""} role={role ?? "all"} status={status} missingDetails={missingDetails} roles={ROLES} viewerRole={viewer.role} />
+      <UserFilters search={term} role={role ?? "all"} status={status} missingDetails={missingDetails} roles={ROLES} viewerRole={viewer.role} />
 
       <UsersTable users={res.data} viewerId={viewer.id} viewerRole={viewer.role} />
 

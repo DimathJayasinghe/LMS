@@ -72,3 +72,15 @@ describe("payments admin view", () => {
     expect((await adminProps()).canBulkUpload).toBe(true);
   });
 });
+
+describe("payments search", () => {
+  it("asks the API for the search, trimmed, and hands it to the screen", async () => {
+    get.mockImplementation((path: string) => path === "/auth/me"
+      ? Promise.resolve({ data: { id: "clerk", role: "ADMIN", organization: { timezone: "Asia/Colombo" } } })
+      : Promise.resolve({ status: "success", data: [], count: 0 }));
+    const page = await PaymentsPage({ searchParams: Promise.resolve({ search: ` ${"a".repeat(120)}`, month: "2026-07" }) }) as { props: { children: { props: Record<string, unknown> }[] } };
+    const term = "a".repeat(100);
+    expect(get).toHaveBeenCalledWith(`/payments?page=1&limit=20&paymentMonth=2026-07&search=${term}`, expect.anything());
+    expect(page.props.children[1]!.props.search).toBe(term);
+  });
+});

@@ -181,7 +181,7 @@ List users with pagination and filters.
 - `role`: one of `SUPER_ADMIN`, `ADMIN`, `TEACHER`, `MARKER`, `STUDENT`
 - `status`: `active` | `inactive` | `all` (default `active`)
 - `missingDetails`: `true` | `false` (default `false`). `true` lists only students with no birth date or nobody to reach (no own mobile and no guardian mobile), read from the stored data. Combines with the other filters.
-- `search`: the owner matches name, email, NIC, card code, phone and index number (a match is not audited, and the NIC itself is not returned in the list). The front desk matches name and index number on any account, and phone on students only (typed as `077 111 0001`, `+94 77 111 0001` or part of a number, found under both stored spellings); NIC only on students and only while `identity.adminCanSearchNic` is on. Email and card code are not searchable for the desk. Text with fewer than three digits does not search by phone.
+- `search`: the owner matches name, email, NIC, card code, phone and index number (a match is not audited, and the NIC itself is not returned in the list). The front desk matches name and index number on any account, and phone on students only (typed as `077 111 0001`, `+94 77 111 0001` or part of a number, found under both stored spellings); NIC only on students and only while `identity.adminCanSearchNic` is on. Email and card code are not searchable for the desk. Text with fewer than three digits does not search by phone. At most 100 characters (400 above that).
 
 **Success (200)**
 

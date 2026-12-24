@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SEARCH_LENGTH, matchesSearch, searchTerm } from "./search";
+import { MAX_SEARCH_LENGTH, matchesSearch, searchTerm, matchesStudent } from "./search";
 
 describe("searchTerm", () => {
   it("is empty when there is no parameter", () => {
@@ -30,5 +30,16 @@ describe("matchesSearch", () => {
 
   it("skips values that are missing", () => {
     expect(matchesSearch("null", "Physics", null, undefined)).toBe(false);
+  });
+});
+
+describe("matchesStudent", () => {
+  it("follows the same rule as the API: every word in the name, or the whole index number", () => {
+    expect(matchesStudent("silva nima", "Nimali Silva", 12)).toBe(true);
+    expect(matchesStudent("#12", "Nimali Silva", 12)).toBe(true);
+    expect(matchesStudent("12", "Nimali Silva", 12)).toBe(true);
+    expect(matchesStudent("1", "Nimali Silva", 12)).toBe(false);
+    expect(matchesStudent("#", "Nimali Silva", undefined)).toBe(false);
+    expect(matchesStudent("", "Nimali Silva", undefined)).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Users } from "lucide-react";
+import { NoMatches } from "@/components/custom/NoMatches";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { RosterList } from "@/lib/types";
@@ -7,11 +8,15 @@ import type { RosterList } from "@/lib/types";
 const enrolledOn = (iso: string): string =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Colombo" });
 
-const pageHref = (classId: string, page: number): string =>
-  page > 1 ? `/classes/${classId}?rosterPage=${page}` : `/classes/${classId}`;
+const pageHref = (classId: string, search: string, page: number): string => {
+  const query = new URLSearchParams();
+  if (search) query.set("search", search);
+  if (page > 1) query.set("rosterPage", String(page));
+  return query.size ? `/classes/${classId}?${query}` : `/classes/${classId}`;
+};
 
 /** The students of one class for its teacher and the front desk: who, how they joined, this month's fee, recent attendance. */
-export function ClassRoster({ classId, roster }: { classId: string; roster: RosterList }) {
+export function ClassRoster({ classId, roster, search = "" }: { classId: string; roster: RosterList; search?: string }) {
   const { data, count, page, pageSize } = roster;
   const showFee = data.some((row) => row.feeState !== undefined);
   const sessions = data[0]?.attendedLastN.sessions ?? 0;
@@ -21,15 +26,18 @@ export function ClassRoster({ classId, roster }: { classId: string; roster: Rost
     <section aria-labelledby="class-roster-heading">
       <h2 id="class-roster-heading" className="mb-3 flex items-center gap-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
         <Users className="size-4" aria-hidden />
-        Students ({count})
+        {search ? `Students (${count} found)` : `Students (${count})`}
       </h2>
+      <p role="status" className="sr-only">{search ? `${count} student${count === 1 ? "" : "s"} found` : ""}</p>
 
-      {data.length === 0 ? (
+      {search && count === 0 ? (
+        <NoMatches message={`No students match “${search}”.`} label="Clear search" href={pageHref(classId, "", 1)} />
+      ) : data.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-6 text-sm text-muted-foreground">
           {count === 0 ? (
             "No students are enrolled in this class yet."
           ) : (
-            <>This page has no students. <Link href={pageHref(classId, 1)} className="underline">Back to the first page</Link>.</>
+            <>This page has no students. <Link href={pageHref(classId, search, 1)} className="underline">Back to the first page</Link>.</>
           )}
         </div>
       ) : (
@@ -79,11 +87,11 @@ export function ClassRoster({ classId, roster }: { classId: string; roster: Rost
       {pages > 1 && (
         <nav aria-label="Roster pages" className="mt-3 flex items-center justify-between gap-2 text-sm text-muted-foreground">
           {page > 1 ? (
-            <Button asChild size="sm" variant="outline"><Link href={pageHref(classId, page - 1)}>Previous</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link href={pageHref(classId, search, page - 1)}>Previous</Link></Button>
           ) : <span />}
           <span>Page {page} of {pages}</span>
           {page < pages ? (
-            <Button asChild size="sm" variant="outline"><Link href={pageHref(classId, page + 1)}>Next</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link href={pageHref(classId, search, page + 1)}>Next</Link></Button>
           ) : <span />}
         </nav>
       )}

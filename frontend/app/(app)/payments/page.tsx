@@ -6,6 +6,7 @@ import { StudentPayments } from "./_components/StudentPayments";
 import { AdminPayments } from "./_components/AdminPayments";
 import { api } from "@/lib/api-server";
 import { currentPaymentMonth } from "@/lib/payhere";
+import { searchTerm } from "@/lib/search";
 import { dayInTimezone, summarizeCash, type CashSummary } from "@/lib/cash";
 import type {
   ApiList,
@@ -27,7 +28,7 @@ const MONTH_RE = /^\d{4}-\d{2}$/;
 export default async function PaymentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; month?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; month?: string; page?: string; search?: string | string[] }>;
 }) {
   const cookie = (await cookies()).toString();
   const sp = await searchParams;
@@ -72,6 +73,8 @@ export default async function PaymentsPage({
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
   if (status) query.set("status", status);
   query.set("paymentMonth", month);
+  const term = searchTerm(sp.search);
+  if (term) query.set("search", term);
 
   // The desk's own cash for today, for the strip above the collect form. A failure only hides the strip.
   const today = dayInTimezone(timezone);
@@ -103,6 +106,7 @@ export default async function PaymentsPage({
         page={page}
         month={month}
         status={status ?? "all"}
+        search={term}
         statuses={STATUSES}
         summary={summary}
         canOverride={viewer.role === "SUPER_ADMIN"}

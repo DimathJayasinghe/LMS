@@ -8,6 +8,7 @@ import { assertCourseAccess } from '@/services/class.service';
 import { organizationClockForUser } from '@/services/organization-clock.service';
 import { createSettingsReader } from '@/services/settings.service';
 import type { AuthenticatedUser } from '@/types/auth.types';
+import { studentSearchFilter } from '@/utils/student-search';
 
 /**
  * What a teacher may see about a student of their own class: who they are, how they joined, whether this month is
@@ -49,7 +50,7 @@ const attendanceByStudent = async (courseId: string, studentIds: string[], windo
   return { held: sessions.length, attended: new Map(groups.map((g) => [g.userId, g._count._all])) };
 };
 
-export const listRoster = async (courseId: string, actor: AuthenticatedUser, page: number): Promise<RosterPage> => {
+export const listRoster = async (courseId: string, actor: AuthenticatedUser, page: number, search?: string): Promise<RosterPage> => {
   if (!ROSTER_ROLES.includes(actor.role)) throw new AppError('FORBIDDEN', 403, 'You do not have permission to view a class roster.');
   await assertCourseAccess(courseId, actor);
   const { organizationId, timezone } = await organizationClockForUser(actor.userId);
@@ -59,7 +60,8 @@ export const listRoster = async (courseId: string, actor: AuthenticatedUser, pag
   ]);
   const now = await getNow(organizationId);
 
-  const where = { courseId, organizationId, isActive: true, user: { deletedAt: null } };
+  const user = { deletedAt: null, ...(search ? studentSearchFilter(search) : {}) };
+  const where = { courseId, organizationId, isActive: true, user };
   const [enrollments, count] = await Promise.all([
     prisma.enrollment.findMany({
       where, orderBy: [{ user: { name: 'asc' } }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize,

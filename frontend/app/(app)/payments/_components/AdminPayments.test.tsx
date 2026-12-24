@@ -158,13 +158,13 @@ describe("AdminPayments — filters", () => {
     const user = userEvent.setup();
     render(<AdminPayments {...baseProps} />);
     await user.selectOptions(screen.getByLabelText("Filter by status"), "SUCCESS");
-    expect(push).toHaveBeenCalledWith("/payments?month=2026-07&status=SUCCESS");
+    expect(push).toHaveBeenCalledWith("/payments?month=2026-07&status=SUCCESS", { scroll: false });
   });
 
   it("pushes the new month on month change", () => {
     render(<AdminPayments {...baseProps} />);
     fireEvent.change(screen.getByLabelText("Filter by month"), { target: { value: "2026-06" } });
-    expect(push).toHaveBeenCalledWith("/payments?month=2026-06");
+    expect(push).toHaveBeenCalledWith("/payments?month=2026-06", { scroll: false });
   });
 });
 
@@ -176,5 +176,33 @@ describe("AdminPayments — bulk upload", () => {
     rerender(<AdminPayments {...baseProps} />);
     expect(screen.queryByLabelText("Bulk payment file")).not.toBeInTheDocument();
     expect(screen.queryByText("Bulk upload")).not.toBeInTheDocument();
+  });
+});
+
+describe("AdminPayments — search", () => {
+  const box = () => screen.getByRole("searchbox", { name: "Search payments" });
+
+  it("searches within the month and status on screen, from page one", async () => {
+    render(<AdminPayments {...baseProps} status="SUCCESS" page={3} total={90} />);
+    await userEvent.type(box(), "  nimal {Enter}");
+    expect(push).toHaveBeenCalledWith(`/payments?month=${MONTH}&status=SUCCESS&search=nimal`, { scroll: false });
+  });
+
+  it("keeps what was typed when another filter is changed", async () => {
+    render(<AdminPayments {...baseProps} />);
+    await userEvent.type(box(), "nimal");
+    await userEvent.selectOptions(screen.getByLabelText("Filter by status"), "FAILED");
+    expect(push).toHaveBeenCalledWith(`/payments?month=${MONTH}&status=FAILED&search=nimal`, { scroll: false });
+  });
+
+  it("keeps the search on the next page", () => {
+    render(<AdminPayments {...baseProps} search="nimal" total={45} />);
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", `/payments?month=${MONTH}&search=nimal&page=2`);
+  });
+
+  it("names the month that was searched and offers the way back", () => {
+    render(<AdminPayments {...baseProps} search="zzz" status="FAILED" payments={[]} total={0} />);
+    expect(screen.getByText("No payments in July 2026 match “zzz” with these filters.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Clear search" })).toHaveAttribute("href", `/payments?month=${MONTH}&status=FAILED`);
   });
 });

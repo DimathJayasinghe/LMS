@@ -34,7 +34,10 @@ http://localhost:5000/api/audit-logs
   current set — free-text on the backend, so an unlisted value still filters correctly)
 - `actorId`: UUID — filter to one actor
 - `targetType` / `targetId`: filter to one target resource (e.g. `targetType=User`)
-- `from` / `to`: ISO date — filters `createdAt` with `gte`/`lte`; either may be given alone
+- `from` / `to`: calendar day, `YYYY-MM-DD`, in the organization's time zone; both days are included whole and either may
+  be given alone. A full timestamp or a date that does not exist is a 400. (Until 2026-12-25 `to` was read as midnight UTC,
+  so the chosen day was left out.)
+- `search`: up to 100 characters; every word must appear in the description or in the actor's name or email
 
 **Success (200)**
 

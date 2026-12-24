@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/custom/PageHeader";
 import { AuditFilters } from "./_components/AuditFilters";
 import { AuditLogTable } from "./_components/AuditLogTable";
 import { api } from "@/lib/api-server";
+import { searchTerm } from "@/lib/search";
 import type { ApiList, AuditLogEntry } from "@/lib/types";
 
 export const metadata = { title: "Audit Log · LMS" };
@@ -16,7 +17,7 @@ const PAGE_SIZE = 20;
 export default async function AuditLogPage({
   searchParams,
 }: {
-  searchParams: Promise<{ action?: string; from?: string; to?: string; page?: string }>;
+  searchParams: Promise<{ action?: string; from?: string; to?: string; search?: string | string[]; page?: string }>;
 }) {
   const cookie = (await cookies()).toString();
   const sp = await searchParams;
@@ -28,11 +29,13 @@ export default async function AuditLogPage({
   if (viewer.role !== "SUPER_ADMIN") redirect("/dashboard");
 
   const page = Math.max(1, Number(sp.page) || 1);
+  const term = searchTerm(sp.search);
 
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
   if (sp.action) query.set("action", sp.action);
   if (sp.from) query.set("from", sp.from);
   if (sp.to) query.set("to", sp.to);
+  if (term) query.set("search", term);
 
   const res = await guard401(api
     .get<ApiList<AuditLogEntry>>(`/audit-logs?${query.toString()}`, { cookie }))
@@ -46,6 +49,7 @@ export default async function AuditLogPage({
     if (sp.action) q.set("action", sp.action);
     if (sp.from) q.set("from", sp.from);
     if (sp.to) q.set("to", sp.to);
+    if (term) q.set("search", term);
     if (p > 1) q.set("page", String(p));
     const qs = q.toString();
     return qs ? `/admin/audit?${qs}` : "/admin/audit";
@@ -58,7 +62,7 @@ export default async function AuditLogPage({
         description="Every privileged mutation — who did what, when, and from where."
       />
 
-      <AuditFilters action={sp.action ?? ""} from={sp.from ?? ""} to={sp.to ?? ""} />
+      <AuditFilters action={sp.action ?? ""} from={sp.from ?? ""} to={sp.to ?? ""} search={term} />
 
       <AuditLogTable entries={res.data} />
 
