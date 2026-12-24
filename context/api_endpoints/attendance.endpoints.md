@@ -117,7 +117,7 @@ Returned in most endpoints:
 
 | Method | Path | Auth Roles | Description |
 | --- | --- | --- | --- |
-| POST | `/scan` | `ADMIN`, `STAFF` | Institute-aware QR/barcode check-in (upsert). |
+| POST | `/scan` | `ADMIN`, `STAFF` | Institute-aware QR/barcode check-in through the one writer; inside the scan window; session chosen or found automatically. |
 | POST | `/zoom-webhook` | None | Webhook from Zoom for `participant.joined`. |
 | POST | `/manual` | `ADMIN`, `STAFF` | Manually mark attendance (reconciliation). |
 | POST | `/video` | `STUDENT` | Log attendance on video playback. |
@@ -131,8 +131,8 @@ Returned in most endpoints:
 
 ### POST `/scan`
 
-Admin scans a student's code at a physical institute. Uses upsert to prevent duplicate records
-from rapid scans. The code is resolved to one student across the LMS `User.barcode` and every
+Front desk or owner scans a student's code at a physical institute. Rapid scans settle to one row
+(the one attendance writer). The code is resolved to one student across the LMS `User.barcode` and every
 institute `StudentBarcode` (case-insensitive); several holders is `409 AMBIGUOUS_CODE`. If the session
 came from a timetable slot, its configured institute must match.
 
@@ -141,13 +141,38 @@ came from a timetable slot, its configured institute must match.
 ```json
 {
 	"barcode": "ABC-12345",
-	"classSessionId": "uuid",
+	"classSessionId": "uuid (optional)",
 	"instituteId": "uuid",
-	"source": "BARCODE"
+	"source": "BARCODE",
+	"overrideReason": "string (optional, owner only)"
 }
 ```
 
 `barcode` is trimmed printable ASCII, 3–64 characters. `source` accepts `BARCODE` or `QR` and defaults to `BARCODE` for older clients.
+`classSessionId` is optional: leave it out for **auto mode** (below). `overrideReason` (3 to 300 characters) is only valid
+together with a `classSessionId`; only the owner may send it (anyone else gets `403 SCAN_OVERRIDE_FORBIDDEN`, even inside the window).
+
+**Scan window (D-ACCESS-3, F-43).** A session opens for scanning `attendance.scan.opensBeforeStartMinutes` (default 60) before its
+start, a scan after `attendance.scan.lateAfterStartMinutes` (15) past the start is recorded as `LATE`, and the door closes
+`attendance.scan.closesAfterEndMinutes` (30) after the end. Both ends are inclusive and a scan exactly at the late mark is still on
+time. `ClassSession.date` is the start instant and `durationMinutes` the length, so a class across Colombo midnight needs no
+special case. Outside the window the scan is refused with `409 SCAN_WINDOW_CLOSED` and nothing is written; the error `data` carries
+`{ position: BEFORE|AFTER, opensAt, closesAt, canOverride }`. The owner may repeat the request with an `overrideReason`: the scan is
+then recorded (`LATE` if after the late mark) and one `SCAN_WINDOW_OVERRIDDEN` audit row (student, reason, window) is written in
+the same transaction. A forgotten scan is otherwise fixed by a manual mark. The late status is set when the row is created; a later
+scan, or a stronger source replacing a weaker one, never changes it.
+
+**Auto mode (D-OPS-3, F-114, F-37 API half).** Without a `classSessionId` the student is resolved first, then the session: one of
+the student's own sessions, of a course they are actively enrolled in, scheduled at this institute (the timetable slot's institute),
+whose scan window is open now. Exactly one is credited; more than one is `409 SESSION_CHOICE_REQUIRED` with
+`data.candidates` (`id`, `title`, `courseName`, `startsAt`, `endsAt`, only the student's own); none is `404 NO_OPEN_SESSION_HERE`
+and nothing is written. A session with no timetable slot, a slot with no institute, or an online session has no known branch and
+is only reachable by choosing it by hand (Wave 2 gives the session its own branch and online sessions a home branch). With the
+owner setting `attendance.scan.autoMode` off, a scan with no session is `400 SESSION_REQUIRED`. A student who is not enrolled in a
+session the clerk picked by hand is still recorded with the `NOT_ENROLLED` warning.
+
+**Order of checks:** owner-only override, then the structural refusals (institute, code, identity), then the window, then the
+session (auto resolution), then the warnings and policies. A refusal at any step writes nothing.
 
 **Success (200)**
 
@@ -163,8 +188,11 @@ came from a timetable slot, its configured institute must match.
 			"month": "2026-11",
 			"graceUntil": "2026-11-10",
 			"warnings": ["NOT_ENROLLED", "MODE_MISMATCH", "FEE_IN_GRACE", "FEE_UNPAID"],
+			"late": false,
+			"session": { "id": "uuid", "title": "Mechanics 1", "courseName": "A/L Physics", "courseId": "uuid" },
 			"student": { "name": "Nimal Perera", "indexNumber": 42, "profileImage": "https://… | null" }
-		}
+		},
+		"outcome": "CREATED | REPLACED | REFRESHED | VOIDED"
 	},
 	"message": "Attendance recorded successfully."
 }
@@ -185,8 +213,10 @@ state. Settings (owner, per organization, default `WARN`): `attendance.scan.notE
 applies to enrolled students (including online-only ones) whose fee is not covered. `MODE_MISMATCH` is
 always a warning.
 
-The scan window (F-43), student-centred scanning (D-OPS-3) and the "attended without enrollment or
-payment" report are separate, later work; the snapshot columns are what the report will read.
+`outcome` says what happened to the row: `CREATED` (new), `REPLACED` (a weaker source, such as a live join, was
+upgraded to the door scan), `REFRESHED` (already there, or a row staff marked; only `lastSeenAt` moved) or `VOIDED` (the row was
+voided by staff and a scan does not restore it: the door should say so rather than "recorded"). The "attended without enrollment
+or payment" report is later work; the snapshot columns are what it will read.
 
 **Errors**
 
@@ -202,6 +232,11 @@ payment" report are separate, later work; the snapshot columns are what the repo
 - 409 `CARD_REPORTED_LOST` (the code was retired because the card or phone was reported lost or the code was replaced; staff only, it names nobody: ask the student for ID)
 - 409 `LEGACY_CODE_NOT_ACCEPTED` (an older `LMS-<number>` card, refused once the owner sets `attendance.code.acceptLegacyFormat` to false)
 - 409 `SESSION_INSTITUTE_MISMATCH`
+- 409 `SCAN_WINDOW_CLOSED` (outside the scan window; `data` has the window and `canOverride`)
+- 409 `SESSION_CHOICE_REQUIRED` (auto mode, more than one open class; `data.candidates`)
+- 404 `NO_OPEN_SESSION_HERE` (auto mode, none open at this institute)
+- 400 `SESSION_REQUIRED` (no session sent and `attendance.scan.autoMode` is off)
+- 403 `SCAN_OVERRIDE_FORBIDDEN` (`overrideReason` sent by anyone but the owner)
 
 Structural refusals (identity, institute) are decided before any enrollment or fee check.
 

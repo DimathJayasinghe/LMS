@@ -10,6 +10,8 @@ const base: ScanContext = {
   month: "2026-11",
   graceUntil: "2026-11-10",
   warnings: [],
+  late: false,
+  session: { id: "s1", title: "Mechanics 1", courseName: "A/L Physics", courseId: "c1" },
   student: { name: "Nimal Perera", indexNumber: 42, profileImage: "https://cdn.example/nimal.jpg" },
 };
 const show = (patch: Partial<ScanContext> = {}) => render(<ScanResultCard classId="c1" context={{ ...base, ...patch }} />);
@@ -18,7 +20,8 @@ describe("ScanResultCard", () => {
   it("shows the student large enough to compare with the face at the door", () => {
     show();
     expect(screen.getByText("Nimal Perera")).toBeInTheDocument();
-    expect(screen.getByText("#42")).toBeInTheDocument();
+    expect(screen.getByText(/#42/)).toBeInTheDocument();
+    expect(screen.getByText(/A\/L Physics/)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Nimal Perera" })).toHaveAttribute("src", "https://cdn.example/nimal.jpg");
   });
 
@@ -62,5 +65,20 @@ describe("ScanResultCard", () => {
     show({ enrollmentState: "MODE_MISMATCH", paidThisMonth: false, covered: "UNPAID", warnings: ["MODE_MISMATCH", "FEE_UNPAID"] });
     expect(screen.getByText("Enrolled for online classes only")).toBeInTheDocument();
     expect(screen.getByText(/2026-11 fee is not paid/i)).toBeInTheDocument();
+  });
+
+  it("marks a late scan with a Late chip, and an on-time one without", () => {
+    show({ late: true });
+    expect(screen.getByText("Late")).toBeInTheDocument();
+  });
+
+  it("does not show a Late chip for an on-time scan", () => {
+    show();
+    expect(screen.queryByText("Late")).not.toBeInTheDocument();
+  });
+
+  it("links Enrol to the class the scan was credited to when no class was picked on screen (auto mode)", () => {
+    render(<ScanResultCard context={{ ...base, enrollmentState: "NOT_ENROLLED", warnings: ["NOT_ENROLLED"], session: { ...base.session, courseId: "c9" } }} />);
+    expect(screen.getByRole("link", { name: "Enrol" })).toHaveAttribute("href", "/classes/c9");
   });
 });

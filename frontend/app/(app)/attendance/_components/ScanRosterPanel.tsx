@@ -1,0 +1,76 @@
+import { Badge } from "@/components/ui/badge";
+import { attendanceSourceLabel } from "@/lib/attendance";
+import type { AttendanceRecord } from "@/lib/types";
+
+const timeFmt = new Intl.DateTimeFormat("en-LK", { timeStyle: "short", timeZone: "Asia/Colombo" });
+
+/** One scan this device has taken, shown in auto mode where no single session is open on screen. */
+export interface RecentScan {
+  id: string;
+  name: string;
+  indexNumber: number | string;
+  at: string;
+  courseName: string;
+  late: boolean;
+}
+
+interface Props {
+  /** A session is open on screen (manual mode): list its check-ins. Otherwise list what this device just scanned. */
+  sessionPicked: boolean;
+  ready: boolean;
+  roster: AttendanceRecord[];
+  recent: RecentScan[];
+}
+
+export function ScanRosterPanel({ sessionPicked, ready, roster, recent }: Props) {
+  const count = sessionPicked ? roster.length : recent.length;
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-sm font-semibold text-foreground">{sessionPicked ? "Checked in" : "Recent scans"}</h2>
+        <Badge variant="outline" className="tabular-nums">
+          {count}
+        </Badge>
+      </div>
+      {!ready ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">{sessionPicked ? "Pick a session to begin." : "Pick an institute to begin."}</p>
+      ) : count === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">{sessionPicked ? "No check-ins yet." : "No scans yet."}</p>
+      ) : sessionPicked ? (
+        <ul className="space-y-2">
+          {roster.map((r) => (
+            <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-foreground">{r.user?.name ?? "Student"}</p>
+                <p className="text-xs text-muted-foreground">
+                  #{r.user?.indexNumber ?? "?"} · {timeFmt.format(new Date(r.lastSeenAt))}
+                </p>
+              </div>
+              <Badge variant="outline" className="shrink-0 font-normal">
+                {attendanceSourceLabel(r.source)}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="space-y-2">
+          {recent.map((r) => (
+            <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-foreground">{r.name}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  #{r.indexNumber} · {r.courseName} · {timeFmt.format(new Date(r.at))}
+                </p>
+              </div>
+              {r.late && (
+                <Badge variant="outline" className="shrink-0 font-normal">
+                  Late
+                </Badge>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

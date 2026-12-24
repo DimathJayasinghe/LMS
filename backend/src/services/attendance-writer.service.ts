@@ -32,6 +32,8 @@ export interface RecordAttendanceInput {
   scannedAt?: Date;
   /** Who is credited in the audit row: the scanning clerk, the reconciling teacher, or the student for their own join. */
   context: AuditContext;
+  /** The status of a NEW row from an automatic source (a late door scan is LATE). Never applied to an existing row. */
+  status?: AttendanceStatus;
   /** Present only for a staff mark: who marked it and the status they chose. */
   staff?: { markedById: string; status: AttendanceStatus };
   instituteId?: string;
@@ -68,7 +70,7 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
     });
 
   if (!existing) {
-    const status = input.staff?.status ?? AttendanceStatus.PRESENT;
+    const status = input.staff?.status ?? input.status ?? AttendanceStatus.PRESENT;
     const created = await tx.attendance.create({
       data: {
         userId: input.userId,
