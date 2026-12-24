@@ -29,7 +29,7 @@ describe("ClassRoster", () => {
   it("shows each student's name, index, mode, enrolment date, fee state and attendance", () => {
     render(<ClassRoster classId={classId} roster={list([row(), row({ studentId: "u2", name: "Kamal", indexNumber: 1002, classType: "ONLINE", feeState: "NOT_PAID", attendedLastN: { attended: 0, sessions: 8 } })])} />);
 
-    expect(screen.getByRole("heading", { name: "Students (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2 students" })).toBeInTheDocument();
     const [, nimal, kamal] = screen.getAllByRole("row");
     expect(within(nimal!).getByText("Nimal Perera")).toBeInTheDocument();
     expect(within(nimal!).getByText("#1001")).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe("ClassRoster", () => {
   it("points back to the first page when the asked page is past the end", () => {
     render(<ClassRoster classId={classId} roster={list([], { count: 30, page: 9, pageSize: 100 })} />);
     expect(screen.getByText(/This page has no students/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to the first page" })).toHaveAttribute("href", `/classes/${classId}`);
+    expect(screen.getByRole("link", { name: "Back to the first page" })).toHaveAttribute("href", `/classes/${classId}/students`);
   });
 
   it("shows contact and money details nowhere", () => {
@@ -82,17 +82,17 @@ describe("ClassRoster", () => {
   it("links to the next page from the first page of several", () => {
     render(<ClassRoster classId={classId} roster={list([row()], { count: 250, page: 1, pageSize: 100 })} />);
     expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", `/classes/${classId}?rosterPage=2#class-roster-heading`);
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", `/classes/${classId}/students?page=2#class-roster-heading`);
     expect(screen.queryByRole("link", { name: "Previous" })).not.toBeInTheDocument();
   });
 
   it("links back to the clean class URL from page 2 and onward from the middle", () => {
     const { rerender } = render(<ClassRoster classId={classId} roster={list([row()], { count: 250, page: 2, pageSize: 100 })} />);
-    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("href", `/classes/${classId}#class-roster-heading`);
-    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", `/classes/${classId}?rosterPage=3#class-roster-heading`);
+    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("href", `/classes/${classId}/students#class-roster-heading`);
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", `/classes/${classId}/students?page=3#class-roster-heading`);
 
     rerender(<ClassRoster classId={classId} roster={list([row()], { count: 250, page: 3, pageSize: 100 })} />);
-    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("href", `/classes/${classId}?rosterPage=2#class-roster-heading`);
+    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("href", `/classes/${classId}/students?page=2#class-roster-heading`);
     expect(screen.queryByRole("link", { name: "Next" })).not.toBeInTheDocument();
   });
 });
@@ -100,16 +100,16 @@ describe("ClassRoster", () => {
 describe("ClassRoster with a search", () => {
   it("says how many were found and keeps the search on the other pages", () => {
     render(<ClassRoster classId={classId} search="nimal" roster={list([row()], { count: 250, page: 2 })} />);
-    expect(screen.getByRole("heading", { name: "Students (250 found)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "250 found" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("250 students found");
-    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("href", `/classes/${classId}?search=nimal#class-roster-heading`);
-    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", `/classes/${classId}?search=nimal&rosterPage=3#class-roster-heading`);
+    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("href", `/classes/${classId}/students?search=nimal#class-roster-heading`);
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", `/classes/${classId}/students?search=nimal&page=3#class-roster-heading`);
   });
 
   it("never reads an unmatched search as an empty class", () => {
     render(<ClassRoster classId={classId} search="zzz" roster={list([])} />);
     expect(screen.getByText("No students match “zzz”.")).toBeInTheDocument();
     expect(screen.queryByText("No students are enrolled in this class yet.")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Clear search" })).toHaveAttribute("href", `/classes/${classId}`);
+    expect(screen.getByRole("link", { name: "Clear search" })).toHaveAttribute("href", `/classes/${classId}/students`);
   });
 });

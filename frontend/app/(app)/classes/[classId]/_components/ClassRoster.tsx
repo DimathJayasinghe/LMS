@@ -12,8 +12,8 @@ const enrolledOn = (iso: string): string =>
 const pageHref = (classId: string, search: string, page: number): string => {
   const query = new URLSearchParams();
   if (search) query.set("search", search);
-  if (page > 1) query.set("rosterPage", String(page));
-  return query.size ? `/classes/${classId}?${query}` : `/classes/${classId}`;
+  if (page > 1) query.set("page", String(page));
+  return `/classes/${classId}/students${query.size ? `?${query}` : ""}`;
 };
 
 const heading = "px-4 py-3 font-medium";
@@ -33,7 +33,7 @@ export function ClassRoster({ classId, roster, search = "" }: { classId: string;
     <section aria-labelledby="class-roster-heading">
       <h2 id="class-roster-heading" className="mb-3 flex scroll-mt-20 items-center gap-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
         <Users className="size-4" aria-hidden />
-        {search ? `Students (${count} found)` : `Students (${count})`}
+        {search ? `${count} found` : `${count} student${count === 1 ? "" : "s"}`}
       </h2>
       <p role="status" className="sr-only">{search ? `${count} student${count === 1 ? "" : "s"} found` : ""}</p>
 

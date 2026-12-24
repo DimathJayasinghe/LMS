@@ -37,7 +37,7 @@ export function SessionForm({ classId }: { classId: string }) {
       await api.post<ApiSuccess<ClassSession>>(`/classes/${classId}/sessions`, body, {
         headers: { "Idempotency-Key": crypto.randomUUID() },
       });
-      router.push(`/classes/${classId}`);
+      router.push(`/classes/${classId}/sessions`);
       router.refresh();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not create the session. Try again.");

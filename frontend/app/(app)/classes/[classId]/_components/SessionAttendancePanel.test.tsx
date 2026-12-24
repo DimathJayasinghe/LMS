@@ -5,8 +5,8 @@ import { SessionAttendancePanel } from "./SessionAttendancePanel";
 import { ApiError } from "@/lib/api";
 import type { ClassSession, RosterList } from "@/lib/types";
 
-const { get, post, refresh } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const { get, post, refresh, replace } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace }) }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: { get, post } }));
 
 const session = (id: string, date: string, over: Partial<ClassSession> = {}) => ({ id, date, title: id, deletedAt: null, ...over }) as ClassSession;
@@ -16,7 +16,7 @@ const record = { id: "att-1", userId: "s1", source: "BARCODE", status: "PRESENT"
 const answer = (data: unknown[]) => ({ status: "success", data, count: data.length });
 
 const open = async () => {
-  render(<SessionAttendancePanel sessions={sessions} roster={roster} />);
+  render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={roster} />);
   await userEvent.selectOptions(screen.getByLabelText("Session"), "newer");
 };
 
@@ -28,7 +28,7 @@ describe("SessionAttendancePanel", () => {
   });
 
   it("offers live sessions newest first and loads nothing until one is chosen", () => {
-    render(<SessionAttendancePanel sessions={sessions} roster={roster} />);
+    render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={roster} />);
     expect(screen.getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["", "newer", "older"]);
     expect(get).not.toHaveBeenCalled();
   });
@@ -44,10 +44,45 @@ describe("SessionAttendancePanel", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("lists someone who checked in but is not on this page of the student list", async () => {
+  it("shows someone who checked in without being on the student list", async () => {
     get.mockResolvedValue(answer([{ id: "att-9", userId: "s9", source: "QR", status: "LATE", user: { id: "s9", name: "Walk In", indexNumber: 9 } }]));
     await open();
-    expect(await screen.findByText("Walk In")).toBeInTheDocument();
+    expect(await screen.findByText("Walk In")).toBeVisible();
+    expect(screen.getByText("Checked in, not on the student list (1)").closest("details")).toHaveAttribute("open");
+  });
+
+  it("keeps the chosen session in the address", async () => {
+    await open();
+    expect(replace).toHaveBeenCalledWith("/classes/c1/attendance?session=newer", { scroll: false });
+  });
+
+  it("opens on the session named in the address and ignores one that is not in the list", async () => {
+    const { unmount } = render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={roster} initialSessionId="older" />);
+    expect(await screen.findByText(/Present ·/)).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith("/attendance/session/older");
+    unmount();
+    get.mockClear();
+    render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={roster} initialSessionId="../users" />);
+    expect(screen.getByLabelText("Session")).toHaveValue("");
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("stays folded under a search that still spans pages", async () => {
+    const paged = { ...roster, count: 45, page: 1, pageSize: 2 } as RosterList;
+    get.mockResolvedValue(answer([{ id: "att-3", userId: "other-3", source: "BARCODE", status: "PRESENT", user: { id: "other-3", name: "Amara", indexNumber: 3 } }]));
+    render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={paged} search="ama" initialSessionId="newer" />);
+    expect((await screen.findByText("Also checked in, not on this page (1)")).closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("folds away people who are on other pages, so the list stays one page long", async () => {
+    const paged = { ...roster, count: 45, page: 2, pageSize: 2 } as RosterList;
+    const present = [3, 4, 5].map((n) => ({ id: `att-${n}`, userId: `other-${n}`, source: "BARCODE", status: "PRESENT", user: { id: `other-${n}`, name: `Other ${n}`, indexNumber: n } }));
+    get.mockResolvedValue(answer(present));
+    render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={paged} initialSessionId="newer" />);
+    const summary = await screen.findByText("Also checked in, not on this page (3)");
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", "/classes/c1/attendance?session=newer&page=3#attendance-list");
+    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("href", "/classes/c1/attendance?session=newer#attendance-list");
   });
 
   it("shows the server's refusal as it was answered", async () => {
@@ -83,7 +118,7 @@ describe("SessionAttendancePanel with a search", () => {
   const walkIn = (id: string, name: string, indexNumber: number) => ({ id: `att-${id}`, userId: id, source: "QR", status: "PRESENT", user: { id, name, indexNumber } });
   const found = { ...roster, count: 0, data: [] } as unknown as RosterList;
   const openWith = async (search: string) => {
-    render(<SessionAttendancePanel sessions={sessions} roster={found} search={search} />);
+    render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={found} search={search} />);
     await userEvent.selectOptions(screen.getByLabelText("Session"), "newer");
   };
 

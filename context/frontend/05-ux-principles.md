@@ -49,7 +49,11 @@ Unprefixed classes are the mobile design; prefixed utilities are progressive enh
   "nothing matched" (`NoMatches`) always offers the way back. Rows that hold unsaved input are hidden, never removed.
 - Controls in one filter row share a height and edge (`filterControlClass`); on a phone they sit in equal columns.
   Date and month filters use `DateFilter`, which applies only a complete value.
-- A page's main action sits in its header, even when the form it opens is further down.
+- A long list must not bury what follows it. A screen holds at most one list that can grow without limit, and it comes
+  last. Elsewhere show at most 5 rows and a full-width "View all (n)" (`ViewAll`); the whole list has its own page with a
+  `BackLink`, not a tab. Lists show 20 rows a page. A second task (a form) gets its own page, linked from the header.
+- A list the API refused, could not give, or answered empty says which of the three it is (`EmptyNote`); a failure is
+  never shown as "nothing here".
 - Rows of filters or chips wrap onto more lines; they never scroll sideways. Only data tables may scroll, and a
   table with row actions becomes cards on narrow screens instead (see `admin/users/_components/UsersTable.tsx`).
   Restyle the one `<table>` below the container width where that table really fits (payments, roster and audit each
@@ -60,7 +64,8 @@ Unprefixed classes are the mobile design; prefixed utilities are progressive enh
   destructive one last and set apart.
 - One way for each thing that repeats: `Pager` moves between the pages of a list (and shows the list's start), `BackLink`
   sits above the title of every sub-page and names where it goes, `NoMatches` answers a search with no result,
-  `PageHeader` holds the title and the main action. Do not write another; extend the shared one.
+  `PageHeader` holds the title and the main action, `ViewAll` leads from a preview to the whole list, `EmptyNote` stands
+  where a list would be. Do not write another; extend the shared one.
 - Give small feedback (press, hover fade, saved message) with motion that respects `prefers-reduced-motion`.
 - **Popovers / dropdowns must fit the viewport on mobile.** A fixed-width (`w-80`) anchored popover can run
   off a 375px screen — make it a viewport-inset panel on mobile and only anchor on `sm+`, e.g.
