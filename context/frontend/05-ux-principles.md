@@ -42,6 +42,9 @@ Unprefixed classes are the mobile design; prefixed utilities are progressive enh
 - Use fluid layout (flex/grid, `max-w-*`, `gap-*`), relative units, and `object-cover` images. **No horizontal
   page scroll** at any width — wide tables scroll inside their own `overflow-x-auto` container.
 - Tap targets ≥ 44×44px on touch. Don't rely on hover for essential info on mobile.
+  `app/globals.css` enforces the height for every button, select and text input under `pointer: coarse`, so do not
+  add per-screen padding for it. Links styled as buttons still need their own height.
+- Long lists of options or records get a search box; keep what the user typed when the list is filtered.
 - **Popovers / dropdowns must fit the viewport on mobile.** A fixed-width (`w-80`) anchored popover can run
   off a 375px screen — make it a viewport-inset panel on mobile and only anchor on `sm+`, e.g.
   `fixed inset-x-2 top-16 sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-80` (see `NotificationBell`).
