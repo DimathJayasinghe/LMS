@@ -3,17 +3,21 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { CheckCircle2, ClipboardCheck, FileText } from "lucide-react";
+import { NoMatches } from "@/components/custom/NoMatches";
 import { PageHeader } from "@/components/custom/PageHeader";
+import { UrlSearchBox } from "@/components/custom/UrlSearchBox";
 import { Badge } from "@/components/ui/badge";
 import { ExamStatusBadge } from "@/components/features/ExamStatusBadge";
 import { api } from "@/lib/api-server";
 import { examTypeLabel, formatExamWindow, getExamStatus } from "@/lib/exam";
+import { matchesSearch, searchTerm } from "@/lib/search";
 import type { ApiList, Course, Exam } from "@/lib/types";
 
 export const metadata = { title: "Submissions · LMS" };
 
-export default async function SubmissionsPage() {
+export default async function SubmissionsPage({ searchParams }: { searchParams: Promise<{ search?: string | string[] }> }) {
   const cookie = (await cookies()).toString();
+  const term = searchTerm((await searchParams).search);
 
   const user = await requireUser(cookie);
   // Students grade nothing — send them to their own exams view.
@@ -35,18 +39,30 @@ export default async function SubmissionsPage() {
   const gradable = exams
     .filter((e) => getExamStatus(e) !== "upcoming")
     .sort((a, b) => (a.endTime < b.endTime ? 1 : -1));
+  const shown = gradable.filter((e) => matchesSearch(term, e.title, courseName.get(e.courseId)));
 
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Submissions" description="Grade student submissions and publish results." />
 
-      {gradable.length === 0 ? (
+      {gradable.length > 0 && (
+        <div className="mb-3 flex max-w-md">
+          <UrlSearchBox value={term} path="/submissions" label="Search exams" placeholder="Search title or class…" />
+        </div>
+      )}
+      <p role="status" className="mb-3 text-sm text-muted-foreground empty:hidden">
+        {term && shown.length > 0 ? `${shown.length} of ${gradable.length} exams` : ""}
+      </p>
+
+      {gradable.length > 0 && shown.length === 0 ? (
+        <NoMatches message={`No exams match “${term}”.`} label="Clear search" href="/submissions" />
+      ) : gradable.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-10 text-center text-sm text-muted-foreground">
           No exams are ready for grading yet.
         </div>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {gradable.map((exam) => {
+          {shown.map((exam) => {
             const status = getExamStatus(exam);
             return (
               <li key={exam.id}>

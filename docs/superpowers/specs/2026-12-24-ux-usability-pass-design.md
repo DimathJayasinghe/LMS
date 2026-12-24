@@ -29,6 +29,25 @@ search with group links and plain names, Save enabled only after a change.
 4. **Feedback.** A shared confirm dialog for destructive actions and a shared success message. It must also cover what
    step 1 leaves open: after a deactivation the row leaves the list, so focus falls to the page and nothing is announced.
 
+## Step 2 in detail (2026-12-24)
+
+One search box everywhere (`components/custom/SearchBox.tsx`): Enter applies it, a visible button clears it, and it
+follows the address. Where the server sends a whole list, the page filters it; where the server pages a list, the API
+takes a `search` parameter. A search with no result says so and offers a way back.
+
+- **Exams and the Submissions exam list** (whole lists): search title and class name; the term is in the URL, next to
+  the status filter.
+- **Grading rows** (whole list): search name and index number, with All / To grade / Graded. Rows are hidden, never
+  removed, so typed marks survive. An upload still in progress is not "To grade". A row graded while "To grade" is
+  selected stays until the filter is changed.
+- **Payments** (paged): search student name and index number, with the month and status filters.
+- **Class page** (paged): one "Find a student" box, by name and index number only, that narrows both the student list
+  and the attendance panel. Contact details are not searchable: a teacher could otherwise confirm a phone number.
+- **Audit log** (paged): search who did it and the description.
+
+Left out on purpose: "Who owes" (its export and reminders act on a month and class, so a search would show fewer people
+than a reminder reaches), and the long audit action list (step 3).
+
 ## Approaches considered
 - Shared parts first, then screen by screen (chosen): each fix lands everywhere and stays consistent.
 - Redesign one screen at a time: visible sooner, but repeats the same work and drifts.

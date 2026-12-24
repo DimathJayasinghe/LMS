@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { NoMatches } from "@/components/custom/NoMatches";
 import type { Role, UserListRow } from "@/lib/types";
 import { UserRow } from "./UserRow";
 
@@ -16,14 +16,7 @@ const heading = "px-4 py-3 font-medium";
  */
 export function UsersTable({ users, viewerId, viewerRole }: Props) {
   if (users.length === 0) {
-    return (
-      <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-10 text-center text-sm text-muted-foreground">
-        <p>No users match these filters.</p>
-        <Link href="/admin/users" className="mt-3 inline-flex items-center rounded-lg border border-border bg-background px-3 py-2 text-foreground pointer-coarse:min-h-11 hover:bg-muted">
-          Clear filters
-        </Link>
-      </div>
-    );
+    return <NoMatches message="No users match these filters." label="Clear filters" href="/admin/users" />;
   }
 
   const viewer = { id: viewerId, role: viewerRole };

@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
+import { SearchBox, useAddressTerm } from "@/components/custom/SearchBox";
 import { roleLabel } from "@/lib/roles";
 import type { Role } from "@/lib/types";
 
@@ -22,13 +21,7 @@ const inputClass =
 
 export function UserFilters({ search, role, status, missingDetails, roles, viewerRole }: Props) {
   const router = useRouter();
-  const [term, setTerm] = useState(search);
-  // The address can change without this box, by "Clear filters" or Back; the text then has to follow it.
-  const [fromAddress, setFromAddress] = useState(search);
-  if (search !== fromAddress) {
-    setFromAddress(search);
-    setTerm(search);
-  }
+  const [term, setTerm] = useAddressTerm(search);
 
   // Rebuild the query from the current controls; any filter change resets page.
   const go = (next: { search?: string; role?: string; status?: string; missingDetails?: boolean }): void => {
@@ -46,22 +39,14 @@ export function UserFilters({ search, role, status, missingDetails, roles, viewe
 
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          go({ search: term });
-        }}
-        className="relative flex-1 min-w-[14rem]"
-      >
-        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <input
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
-          placeholder={viewerRole === "SUPER_ADMIN" ? "Search name, email, NIC, barcode…" : "Search name, index number or phone…"}
-          aria-label="Search users"
-          className={`${inputClass} w-full pl-9`}
-        />
-      </form>
+      <SearchBox
+        term={term}
+        onTermChange={setTerm}
+        onSubmit={(next) => go({ search: next })}
+        applied={search}
+        label="Search users"
+        placeholder={viewerRole === "SUPER_ADMIN" ? "Search name, email, NIC, barcode…" : "Search name, index number or phone…"}
+      />
 
       <select
         value={role}
