@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { DateFilter } from "@/components/custom/DateFilter";
+import { filterControlClass } from "@/components/custom/filter-control";
 import { summarizeCash } from "@/lib/cash";
 import { formatCurrency } from "@/lib/utils";
 import { CashDayRow } from "./CashDayRow";
@@ -19,8 +21,6 @@ interface Props {
   review: boolean;
 }
 
-const inputClass = "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
-
 export function CashTally({ rows, from, to, tallyEnabled, viewerId, isOwner, institutes, instituteId, review }: Props) {
   const router = useRouter();
   const summary = summarizeCash(rows);
@@ -35,24 +35,24 @@ export function CashTally({ rows, from, to, tallyEnabled, viewerId, isOwner, ins
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+        <label className="flex flex-col gap-1 text-sm text-muted-foreground">
           From
-          <input type="date" value={from} onChange={(e) => e.target.value && go({ from: e.target.value })} className={inputClass} />
+          <DateFilter type="date" value={from} onApply={(next) => next && go({ from: next })} label="From" className="min-w-0" />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <label className="flex flex-col gap-1 text-sm text-muted-foreground">
           To
-          <input type="date" value={to} onChange={(e) => e.target.value && go({ to: e.target.value })} className={inputClass} />
+          <DateFilter type="date" value={to} onApply={(next) => next && go({ to: next })} label="To" className="min-w-0" />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <label className="flex flex-col gap-1 text-sm text-muted-foreground">
           Branch
-          <select value={instituteId ?? ""} onChange={(e) => go({ instituteId: e.target.value || undefined })} className={inputClass}>
+          <select value={instituteId ?? ""} onChange={(e) => go({ instituteId: e.target.value || undefined })} className={filterControlClass}>
             <option value="">All branches</option>
             {institutes.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
           </select>
         </label>
         {isOwner && tallyEnabled && (
-          <label className="flex items-center gap-2 pb-2 text-sm text-foreground">
+          <label className="flex h-9 items-center gap-2 text-sm text-foreground pointer-coarse:h-11">
             <input type="checkbox" checked={review} onChange={(e) => go({ review: e.target.checked })} aria-label="Counted days not reconciled yet" />
             Needs review
           </label>

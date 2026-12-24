@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Loader2, MessageSquareText } from "lucide-react";
+import { DateFilter } from "@/components/custom/DateFilter";
+import { filterControlClass } from "@/components/custom/filter-control";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { API_URL } from "@/lib/env";
@@ -26,8 +28,6 @@ interface Pending {
   label: string;
   body: { month: string; courseId?: string; enrollmentIds?: string[] };
 }
-
-const inputClass = "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
 
 const dayLabel = (iso: string): string =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -81,14 +81,14 @@ export function OutstandingTable({ rows, total, page, pageSize, month, courseId,
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+        <label className="flex flex-col gap-1 text-sm text-muted-foreground">
           Month
-          <input type="month" value={month} onChange={(e) => e.target.value && router.push(href({ month: e.target.value }))} className={inputClass} />
+          <DateFilter type="month" value={month} onApply={(next) => next && router.push(href({ month: next }))} label="Month" className="min-w-0" />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <label className="flex flex-col gap-1 text-sm text-muted-foreground">
           Course
-          <select value={courseId ?? ""} onChange={(e) => router.push(href({ courseId: e.target.value || undefined }))} className={inputClass}>
+          <select value={courseId ?? ""} onChange={(e) => router.push(href({ courseId: e.target.value || undefined }))} className={`min-w-0 ${filterControlClass}`}>
             <option value="">All courses</option>
             {courses.map((c) => (
               <option key={c.id} value={c.id}>{c.name}{c.year ? ` · ${c.year}` : ""}</option>
@@ -98,7 +98,7 @@ export function OutstandingTable({ rows, total, page, pageSize, month, courseId,
         {canExport && (
           <a
             href={`${API_URL}/payments/outstanding/export?${exportQuery}`}
-            className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm transition-colors hover:bg-muted"
+            className="col-span-2 inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm transition-colors pointer-coarse:h-11 hover:bg-muted"
           >
             <Download className="size-4" aria-hidden />
             Export CSV
