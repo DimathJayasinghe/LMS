@@ -229,6 +229,14 @@ describe('markManualAttendance: never undoing a higher role (the guard handed to
     for (const role of [Role.SUPER_ADMIN, Role.TEACHER, Role.ADMIN]) expect(() => owner(decided(role))).not.toThrow();
   });
 
+  it('stops a teacher excusing over a recorded mark once the correction window has passed, under the writer lock', async () => {
+    m.getNow.mockResolvedValue(new Date(START.getTime() + 97 * 3_600_000));
+    await markManualAttendance({ ...input, status: AttendanceStatus.EXCUSED }, TEACHER, ctx);
+    const guard = m.record.mock.calls.at(-1)![1].staff.guard as (row: unknown) => void;
+    expect(() => guard({ ...decided(null), status: AttendanceStatus.PRESENT })).toThrowError(expect.objectContaining({ code: 'ATTENDANCE_WINDOW_CLOSED', statusCode: 403 }));
+    expect(() => guard({ ...decided(null), status: AttendanceStatus.EXCUSED })).not.toThrow();
+  });
+
   it('judges a voided row by whoever voided it, so the desk cannot reinstate what the owner voided', async () => {
     const desk = await guardFor(DESK);
     expect(() => desk(decided(Role.ADMIN, true, Role.SUPER_ADMIN))).toThrowError(expect.objectContaining({ code: 'ATTENDANCE_DECIDED_BY_HIGHER_ROLE' }));

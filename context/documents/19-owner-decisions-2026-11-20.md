@@ -346,7 +346,7 @@
 
 **Reversibility:** Mostly. Additive columns; precedence is code; old rows keep their source (mislabelled recording rows left as is).
 
-**Status (2026-12-24, Wave 1b Task 10, #141):** the writer, the precedence rule, the staff lock and the voided-row rule are built (`recordAttendance`); every existing writer (scan, Zoom webhook, recording watch, manual mark, Zoom reconciliation) goes through it and the lists ignore voided rows. Not built yet: who may mark what beyond owner and front desk (Task 12), the correction windows (Tasks 11 and 12), the `VIDEO` source switch (Wave 2).
+**Status (2026-12-24, Wave 1b Task 10, #141):** the writer, the precedence rule, the staff lock and the voided-row rule are built (`recordAttendance`); every existing writer (scan, Zoom webhook, recording watch, manual mark, Zoom reconciliation) goes through it and the lists ignore voided rows. Roles and correction windows followed in Task 12 (#143, see D-EXAMS-8). Not built yet: the `VIDEO` source switch (Wave 2).
 
 **Code impact:** ONE Attendance migration shared with D-ACCESS-3, D-ACCESS-6, D-ACCESS-7, D-EXAMS-8 and D-STRUCTURE-2: enum AttendanceStatus, AttendanceSource += VIDEO, columns status (default PRESENT), markedById, voidedAt, voidedById, voidReason, enrollmentStateAtScan, paidAtScan, durationSeconds, instituteId. recordAttendance helper used by scanBarcode, markManualAttendance, reconcileZoomAttendance, markVideoAttendance; teacher route added. Frontend source labels Entrance, Live, Recording, Teacher. Vitest: precedence across sources x existing source x locked, staff edit preserves source, front-desk window edges, ADMIN excuse denied. Size M.
 
@@ -561,6 +561,8 @@
 **Question:** Can a teacher mark or undo attendance for their own class, and can a wrong mark be corrected?
 
 **Decision:** Yes, with soft voiding. The owning TEACHER and SUPER_ADMIN may mark a student present on a session of their course (POST /attendance/manual adds TEACHER with assertCourseAccess on session.courseId; a TEACHER target must hold an active enrollment). Attendance rows are never deleted: voidedAt, voidedById, voidReason (columns in the single Attendance migration, D-ACCESS-5). A manual mark on an existing non-voided row changes nothing about its source; on a voided row it reinstates it with an audit row. Void (POST /attendance/:id/void, mandatory reason) is allowed for the owning TEACHER within attendance.correctionWindowHours of session start, for front desk within attendance.frontDeskWindowHours, SUPER_ADMIN anytime. LATE, PARTIAL and EXCUSED exist as defined in D-ACCESS-5; the teacher may set EXCUSED within attendance.excuseWindowDays. All reads, counts, absence SMS and reconciliation ignore voided rows. Teacher UI is the D-EXAMS-7 roster with Present and Undo toggles.
+
+**Status (2026-12-24, Wave 1b Task 12, #143):** teacher and front desk marking, voiding, reinstating and the windows are built, with Present/Late/Excused and Undo on the class page and Undo in the scanner. Refinements: windows count from the session start; only the owner may mark before the scan window opens (so excusing in advance is owner only); past the correction window a teacher excuse never rewrites a recorded mark; only the owner can move a started or attended session's date. Not built: session substitutes (D-EXAMS-10).
 
 **Rationale:** Scanners misfire and siblings share phones; teachers know who is in the room and today cannot fix it, and the manual path overwrites the QR source. A time-boxed correction window stops month-end tampering.
 

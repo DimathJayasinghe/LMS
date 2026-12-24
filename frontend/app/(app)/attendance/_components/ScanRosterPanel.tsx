@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { VoidAttendanceButton } from "@/components/custom/VoidAttendanceButton";
 import { attendanceSourceLabel } from "@/lib/attendance";
 import type { AttendanceRecord } from "@/lib/types";
 
@@ -20,9 +21,10 @@ interface Props {
   ready: boolean;
   roster: AttendanceRecord[];
   recent: RecentScan[];
+  onVoided: (attendanceId: string) => void;
 }
 
-export function ScanRosterPanel({ sessionPicked, ready, roster, recent }: Props) {
+export function ScanRosterPanel({ sessionPicked, ready, roster, recent, onVoided }: Props) {
   const count = sessionPicked ? roster.length : recent.length;
   return (
     <div className="rounded-2xl border border-border bg-card p-4">
@@ -39,8 +41,8 @@ export function ScanRosterPanel({ sessionPicked, ready, roster, recent }: Props)
       ) : sessionPicked ? (
         <ul className="space-y-2">
           {roster.map((r) => (
-            <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
-              <div className="min-w-0">
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-foreground">{r.user?.name ?? "Student"}</p>
                 <p className="text-xs text-muted-foreground">
                   #{r.user?.indexNumber ?? "?"} · {timeFmt.format(new Date(r.lastSeenAt))}
@@ -49,6 +51,7 @@ export function ScanRosterPanel({ sessionPicked, ready, roster, recent }: Props)
               <Badge variant="outline" className="shrink-0 font-normal">
                 {attendanceSourceLabel(r.source)}
               </Badge>
+              <VoidAttendanceButton attendanceId={r.id} studentName={r.user?.name ?? "Student"} onVoided={() => onVoided(r.id)} />
             </li>
           ))}
         </ul>

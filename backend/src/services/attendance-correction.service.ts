@@ -9,7 +9,7 @@ import { readScanPolicy } from '@/services/scan-window.service';
 import { ensureClassSessionExists } from '@/services/attendance-session.service';
 import { attendanceWithRelationsSelect, type AttendanceRecord } from '@/services/attendance.service';
 import { lastDeciderRole, recordAttendance, voidAttendanceRow, type ExistingDecision } from '@/services/attendance-writer.service';
-import { checkMark, checkVoid, mayOverrideDecision, type CorrectionPolicy, type PolicyRefusal } from '@/utils/attendance-correction-policy';
+import { checkLateExcuse, checkMark, checkVoid, mayOverrideDecision, type CorrectionPolicy, type PolicyRefusal } from '@/utils/attendance-correction-policy';
 import { scanWindowOf } from '@/utils/scan-window';
 import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import type { AuthenticatedUser } from '@/types/auth.types';
@@ -93,6 +93,12 @@ export const markManualAttendance = async (input: ManualAttendanceInput, actor: 
   // A staff mark is never refused for enrollment or fees; the state is only recorded, as at the door.
   const { context } = await evaluateScan({ studentId: input.userId, courseId: session.courseId, organizationId: session.organizationId, now });
 
+  const guard = (row: ExistingDecision): void => {
+    decisionGuard(actor)(row);
+    const late = checkLateExcuse(actor.role, status, session.date, now, policy, row);
+    if (late) refuse(late);
+  };
+
   return prisma.$transaction(async (tx) => {
     const { id } = await recordAttendance(tx, {
       userId: input.userId,
@@ -101,7 +107,7 @@ export const markManualAttendance = async (input: ManualAttendanceInput, actor: 
       source: AttendanceSource.MANUAL,
       at: now,
       context: auditContext,
-      staff: { markedById: actor.userId, status, guard: decisionGuard(actor) },
+      staff: { markedById: actor.userId, status, guard },
       snapshot: { enrollmentStateAtScan: context.enrollmentState, paidAtScan: context.paidThisMonth },
     });
     return tx.attendance.findUniqueOrThrow({ where: { id }, select: attendanceWithRelationsSelect });

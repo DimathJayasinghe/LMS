@@ -29,6 +29,14 @@ Enum: `SUPER_ADMIN/TEACHER/ADMIN/MARKER/STUDENT`. In the tables below, `ADMIN` =
   scan keeps its separate per-scan door log `ATTENDANCE_BARCODE` (every scan, repeats included, with the enrollment state and
   warnings; it no longer carries the raw scan code).
 - Session, course and student attendance lists leave out voided rows.
+- **Staff corrections (D-EXAMS-8).** The owning teacher may mark and void in their own class; the front desk and owner
+  may too. Windows count from the session start and are inclusive: teacher `PRESENT`/`LATE`/void within
+  `attendance.correctionWindowHours` (72) and `EXCUSED` within `attendance.excuseWindowDays` (14), but past the correction
+  window an excuse never rewrites an existing mark; front desk within `attendance.frontDeskWindowHours` (24), `EXCUSED`
+  only if `attendance.excuse.frontDeskMay`; owner any time. Only the owner may mark before the scan window opens. A lower
+  role never changes a row a higher role decided (owner over teacher over front desk). `attendance.teacherMayMark` turns
+  teacher writes off. Because the windows count from the session date, only the owner can move a session that has started
+  or has attendance (see `classes.endpoints.md`).
 - Entrance scanning is institute-aware for the session (the institute must match the timetable slot),
   but a **code identifies exactly one student across the LMS card (`User.barcode`) and every
   institute card (`StudentBarcode`)** (2026-11-21, audit F-07). One shared resolver
@@ -91,7 +99,8 @@ Returned in most endpoints:
 ```json
 {
 	"id": "uuid",
-	"source": "BARCODE", 
+	"source": "BARCODE",
+	"status": "PRESENT",
 	"scannedAt": "2026-05-18T09:32:03.340Z",
 	"lastSeenAt": "2026-05-18T09:32:03.340Z",
 	"userId": "uuid",
@@ -119,7 +128,8 @@ Returned in most endpoints:
 | --- | --- | --- | --- |
 | POST | `/scan` | `ADMIN`, `STAFF` | Institute-aware QR/barcode check-in through the one writer; inside the scan window; session chosen or found automatically. |
 | POST | `/zoom-webhook` | None | Webhook from Zoom for `participant.joined`. |
-| POST | `/manual` | `ADMIN`, `STAFF` | Manually mark attendance (reconciliation). |
+| POST | `/manual` | `SUPER_ADMIN`, `ADMIN`, `TEACHER`* | Mark `PRESENT`, `LATE` or `EXCUSED` by hand. |
+| POST | `/:id/void` | `SUPER_ADMIN`, `ADMIN`, `TEACHER`* | Undo a row (soft void, reason required). |
 | POST | `/video` | `STUDENT` | Log attendance on video playback. |
 | GET | `/session/:sessionId/reconciliation` | `SUPER_ADMIN`, `TEACHER`* | Preview Zoom/LMS attendance differences without writing. |
 | POST | `/session/:sessionId/reconciliation` | `SUPER_ADMIN`, `TEACHER`* | Idempotently add matched missing rows and audit the action. |
@@ -324,38 +334,42 @@ make concurrent/repeated application safe. Writes `ATTENDANCE_RECONCILED` to the
 
 ### POST `/manual`
 
-Manually mark attendance for a student (front desk or owner; reconciliation fallback). It records the same
-enrollment and fee snapshot on a new row as the entrance scan does, and is never refused for it. The row is
-`MANUAL` and carries `markedById`, so it is locked against the door scan, the Zoom webhook and the recording watch. Marking
-a student who already has a row (for example one made by the door scan) changes the status and `markedById` but keeps the
-original `source`. Any other role gets `403 FORBIDDEN` before anything is read or written.
+Mark a student `PRESENT`, `LATE` or `EXCUSED` (default `PRESENT`). Roles, windows and precedence are listed under
+"Staff corrections" above. It records the same enrollment and fee snapshot on a new row as the entrance scan does, and is
+never refused for it. The row carries `markedById`, so automatic writers can no longer change it. Marking a student who
+already has a row changes the status and `markedById` but keeps the original `source`; marking a voided row reinstates it.
+A `TEACHER` can only mark a live student enrolled in that course.
 
 **Request body**
 
 ```json
-{
-	"userId": "uuid",
-	"classSessionId": "uuid"
-}
+{ "userId": "uuid", "classSessionId": "uuid", "status": "LATE" }
 ```
 
-**Success (200)**
-
-```json
-{
-	"status": "success",
-	"data": { "...attendanceRecord" },
-	"message": "Attendance manually recorded."
-}
-```
+**Success (200):** `{ "status": "success", "data": { "...attendanceRecord" }, "message": "Attendance manually recorded." }`
 
 **Errors**
 
-- 400 validation error
-- 400 `INVALID_ROLE_FOR_ATTENDANCE`
-- 403 `STUDENT_DEACTIVATED`
-- 404 `CLASS_SESSION_NOT_FOUND`
-- 404 `USER_NOT_FOUND`
+- 400 validation error (including `status: "PARTIAL"`), `INVALID_ROLE_FOR_ATTENDANCE` (owner and front desk)
+- 403 `FORBIDDEN`, `FORBIDDEN_COURSE`, `TEACHER_MARKING_DISABLED`, `ATTENDANCE_WINDOW_CLOSED`, `ATTENDANCE_DECIDED_BY_HIGHER_ROLE`, `STUDENT_DEACTIVATED`
+- 404 `CLASS_SESSION_NOT_FOUND`, `USER_NOT_FOUND`, `STUDENT_NOT_IN_CLASS` (every bad target, for teachers)
+- 409 `SESSION_NOT_OPEN_YET`
+
+### POST `/:id/void`
+
+Undo an attendance row. The row is kept with `voidedAt`, `voidedById` and `voidReason`, and drops out of every list.
+Requires an `Idempotency-Key` UUID.
+
+**Request body:** `{ "reason": "Scanned the wrong child" }` (trimmed, at most 300; minimum is `attendance.voidReasonMinLength`, default 3)
+
+**Success (200):** the record plus `voidedAt`, `voidReason` and `outcome` (`VOIDED`, or `ALREADY_VOIDED`, which keeps the first reason).
+
+**Errors**
+
+- 400 validation error or missing `Idempotency-Key`
+- 403 `FORBIDDEN`, `FORBIDDEN_COURSE`, `TEACHER_MARKING_DISABLED`, `ATTENDANCE_WINDOW_CLOSED`, `ATTENDANCE_DECIDED_BY_HIGHER_ROLE`
+- 404 `ATTENDANCE_NOT_FOUND`
+- 422 `VOID_REASON_TOO_SHORT`
 
 ### POST `/video`
 

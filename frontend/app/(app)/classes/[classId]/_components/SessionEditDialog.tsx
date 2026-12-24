@@ -24,7 +24,8 @@ export function SessionEditDialog({ classId, session }: { classId: string; sessi
     try {
       await api.patch(`/classes/${classId}/sessions/${session.id}`, {
         classType: data.get("classType") === "SIMULCAST" ? null : data.get("classType"),
-        date: new Date(`${data.get("date")}:00+05:30`).toISOString(),
+        // Sent only when edited: the field drops seconds, and a changed date is refused once a class has started.
+        ...(data.get("date") === colomboDate ? {} : { date: new Date(`${data.get("date")}:00+05:30`).toISOString() }),
         durationMinutes: Number(data.get("durationMinutes")),
       }, { headers: { "Idempotency-Key": crypto.randomUUID() } });
       setOpen(false);

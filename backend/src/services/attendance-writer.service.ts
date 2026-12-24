@@ -56,6 +56,7 @@ export type RecordOutcome = 'CREATED' | 'REPLACED' | 'REFRESHED' | 'STAFF_EDITED
 export interface ExistingDecision {
   id: string;
   voided: boolean;
+  status: AttendanceStatus;
   /** The role of whoever marked it, or null for an automatic row or a marker who is gone. */
   markedByRole: Role | null;
   /** The role of whoever voided it, or null. */
@@ -63,7 +64,7 @@ export interface ExistingDecision {
 }
 
 /** The last staff decision on the row: the void if it is voided, else the mark. */
-export const lastDeciderRole = (row: ExistingDecision): Role | null => (row.voided ? row.voidedByRole : row.markedByRole);
+export const lastDeciderRole = (row: Omit<ExistingDecision, 'id' | 'status'> & { id: string }): Role | null => (row.voided ? row.voidedByRole : row.markedByRole);
 
 const later = (a: Date, b: Date): Date => (a.getTime() >= b.getTime() ? a : b);
 
@@ -118,7 +119,7 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
   const lastSeenAt = later(input.at, existing.lastSeenAt);
 
   if (input.staff) {
-    input.staff.guard?.({ id: existing.id, voided: existing.voidedAt !== null, markedByRole: existing.markedBy?.role ?? null, voidedByRole: existing.voidedBy?.role ?? null });
+    input.staff.guard?.({ id: existing.id, voided: existing.voidedAt !== null, status: existing.status, markedByRole: existing.markedBy?.role ?? null, voidedByRole: existing.voidedBy?.role ?? null });
     // A staff mark on a voided row brings it back; the original source is kept either way.
     const reinstating = existing.voidedAt !== null;
     await tx.attendance.update({
@@ -193,7 +194,7 @@ export const voidAttendanceRow = async (tx: Prisma.TransactionClient, input: Voi
     select: { id: true, status: true, source: true, voidedAt: true, markedBy: { select: { role: true } }, voidedBy: { select: { role: true } } },
   });
   if (!row) throw new AppError('ATTENDANCE_NOT_FOUND', 404, 'Attendance record not found.');
-  input.guard?.({ id: row.id, voided: row.voidedAt !== null, markedByRole: row.markedBy?.role ?? null, voidedByRole: row.voidedBy?.role ?? null });
+  input.guard?.({ id: row.id, voided: row.voidedAt !== null, status: row.status, markedByRole: row.markedBy?.role ?? null, voidedByRole: row.voidedBy?.role ?? null });
   if (row.voidedAt) return { id: row.id, outcome: 'ALREADY_VOIDED' };
 
   await tx.attendance.update({ where: { id: row.id }, data: { voidedAt: new Date(), voidedById: input.actorId, voidReason: input.reason } });

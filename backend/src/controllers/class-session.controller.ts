@@ -68,7 +68,7 @@ export const updateClassSession = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const { classId, sessionId } = classSessionParamsSchema.parse(req.params);
     const input = updateClassSessionSchema.parse(req.body);
-    const session = await ClassSessionService.updateClassSession(classId, sessionId, input, req.user!);
+    const session = await ClassSessionService.updateClassSession(classId, sessionId, input, req.user!, extractAuditContext(req));
 
     void AuditService.log({
       action: AUDIT_ACTION.SESSION_UPDATED,

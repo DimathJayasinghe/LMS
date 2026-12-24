@@ -239,7 +239,7 @@ describe('the staff guard', () => {
     m.tx.attendance.findUnique.mockResolvedValue(row({ markedBy: { role: 'SUPER_ADMIN' }, voidedBy: null }));
     const guard = vi.fn(() => { throw new Error('higher role decided'); });
     await expect(recordAttendance(m.tx as never, { ...base, source: AttendanceSource.MANUAL, staff: { ...staff(), guard } })).rejects.toThrow('higher role decided');
-    expect(guard).toHaveBeenCalledWith({ id: 'a1', voided: false, markedByRole: 'SUPER_ADMIN', voidedByRole: null });
+    expect(guard).toHaveBeenCalledWith({ id: 'a1', status: expect.any(String), voided: false, markedByRole: 'SUPER_ADMIN', voidedByRole: null });
     expect(m.tx.attendance.update).not.toHaveBeenCalled();
     expect(m.audit).not.toHaveBeenCalled();
   });
@@ -297,7 +297,7 @@ describe('voidAttendanceRow', () => {
     m.tx.attendance.findUnique.mockResolvedValueOnce(peek).mockResolvedValueOnce(full({ voidedAt: new Date(), voidedBy: { role: 'SUPER_ADMIN' } }));
     const guard = vi.fn(() => { throw new Error('refused'); });
     await expect(voidAttendanceRow(m.tx as never, { ...voidInput, guard })).rejects.toThrow('refused');
-    expect(guard).toHaveBeenCalledWith({ id: 'a1', voided: true, markedByRole: null, voidedByRole: 'SUPER_ADMIN' });
+    expect(guard).toHaveBeenCalledWith({ id: 'a1', status: expect.any(String), voided: true, markedByRole: null, voidedByRole: 'SUPER_ADMIN' });
     expect(m.tx.attendance.update).not.toHaveBeenCalled();
   });
 

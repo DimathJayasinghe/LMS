@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AttendanceStatus, Role } from '@prisma/client';
-import { checkMark, checkVoid, mayOverrideDecision, type CorrectionPolicy } from './attendance-correction-policy';
+import { checkMark, checkVoid, mayOverrideDecision, checkLateExcuse, type CorrectionPolicy } from './attendance-correction-policy';
 
 const policy: CorrectionPolicy = { correctionWindowHours: 72, frontDeskWindowHours: 24, excuseWindowDays: 14, frontDeskMayExcuse: false };
 const start = new Date('2026-12-24T09:30:00Z');
@@ -96,5 +96,31 @@ describe('mayOverrideDecision (owner over teacher over front desk)', () => {
   it('never lets a role outside the staff ranks override a staff decision', () => {
     expect(mayOverrideDecision(Role.MARKER, Role.ADMIN)).toBe(false);
     expect(mayOverrideDecision(Role.STUDENT, Role.TEACHER)).toBe(false);
+  });
+});
+
+describe('checkLateExcuse: an excuse must not rewrite a record after the correction window', () => {
+  const start = new Date('2026-12-24T09:30:00Z');
+  const hours = (n: number): Date => new Date(start.getTime() + n * 3_600_000);
+  const policy = { correctionWindowHours: 72, frontDeskWindowHours: 24, excuseWindowDays: 14, frontDeskMayExcuse: false };
+  const present = { status: AttendanceStatus.PRESENT, voided: false };
+
+  it('allows it up to and including the window edge', () => {
+    expect(checkLateExcuse(Role.TEACHER, AttendanceStatus.EXCUSED, start, hours(72), policy, present)).toBeNull();
+  });
+
+  it.each([
+    { status: AttendanceStatus.PRESENT, voided: false },
+    { status: AttendanceStatus.LATE, voided: false },
+    { status: AttendanceStatus.PARTIAL, voided: false },
+    { status: AttendanceStatus.EXCUSED, voided: true },
+  ])('refuses a teacher over $status (voided: $voided) after it', (row) => {
+    expect(checkLateExcuse(Role.TEACHER, AttendanceStatus.EXCUSED, start, new Date(hours(72).getTime() + 1), policy, row)).toMatchObject({ code: 'ATTENDANCE_WINDOW_CLOSED' });
+  });
+
+  it('lets an existing live excuse be saved again, and never applies to the owner or the desk', () => {
+    expect(checkLateExcuse(Role.TEACHER, AttendanceStatus.EXCUSED, start, hours(100), policy, { status: AttendanceStatus.EXCUSED, voided: false })).toBeNull();
+    expect(checkLateExcuse(Role.SUPER_ADMIN, AttendanceStatus.EXCUSED, start, hours(100), policy, present)).toBeNull();
+    expect(checkLateExcuse(Role.ADMIN, AttendanceStatus.EXCUSED, start, hours(10), policy, present)).toBeNull();
   });
 });

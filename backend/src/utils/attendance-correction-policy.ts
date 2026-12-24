@@ -70,6 +70,24 @@ export const checkVoid = (role: Role, sessionStart: Date, now: Date, policy: Cor
 };
 
 /**
+ * The excuse window is longer than the correction window so that a late illness note works for an absent student. That extra time
+ * must not rewrite a record: past the correction window a teacher may only excuse where there is no row (nothing calls this then)
+ * or a live row that is already excused. The front desk has one window for every status, so it needs no such rule.
+ */
+export const checkLateExcuse = (
+  role: Role,
+  status: MarkableStatus,
+  sessionStart: Date,
+  now: Date,
+  policy: CorrectionPolicy,
+  row: { status: AttendanceStatus; voided: boolean },
+): PolicyRefusal | null => {
+  if (role !== Role.TEACHER || status !== AttendanceStatus.EXCUSED) return null;
+  if (within(sessionStart, now, policy.correctionWindowHours * HOUR_MS)) return null;
+  return row.voided || row.status !== AttendanceStatus.EXCUSED ? windowClosed() : null;
+};
+
+/**
  * The last staff decision on a row (its marker, or whoever voided it) outranks a lower role. An automatic row, or one whose
  * decider is gone, has no staff decision and anyone allowed to correct it may. Equal ranks may override each other.
  */

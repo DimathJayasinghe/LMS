@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import EnrollPanel from "./_components/EnrollPanel";
 import { StaffEnrollPanel } from "./_components/StaffEnrollPanel";
 import { ClassRoster } from "./_components/ClassRoster";
+import { SessionAttendancePanel } from "./_components/SessionAttendancePanel";
 import { LiveClassAction } from "./_components/LiveClassAction";
 import { SessionEditDialog } from "./_components/SessionEditDialog";
 import { canGoLive, classModeLabel } from "@/lib/class-mode";
@@ -288,6 +289,7 @@ export default async function ClassDetailPage({
             )}
           </section>
 
+          {roster && sessions.length > 0 && <SessionAttendancePanel sessions={sessions} roster={roster} />}
           {roster && <ClassRoster classId={classId} roster={roster} />}
           {rosterFailed && (
             <p role="alert" className="rounded-2xl border border-dashed border-border bg-muted/30 p-6 text-sm text-muted-foreground">
