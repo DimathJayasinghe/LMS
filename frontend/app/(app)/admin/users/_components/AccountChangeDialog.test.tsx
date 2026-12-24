@@ -28,8 +28,7 @@ beforeEach(() => {
 
 async function open(kind: "role" | "deactivate", user: User) {
   const ui = userEvent.setup();
-  render(<AccountChangeDialog kind={kind} user={user} />);
-  await ui.click(screen.getByRole("button", { name: kind === "role" ? `Change role for ${user.name}` : `Deactivate ${user.name}` }));
+  render(<AccountChangeDialog kind={kind} user={user} onClose={vi.fn()} />);
   return ui;
 }
 

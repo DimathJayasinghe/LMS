@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
-import type { AccountTarget, ApiSuccess } from "@/lib/types";
+import type { AccountTarget, ApiSuccess, MountedDialogProps } from "@/lib/types";
 import { ReplacementCardSlip, type ReissuedCard } from "./ReplacementCardSlip";
 
 const field = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
@@ -26,19 +26,14 @@ const IDENTITY_CHECKS = [
  * Front-desk action: a student lost their card or phone. The old code stops working at once and every device the student was
  * signed in on is signed out. The new code is shown here with a print button; it lives in state only while the dialog is open.
  */
-export function ReportLostDialog({ user, onDone }: { user: AccountTarget; onDone?: () => void }) {
-  const [open, setOpen] = useState(false);
+export function ReportLostDialog({ user, onDone, onClose, onCloseAutoFocus }: { user: AccountTarget; onDone?: () => void } & MountedDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [card, setCard] = useState<ReissuedCard | null>(null);
 
-  function onOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) {
-      setError(null);
-      if (card) onDone?.();
-      setCard(null);
-    }
+  function close() {
+    if (card) onDone?.();
+    onClose();
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -61,13 +56,10 @@ export function ReportLostDialog({ user, onDone }: { user: AccountTarget; onDone
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Trigger asChild>
-        <Button size="sm" variant="ghost" aria-label={`Report lost card or phone for ${user.name}`}>Report lost card</Button>
-      </Dialog.Trigger>
+    <Dialog.Root open onOpenChange={(next) => { if (!next) close(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-5 shadow-lg">
+        <Dialog.Content onCloseAutoFocus={onCloseAutoFocus} className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-5 shadow-lg">
           <Dialog.Title className="font-semibold">Lost card or phone: {user.name}</Dialog.Title>
           {card ? (
             <div className="mt-3 space-y-3">

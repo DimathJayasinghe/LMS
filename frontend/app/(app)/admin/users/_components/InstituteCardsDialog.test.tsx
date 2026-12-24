@@ -21,8 +21,7 @@ beforeEach(() => { get.mockReset(); post.mockReset(); });
 
 async function open() {
   const ui = userEvent.setup();
-  render(<InstituteCardsDialog user={student} />);
-  await ui.click(screen.getByRole("button", { name: "Institute cards for Nimal" }));
+  render(<InstituteCardsDialog user={student} onClose={vi.fn()} />);
   return ui;
 }
 

@@ -8,12 +8,12 @@ import { api, ApiError } from "@/lib/api";
 import { CHANGEABLE_ROLES, needsActorPassword } from "@/lib/account-actions";
 import { readHandoverBlock, type HandoverBlock, type HandoverCourse } from "@/lib/handover";
 import { roleLabel } from "@/lib/roles";
-import type { AcademicStaff, AccountTarget, ApiList, Role } from "@/lib/types";
+import type { AcademicStaff, AccountTarget, ApiList, Role, MountedDialogProps } from "@/lib/types";
 import { HandoverSection } from "./HandoverSection";
 
 const field = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
-interface Props {
+interface Props extends MountedDialogProps {
   kind: "role" | "deactivate";
   user: AccountTarget;
 }
@@ -23,9 +23,8 @@ interface Props {
  * a deactivation. A teacher with classes, or a marker with marking, is told what is in the way and, for classes, picks who
  * takes over; the change and the hand-over are then sent together and happen together.
  */
-export function AccountChangeDialog({ kind, user }: Props) {
+export function AccountChangeDialog({ kind, user, onClose, onCloseAutoFocus }: Props) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [block, setBlock] = useState<HandoverBlock | null>(null);
@@ -37,16 +36,6 @@ export function AccountChangeDialog({ kind, user }: Props) {
   const [password, setPassword] = useState("");
   const askPassword = needsActorPassword(kind, user);
   const isRole = kind === "role";
-
-  function onOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) {
-      setError(null);
-      setBlock(null);
-      setReceiverId("");
-      setPassword("");
-    }
-  }
 
   async function loadTeachers() {
     if (teachers) return;
@@ -72,7 +61,7 @@ export function AccountChangeDialog({ kind, user }: Props) {
         },
         { headers: { "Idempotency-Key": crypto.randomUUID() } },
       );
-      onOpenChange(false);
+      onClose();
       router.refresh();
     } catch (cause) {
       const found = readHandoverBlock(cause);
@@ -93,15 +82,10 @@ export function AccountChangeDialog({ kind, user }: Props) {
   const title = isRole ? `Change role of ${user.name}` : `Deactivate ${user.name}`;
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Trigger asChild>
-        <Button size="sm" variant="ghost" aria-label={isRole ? `Change role for ${user.name}` : `Deactivate ${user.name}`}>
-          {isRole ? "Change role" : "Deactivate"}
-        </Button>
-      </Dialog.Trigger>
+    <Dialog.Root open onOpenChange={(next) => { if (!next) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-5 shadow-lg">
+        <Dialog.Content onCloseAutoFocus={onCloseAutoFocus} className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-5 shadow-lg">
           <Dialog.Title className="font-semibold">{title}</Dialog.Title>
           <form onSubmit={submit} className="mt-3 space-y-3">
             <Dialog.Description className="text-sm text-muted-foreground">
@@ -129,7 +113,7 @@ export function AccountChangeDialog({ kind, user }: Props) {
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="flex flex-wrap justify-end gap-2">
               <Dialog.Close asChild><Button type="button" variant="outline">Cancel</Button></Dialog.Close>
-              <Button type="submit" disabled={busy || blocked}>
+              <Button type="submit" variant={isRole ? "default" : "destructive"} disabled={busy || blocked}>
                 {needsReceiver ? (isRole ? "Hand over and change role" : "Hand over and deactivate") : isRole ? "Change role" : "Deactivate"}
               </Button>
             </div>

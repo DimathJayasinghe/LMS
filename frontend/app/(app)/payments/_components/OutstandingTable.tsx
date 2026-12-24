@@ -192,12 +192,12 @@ export function OutstandingTable({ rows, total, page, pageSize, month, courseId,
           <span>{total} owing · page {page} of {totalPages}</span>
           <div className="flex gap-2">
             {page > 1 && (
-              <a href={href({ page: page - 1 })} className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors hover:bg-muted">
+              <a href={href({ page: page - 1 })} className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted">
                 <ChevronLeft className="size-4" aria-hidden />Prev
               </a>
             )}
             {page < totalPages && (
-              <a href={href({ page: page + 1 })} className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors hover:bg-muted">
+              <a href={href({ page: page + 1 })} className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted">
                 Next<ChevronRight className="size-4" aria-hidden />
               </a>
             )}

@@ -17,8 +17,7 @@ beforeEach(() => { patch.mockReset(); });
 
 async function open(onDone = vi.fn()) {
   const ui = userEvent.setup();
-  render(<ChangeContactDialog user={student} onDone={onDone} />);
-  await ui.click(screen.getByRole("button", { name: "Change mobile numbers for Nimal" }));
+  render(<ChangeContactDialog user={student} onDone={onDone} onClose={vi.fn()} />);
   return { ui, onDone };
 }
 

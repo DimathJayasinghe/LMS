@@ -70,7 +70,7 @@ export function ResetPasswordDialog({ user }: { user: AccountTarget }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Trigger asChild>
-        <Button size="sm" variant="ghost" aria-label={`Reset password for ${user.name}`}>Reset password</Button>
+        <Button size="sm" variant="outline" aria-label={`Reset password for ${user.name}`}>Reset password</Button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -15,10 +16,15 @@ const student = { id: "s1", name: "Nimal", role: "STUDENT" } as User;
 
 beforeEach(() => { post.mockReset(); });
 
+/** Mounts the dialog the way the row does: it is unmounted as soon as it asks to close. */
+function Harness({ onDone }: { onDone: () => void }) {
+  const [open, setOpen] = useState(true);
+  return open ? <ReportLostDialog user={student} onDone={onDone} onClose={() => setOpen(false)} /> : null;
+}
+
 async function open(onDone = vi.fn()) {
   const ui = userEvent.setup();
-  render(<ReportLostDialog user={student} onDone={onDone} />);
-  await ui.click(screen.getByRole("button", { name: "Report lost card or phone for Nimal" }));
+  render(<Harness onDone={onDone} />);
   return { ui, onDone };
 }
 
