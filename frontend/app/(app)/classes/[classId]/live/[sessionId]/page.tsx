@@ -1,12 +1,12 @@
 import { guard401, requireUser } from "@/lib/session";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
-import { ArrowLeft, Info } from "lucide-react";
+import { Info } from "lucide-react";
 import { LiveClassRoom } from "./_components/LiveClassRoom";
 import { api } from "@/lib/api-server";
 import { ApiError } from "@/lib/api";
 import type { ApiSuccess, ClassSession } from "@/lib/types";
+import { BackLink } from "@/components/custom/BackLink";
 
 export default async function LiveClassPage({
   params,
@@ -40,13 +40,7 @@ export default async function LiveClassPage({
 
   return (
     <div className="mx-auto max-w-5xl">
-      <Link
-        href={`/classes/${classId}`}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        Back to class
-      </Link>
+      <BackLink href={`/classes/${classId}`}>Back to class</BackLink>
 
       <h1 className="mb-4 text-xl font-bold tracking-tight text-foreground">
         {session.title ?? "Live class"}

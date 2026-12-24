@@ -1,10 +1,9 @@
 import { requireUser } from "@/lib/session";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { SessionForm } from "./_components/SessionForm";
+import { BackLink } from "@/components/custom/BackLink";
 
 export const metadata = { title: "New session · LMS" };
 
@@ -21,13 +20,7 @@ export default async function NewSessionPage({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link
-        href={`/classes/${classId}`}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        Back to class
-      </Link>
+      <BackLink href={`/classes/${classId}`}>Back to class</BackLink>
 
       <PageHeader title="New session" description="Schedule a class occurrence." />
       <SessionForm classId={classId} />

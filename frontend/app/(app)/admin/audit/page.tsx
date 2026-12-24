@@ -1,14 +1,13 @@
 import { guard401, requireUser } from "@/lib/session";
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
-import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { AuditFilters } from "./_components/AuditFilters";
 import { AuditLogTable } from "./_components/AuditLogTable";
 import { api } from "@/lib/api-server";
 import { searchTerm } from "@/lib/search";
 import type { ApiList, AuditLogEntry } from "@/lib/types";
+import { Pager } from "@/components/custom/Pager";
 
 export const metadata = { title: "Audit Log · LMS" };
 
@@ -64,34 +63,12 @@ export default async function AuditLogPage({
 
       <AuditFilters action={sp.action ?? ""} from={sp.from ?? ""} to={sp.to ?? ""} search={term} />
 
-      <AuditLogTable entries={res.data} />
+      <div id="audit-list" className="scroll-mt-20">
+        <AuditLogTable entries={res.data} />
+      </div>
 
       {total > 0 && (
-        <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
-          <span>
-            {total} event{total === 1 ? "" : "s"} · page {page} of {totalPages}
-          </span>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <Link
-                href={pageHref(page - 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
-              >
-                <ChevronLeft className="size-4" aria-hidden />
-                Prev
-              </Link>
-            )}
-            {page < totalPages && (
-              <Link
-                href={pageHref(page + 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted"
-              >
-                Next
-                <ChevronRight className="size-4" aria-hidden />
-              </Link>
-            )}
-          </div>
-        </div>
+        <Pager label="Audit pages" page={page} pages={totalPages} count={`${total} event${total === 1 ? "" : "s"}`} href={pageHref} anchor="audit-list" />
       )}
     </div>
   );

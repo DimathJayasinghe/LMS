@@ -1,12 +1,11 @@
 import { guard401, requireUser } from "@/lib/session";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { ExamForm } from "./_components/ExamForm";
 import { api } from "@/lib/api-server";
 import type { ApiList, Course } from "@/lib/types";
+import { BackLink } from "@/components/custom/BackLink";
 
 export const metadata = { title: "New exam · LMS" };
 
@@ -23,13 +22,7 @@ export default async function NewExamPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link
-        href="/exams"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        All exams
-      </Link>
+      <BackLink href="/exams">All exams</BackLink>
 
       <PageHeader title="New exam" description="Set the window, marks, and questions." />
 

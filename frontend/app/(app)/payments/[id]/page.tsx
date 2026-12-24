@@ -5,6 +5,7 @@ import { api } from "@/lib/api-server";
 import { ApiError } from "@/lib/api";
 import type { ApiSuccess, Payment } from "@/lib/types";
 import { PaymentReceipt } from "../_components/PaymentReceipt";
+import { BackLink } from "@/components/custom/BackLink";
 
 export default async function PaymentReceiptPage({
   params,
@@ -21,6 +22,7 @@ export default async function PaymentReceiptPage({
     unstable_rethrow(e);
     return (
       <div className="mx-auto max-w-md py-16 text-center">
+        <BackLink href="/payments">All payments</BackLink>
         <p className="text-sm text-muted-foreground">
           {e instanceof ApiError ? e.message : "This receipt could not be found."}
         </p>

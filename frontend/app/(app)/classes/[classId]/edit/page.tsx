@@ -6,6 +6,7 @@ import { CourseForm } from "../../_components/CourseForm";
 import { api } from "@/lib/api-server";
 import { ApiError } from "@/lib/api";
 import type { AcademicStaff, ApiList, ApiSuccess, Course, Subject, SubjectTeacherAssignment } from "@/lib/types";
+import { BackLink } from "@/components/custom/BackLink";
 
 export default async function EditClassPage({ params }: { params: Promise<{ classId: string }> }) {
   const cookie = (await cookies()).toString();
@@ -38,6 +39,7 @@ export default async function EditClassPage({ params }: { params: Promise<{ clas
 
   return (
     <div className="mx-auto max-w-3xl">
+      <BackLink href={`/classes/${course.id}`}>Back to class</BackLink>
       <PageHeader title={`Edit ${course.name}`} description="Update class details and ownership." />
       <CourseForm viewerRole={viewer.role} subjects={subjects} teachers={teachers} allowedTeacherIdsBySubject={allowedTeacherIdsBySubject} course={course} />
     </div>

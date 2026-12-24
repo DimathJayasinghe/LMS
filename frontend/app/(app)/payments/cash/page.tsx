@@ -1,12 +1,12 @@
 import { guard401, requireUser } from "@/lib/session";
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
-import Link from "next/link";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { CashTally } from "../_components/CashTally";
 import { api } from "@/lib/api-server";
 import { dayInTimezone } from "@/lib/cash";
 import type { ApiList, CashList, Institute } from "@/lib/types";
+import { BackLink } from "@/components/custom/BackLink";
 
 export const metadata = { title: "Cash · LMS" };
 
@@ -47,10 +47,10 @@ export default async function CashPage({
 
   return (
     <div className="mx-auto max-w-6xl">
+      <BackLink href="/payments">All payments</BackLink>
       <PageHeader
         title="Cash"
         description={isOwner ? "Cash taken at the desk each day, what each collector counted, and the difference." : "The cash you took each day. Count it at the end of the day."}
-        action={<Link href="/payments" className="text-sm text-muted-foreground underline-offset-2 hover:underline">Back to payments</Link>}
       />
       <CashTally
         rows={list.data}

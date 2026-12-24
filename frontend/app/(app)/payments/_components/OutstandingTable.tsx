@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Download, Loader2, MessageSquareText } from "lucide-react";
+import { Download, Loader2, MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { API_URL } from "@/lib/env";
 import { reminderSummary, selectableIds } from "@/lib/outstanding";
 import { formatCurrency } from "@/lib/utils";
 import type { ApiSuccess, OutstandingRow, ReminderResult } from "@/lib/types";
+import { Pager } from "@/components/custom/Pager";
 
 interface Props {
   rows: OutstandingRow[];
@@ -188,21 +189,7 @@ export function OutstandingTable({ rows, total, page, pageSize, month, courseId,
       )}
 
       {total > 0 && (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>{total} owing · page {page} of {totalPages}</span>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <a href={href({ page: page - 1 })} className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted">
-                <ChevronLeft className="size-4" aria-hidden />Prev
-              </a>
-            )}
-            {page < totalPages && (
-              <a href={href({ page: page + 1 })} className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-muted">
-                Next<ChevronRight className="size-4" aria-hidden />
-              </a>
-            )}
-          </div>
-        </div>
+        <Pager label="Owing pages" page={page} pages={totalPages} count={`${total} owing`} href={(to) => href({ page: to })} anchor="owing-list" />
       )}
     </div>
   );

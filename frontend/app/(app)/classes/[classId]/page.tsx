@@ -2,7 +2,7 @@ import { guard401, requireUser } from "@/lib/session";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, unstable_rethrow } from "next/navigation";
-import { ArrowLeft, CalendarDays, Clock, Lock, Pencil, PlayCircle, Plus } from "lucide-react";
+import { CalendarDays, Clock, Lock, Pencil, PlayCircle, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import EnrollPanel from "./_components/EnrollPanel";
@@ -20,6 +20,7 @@ import { CourseModules } from "./_components/CourseModules";
 import { api } from "@/lib/api-server";
 import { ApiError } from "@/lib/api";
 import { formatDuration } from "@/lib/video";
+import { BackLink } from "@/components/custom/BackLink";
 import type {
   ApiList,
   ApiSuccess,
@@ -174,13 +175,7 @@ export default async function ClassDetailPage({
   return (
     <div className="mx-auto max-w-5xl">
       {user.role === "STUDENT" && active && <CourseSeenTracker courseId={course.id} />}
-      <Link
-        href="/classes"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        All classes
-      </Link>
+      <BackLink href="/classes">All classes</BackLink>
 
       <div
         className="relative mb-6 flex min-h-40 items-end overflow-hidden rounded-2xl border border-border bg-muted p-6"

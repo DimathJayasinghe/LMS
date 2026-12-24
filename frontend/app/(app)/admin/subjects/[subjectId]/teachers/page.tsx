@@ -1,13 +1,12 @@
 import { guard401, requireUser } from "@/lib/session";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { SubjectTeacherManager } from "./_components/SubjectTeacherManager";
 import { api } from "@/lib/api-server";
 import { ApiError } from "@/lib/api";
 import type { AcademicStaff, ApiList, ApiSuccess, Subject, SubjectTeacherAssignment } from "@/lib/types";
+import { BackLink } from "@/components/custom/BackLink";
 
 export default async function SubjectTeachersPage({ params }: { params: Promise<{ subjectId: string }> }) {
   const cookie = (await cookies()).toString();
@@ -31,9 +30,7 @@ export default async function SubjectTeachersPage({ params }: { params: Promise<
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link href="/admin/subjects" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden />Subjects
-      </Link>
+      <BackLink href="/admin/subjects">All subjects</BackLink>
       <PageHeader title={`${subject.name} teachers`} description="Control which teachers may create and manage classes in this subject." />
       <SubjectTeacherManager subjectId={subjectId} teachers={teachers.data} assignments={assignments.data} />
     </div>
