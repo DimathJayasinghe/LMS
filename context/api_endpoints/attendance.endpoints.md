@@ -17,7 +17,7 @@ The attendance endpoints require authentication (except for the Zoom webhook). T
 Enum: `SUPER_ADMIN/TEACHER/ADMIN/MARKER/STUDENT`. In the tables below, `ADMIN` = **`SUPER_ADMIN`** and `STAFF` = **`ADMIN`** (front-desk scans at the entrance).
 
 - `AttendanceSource` includes **`QR`** alongside `BARCODE`, `ZOOM_WEBHOOK`, and `MANUAL`.
-- **One writer, one row (D-ACCESS-5, #<pr>).** The entrance scan, the Zoom join webhook, the recording watch, manual
+- **One writer, one row (D-ACCESS-5, #141).** The entrance scan, the Zoom join webhook, the recording watch, manual
   marking and Zoom reconciliation all write through `recordAttendance` (`attendance-writer.service.ts`), under a
   per-student-and-session lock, so a race between a scan and a join settles to one row. Among automatic sources the
   entrance scan (`QR`/`BARCODE`) beats the live join (`ZOOM_WEBHOOK`), which beats a recording watch: a weaker source never
