@@ -34,7 +34,7 @@ export function PaymentsTable({ payments, canOverride, onOpen }: Props) {
           <tbody role="rowgroup" className="block divide-y divide-border @3xl:table-row-group">
             {payments.map((p) => (
               <tr key={p.id} role="row" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 bg-card p-4 @3xl:table-row @3xl:p-0">
-                <td role="cell" className={`col-start-1 row-start-1 min-w-0 ${cell}`}>
+                <td role="cell" className={`col-start-1 row-start-1 min-w-0 break-words ${cell}`}>
                   <p className="font-medium text-foreground">{p.enrollment.user.name}</p>
                   <p className="text-xs tabular-nums text-muted-foreground">#{p.enrollment.user.indexNumber}</p>
                 </td>

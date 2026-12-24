@@ -30,7 +30,7 @@ export function AuditRow({ entry, expanded, onToggle }: { entry: AuditLogEntry; 
               type="button"
               onClick={onToggle}
               aria-expanded={expanded}
-              className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-border py-1.5 text-muted-foreground transition-colors hover:text-foreground @4xl:w-8 @4xl:border-0 @4xl:py-0 @4xl:pointer-coarse:w-11"
+              className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-border py-1.5 text-muted-foreground transition-colors hover:text-foreground @4xl:-my-1.5 @4xl:size-8 @4xl:border-0 @4xl:py-0 @4xl:pointer-coarse:-my-3 @4xl:pointer-coarse:size-11"
             >
               <span className="@4xl:sr-only">{expanded ? "Hide details" : "Show details"}</span>
               <Chevron className="size-4" aria-hidden />

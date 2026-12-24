@@ -63,7 +63,7 @@ export function ClassRoster({ classId, roster, search = "" }: { classId: string;
               <tbody role="rowgroup" className="block divide-y divide-border @lg:table-row-group">
                 {data.map((row) => (
                   <tr key={row.studentId} role="row" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 bg-card p-4 @lg:table-row @lg:p-0">
-                    <td role="cell" className={`col-start-1 row-start-1 min-w-0 ${cell}`}>
+                    <td role="cell" className={`col-start-1 row-start-1 min-w-0 break-words ${cell}`}>
                       <p className="font-medium text-foreground">{row.name}</p>
                       <p className="text-xs text-muted-foreground">#{row.indexNumber}</p>
                     </td>
