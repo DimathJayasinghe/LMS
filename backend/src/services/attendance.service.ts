@@ -63,6 +63,7 @@ const attendanceWithRelationsSelect = {
 // The scanner also shows the student's photo so the clerk can compare faces at the door.
 const scanSelect = {
   ...attendanceWithRelationsSelect,
+  status: true,
   voidedAt: true,
   user: { select: { ...attendanceWithRelationsSelect.user.select, profileImage: true } },
 } satisfies Prisma.AttendanceSelect;
@@ -191,7 +192,8 @@ export const scanBarcode = async (input: ScanBarcodeInput, actor: AuthenticatedU
     outcome: voidedAt ? 'VOIDED' : written === 'STAFF_EDITED' ? 'REFRESHED' : written,
     context: {
       ...context,
-      late: gate.late,
+      // The row's own status, not this scan's time: a repeat scan after the late mark must not make an on-time row look late.
+      late: attendance.status === AttendanceStatus.LATE,
       session: { id: session.id, title: session.title, courseName: session.courseName, courseId: session.courseId },
       student: { name, indexNumber, profileImage },
     },

@@ -75,9 +75,19 @@ describe('the scan window on a chosen session', () => {
     ['exactly when the door closes', 90, true],
   ])('records a scan %s, late: %s', async (_label, minutes, late) => {
     m.getNow.mockResolvedValue(at(minutes));
+    m.read.mockResolvedValue({ id: 'a1', classSessionId: SESSION_ID, status: late ? 'LATE' : 'PRESENT', voidedAt: null, user: { name: 'Nimal', indexNumber: 42, profileImage: null } });
     const result = await scanBarcode(manual, DESK, ctx);
     expect(m.record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ status: late ? AttendanceStatus.LATE : AttendanceStatus.PRESENT, at: at(minutes) }));
     expect(result.context.late).toBe(late);
+  });
+
+  it('reports the status of the row, not the time of this scan: a repeat scan after the late mark on an on-time row is not late', async () => {
+    m.getNow.mockResolvedValue(at(40));
+    m.record.mockResolvedValue({ id: 'a1', outcome: 'REFRESHED' });
+    m.read.mockResolvedValue({ id: 'a1', classSessionId: SESSION_ID, status: 'PRESENT', voidedAt: null, user: { name: 'Nimal', indexNumber: 42, profileImage: null } });
+    const result = await scanBarcode(manual, DESK, ctx);
+    expect(result.context.late).toBe(false);
+    expect(result.outcome).toBe('REFRESHED');
   });
 
   it.each([

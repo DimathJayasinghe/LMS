@@ -159,8 +159,8 @@ time. `ClassSession.date` is the start instant and `durationMinutes` the length,
 special case. Outside the window the scan is refused with `409 SCAN_WINDOW_CLOSED` and nothing is written; the error `data` carries
 `{ position: BEFORE|AFTER, opensAt, closesAt, canOverride }`. The owner may repeat the request with an `overrideReason`: the scan is
 then recorded (`LATE` if after the late mark) and one `SCAN_WINDOW_OVERRIDDEN` audit row (student, reason, window) is written in
-the same transaction. A forgotten scan is otherwise fixed by a manual mark. The late status is set when the row is created; a later
-scan, or a stronger source replacing a weaker one, never changes it.
+the same transaction. A forgotten scan is otherwise fixed by a manual mark. The late status is set when the row is created, and also when the door scan replaces a weaker source (an earlier live join cannot mask a
+late arrival at the door); a repeat scan never changes the status of a row that is already a door scan.
 
 **Auto mode (D-OPS-3, F-114, F-37 API half).** Without a `classSessionId` the student is resolved first, then the session: one of
 the student's own sessions, of a course they are actively enrolled in, scheduled at this institute (the timetable slot's institute),
