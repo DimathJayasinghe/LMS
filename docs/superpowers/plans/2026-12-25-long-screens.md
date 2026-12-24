@@ -27,3 +27,5 @@ Spec: `docs/superpowers/specs/2026-12-24-ux-usability-pass-design.md`, step 5.
 - One empty-state box and one section heading (36 hand-written boxes today).
 - A long list of learning modules on the class page.
 - A marker is told to "enroll" to see a class's sessions; the line should say their role cannot.
+- The collect form lists months as `2026-10`; show month names, as the month filter does.
+- `/payments` shows a failed load as an empty list.

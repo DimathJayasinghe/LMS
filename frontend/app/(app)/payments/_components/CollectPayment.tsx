@@ -348,9 +348,9 @@ export function CollectPayment({ timezone, institutes = [] }: { timezone: string
       {session.length > 0 && (
         <div className="space-y-2 border-t border-border pt-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Collected this session
-            </h3>
+            </h2>
             <Badge variant="outline" className="tabular-nums">
               {formatCurrency(String(sessionTotal))}
             </Badge>

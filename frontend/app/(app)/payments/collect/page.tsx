@@ -36,9 +36,9 @@ export default async function CollectPaymentPage() {
         <PageHeader title="Collect payment" description="Find a student by name or index number, or scan their card." />
       </div>
       <div className="space-y-4">
-        {!cash && <EmptyNote alert>Your cash total for today could not be loaded.</EmptyNote>}
+        {!cash && <div className="print:hidden"><EmptyNote alert>Your cash total for today could not be loaded.</EmptyNote></div>}
         {cash?.tallyEnabled && <TodaysCash summary={summarizeCash(cash.data)} />}
-        {!institutes && <EmptyNote alert>Branches could not be loaded. Reload to choose where this cash is counted.</EmptyNote>}
+        {!institutes && <div className="print:hidden"><EmptyNote alert>Branches could not be loaded. Reload to choose where this cash is counted.</EmptyNote></div>}
         <CollectPayment timezone={timezone} institutes={(institutes ?? []).map((i: Institute) => ({ id: i.id, name: i.name }))} />
       </div>
     </div>
