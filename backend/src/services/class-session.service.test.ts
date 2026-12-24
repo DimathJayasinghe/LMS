@@ -299,8 +299,46 @@ describe('moving the date of a class that has started or has attendance', () => 
 
 	it('leaves other edits of a started class alone, including a resent date', async () => {
 		getNow.mockResolvedValue(afterStart);
-		await updateClassSession('course-1', 'sess-1', { date: sessionRow.date, durationMinutes: 90 }, teacher, ctx);
+		await updateClassSession('course-1', 'sess-1', { date: sessionRow.date, durationMinutes: 45 }, teacher, ctx);
 		expect(classSessionUpdate).toHaveBeenCalledTimes(1);
 		expect(attendanceCount).not.toHaveBeenCalled();
+	});
+});
+
+describe('lengthening a class that has started or has attendance', () => {
+	const admin = { userId: 'desk-1', role: Role.ADMIN } as const;
+
+	beforeEach(() => {
+		classSessionFindUnique.mockResolvedValue(sessionRow);
+		classSessionUpdate.mockResolvedValue(sessionRow);
+		getNow.mockResolvedValue(new Date('2026-07-05T00:00:00.000Z'));
+	});
+
+	it.each([teacher, admin])('refuses $role, because door scanning closes by start plus duration', async (actor) => {
+		await expect(updateClassSession('course-1', 'sess-1', { durationMinutes: 61 }, actor, ctx)).rejects.toMatchObject({ code: 'SESSION_DURATION_LOCKED', statusCode: 409 });
+		expect(classSessionUpdate).not.toHaveBeenCalled();
+	});
+
+	it('refuses it when attendance exists before the start', async () => {
+		getNow.mockResolvedValue(new Date('2026-06-15T00:00:00.000Z'));
+		attendanceCount.mockResolvedValue(1);
+		await expect(updateClassSession('course-1', 'sess-1', { durationMinutes: 90 }, teacher, ctx)).rejects.toMatchObject({ code: 'SESSION_DURATION_LOCKED' });
+	});
+
+	it('allows the same or a shorter duration', async () => {
+		await updateClassSession('course-1', 'sess-1', { durationMinutes: 60 }, teacher, ctx);
+		await updateClassSession('course-1', 'sess-1', { durationMinutes: 45 }, teacher, ctx);
+		expect(classSessionUpdate).toHaveBeenCalledTimes(2);
+	});
+
+	it('guards an allowed lengthening in the write itself', async () => {
+		getNow.mockResolvedValue(new Date('2026-06-15T00:00:00.000Z'));
+		await updateClassSession('course-1', 'sess-1', { durationMinutes: 90 }, teacher, ctx);
+		expect(classSessionUpdate.mock.calls[0]?.[0].where).toMatchObject({ date: { equals: sessionRow.date }, attendance: { none: {} } });
+	});
+
+	it('lets the owner lengthen it and records both durations', async () => {
+		await updateClassSession('course-1', 'sess-1', { durationMinutes: 90 }, superAdmin, ctx);
+		expect(logInTransaction.mock.calls[0]?.[1]).toMatchObject({ action: 'SESSION_RESCHEDULED', metadata: { durationFrom: '60', durationTo: '90' } });
 	});
 });

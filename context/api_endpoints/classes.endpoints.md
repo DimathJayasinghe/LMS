@@ -520,7 +520,7 @@ A `TEACHER` caller gets `403 FORBIDDEN_COURSE` if the class isn't one they teach
 
 Update class session details. Requires an `Idempotency-Key` UUID. A null `classType` means in hall + live stream; `ONLINE` means online only and `PHYSICAL` means in hall only. Changing the date or duration does not reschedule an existing Zoom meeting. Moving a timetable-generated session keeps its original occurrence reserved (a deleted marker row), so the next generation run does not add the lesson again. Changing a session with an existing meeting to `PHYSICAL` returns `409 SESSION_HAS_LIVE_CLASS`.
 
-Attendance correction windows count from the date, so once a session has started or has any attendance row only the owner can change `date`; others get `409 SESSION_DATE_LOCKED` (a resent, unchanged date is accepted, and other fields stay editable). A teacher postponing a lesson after its start time therefore asks the owner. The owner's move is audited as `SESSION_RESCHEDULED`. `409 SESSION_CHANGED` means the session started or was scanned while saving.
+Attendance correction windows count from the date, so once a session has started or has any attendance row only the owner can change `date` or make `durationMinutes` longer (door scanning closes after start plus duration); others get `409 SESSION_DATE_LOCKED` or `409 SESSION_DURATION_LOCKED` (an unchanged date, a shorter duration and other fields are accepted). `durationMinutes` is at most 600. A teacher postponing a lesson after its start time therefore asks the owner. The owner's change is audited as `SESSION_RESCHEDULED`. `409 SESSION_CHANGED` means the session started or was scanned while saving.
 
 **Request body**
 

@@ -173,18 +173,22 @@ export const updateClassSession = async (
     throw new AppError('CLASS_SESSION_NOT_FOUND', 404, 'Class session not found.');
   }
 
-  // Attendance correction windows count from the session's date, so moving a class that has started (or already has attendance,
-  // as the door opens early) would reopen them. Only the owner may do that, and it is recorded.
+  // Attendance rules count from the session's date (correction windows) and its end (door scanning closes after start plus
+  // duration). Moving or lengthening a class that has started, or already has attendance as the door opens early, would reopen
+  // them. Only the owner may do that, and it is recorded.
   const movesDate = input.date !== undefined && input.date.getTime() !== session.date.getTime();
+  const lengthens = input.durationMinutes !== undefined && input.durationMinutes > session.durationMinutes;
   const organizationId = session.organizationId ?? DEFAULT_ORGANIZATION_ID;
-  const now = movesDate ? await getNow(organizationId) : undefined;
-  const dateLocked =
+  const now = movesDate || lengthens ? await getNow(organizationId) : undefined;
+  const locked =
     now !== undefined &&
     (session.date <= now || (await prisma.attendance.count({ where: { classSessionId: sessionId } })) > 0);
-  if (dateLocked && actor.role !== Role.SUPER_ADMIN) {
-    throw new AppError('SESSION_DATE_LOCKED', 409, 'This class has started or has attendance, so only the owner can move it.');
+  if (locked && actor.role !== Role.SUPER_ADMIN) {
+    throw movesDate
+      ? new AppError('SESSION_DATE_LOCKED', 409, 'This class has started or has attendance, so only the owner can move it.')
+      : new AppError('SESSION_DURATION_LOCKED', 409, 'This class has started or has attendance, so only the owner can make it longer.');
   }
-  // For everyone else the same conditions travel with the write, so a class that starts or is scanned meanwhile is not moved.
+  // For everyone else the same conditions travel with the write, so a class that starts or is scanned meanwhile is not changed.
   const unstarted: { date?: Prisma.DateTimeFilter<"ClassSession">; attendance?: Prisma.AttendanceListRelationFilter } =
     now !== undefined && actor.role !== Role.SUPER_ADMIN ? { date: { equals: session.date, gt: now }, attendance: { none: {} } } : {};
 
@@ -217,14 +221,19 @@ export const updateClassSession = async (
         },
         select: classSessionSelect,
       });
-      if (dateLocked && input.date !== undefined) {
+      if (locked) {
         await logInTransaction(tx, {
           action: AUDIT_ACTION.SESSION_RESCHEDULED,
-          description: 'A started or attended class session was moved by the owner',
+          description: 'The owner moved or lengthened a started or attended class session',
           targetType: 'ClassSession',
           targetId: sessionId,
           organizationId,
-          metadata: { from: session.date.toISOString(), to: input.date.toISOString() },
+          metadata: {
+            from: session.date.toISOString(),
+            to: (input.date ?? session.date).toISOString(),
+            durationFrom: String(session.durationMinutes),
+            durationTo: String(input.durationMinutes ?? session.durationMinutes),
+          },
           context: auditContext,
         });
       }

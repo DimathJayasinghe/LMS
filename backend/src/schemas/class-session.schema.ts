@@ -7,7 +7,7 @@ export const createClassSessionSchema = z.object({
   description: z.string().max(1000).trim().optional(),
   classType: z.nativeEnum(ClassType).nullable().optional(),
   date: z.coerce.date(),
-  durationMinutes: z.coerce.number().int().positive().optional(),
+  durationMinutes: z.coerce.number().int().positive().max(600).optional(),
 });
 
 export type CreateClassSessionInput = z.infer<typeof createClassSessionSchema>;
