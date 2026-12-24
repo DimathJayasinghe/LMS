@@ -35,7 +35,11 @@
 - [x] Audit `from`/`to` read as whole days in the organization's zone (`to` used to drop the chosen day).
 - [ ] Endpoint docs, backend tests, live run with a small `roster.pageSize`.
 
-## Pull request C: phone layout for those tables (next)
+## Pull request C: phone layout for those tables
 
-- [ ] Payment, class and audit tables become cards on a narrow screen, as Users did: amount and status are cut off today.
-- [ ] Keep the Users header's main button on the first row of actions on a phone.
+- [x] Payment, class and audit tables become cards on a narrow screen, as Users did: amount and status were cut off.
+- [x] Keep the Users header's main button on the first row of actions on a phone.
+- [x] Override and refund panels take focus on open (the list is long on a phone) and start fresh for each payment.
+
+Next candidates, measured at 390px and still scrolling sideways: the student's own payments (`StudentPayments`,
+219px over) and "Who owes" (`OutstandingTable`, 347px over).

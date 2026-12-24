@@ -1,16 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { NoMatches } from "@/components/custom/NoMatches";
 import { formatCurrency } from "@/lib/utils";
 import { BulkUpload } from "./BulkUpload";
 import { CollectPayment } from "./CollectPayment";
-import { PaymentStatusBadge } from "@/components/custom/PaymentStatusBadge";
 import { PaymentOverrideForm } from "./PaymentOverrideForm";
 import { PaymentAdjustmentPanel } from "./PaymentAdjustmentPanel";
 import { PaymentFilters, paymentsHref } from "./PaymentFilters";
+import { PaymentsTable, type PaymentPanel } from "./PaymentsTable";
 import { TodaysCash } from "./TodaysCash";
 import type { CashSummary } from "@/lib/cash";
 import type { Payment, PaymentStatus, PaymentSummary } from "@/lib/types";
@@ -52,8 +51,17 @@ export function AdminPayments({
   institutes = [],
   todaysCash = null,
 }: Props) {
-  const [selectedOverride, setSelectedOverride] = useState<Payment | null>(null);
-  const [selectedLedger, setSelectedLedger] = useState<Payment | null>(null);
+  const [open, setOpen] = useState<{ panel: PaymentPanel; payment: Payment } | null>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+
+  const openPanel = (panel: PaymentPanel, payment: Payment, button: HTMLElement): void => {
+    trigger.current = button;
+    setOpen({ panel, payment });
+  };
+  const closePanel = (): void => {
+    setOpen(null);
+    trigger.current?.focus();
+  };
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -95,78 +103,12 @@ export function AdminPayments({
           No payments for these filters.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border">
-          <table className="w-full min-w-[48rem] text-sm">
-            <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">Student</th>
-                <th className="px-4 py-3 font-medium">Course</th>
-                <th className="px-4 py-3 font-medium">Month</th>
-                <th className="px-4 py-3 font-medium">Amount</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                {canOverride && <th className="px-4 py-3 font-medium">Action</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {payments.map((p) => (
-                <tr key={p.id} className="bg-card">
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-foreground">{p.enrollment.user.name}</p>
-                    <p className="text-xs tabular-nums text-muted-foreground">
-                      #{p.enrollment.user.indexNumber}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 text-foreground">
-                    {p.enrollment.course.name}
-                    <span className="text-muted-foreground"> · {p.enrollment.course.year}</span>
-                  </td>
-                  <td className="px-4 py-3 tabular-nums text-muted-foreground">{p.paymentMonth}</td>
-                  <td className="px-4 py-3 tabular-nums">
-                    {formatCurrency(p.amount)}
-                    {Number(p.refundedAmount) > 0 && (
-                      <p className="text-xs text-sky-600">−{formatCurrency(p.refundedAmount)} refunded</p>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <PaymentStatusBadge status={p.status} />
-                  </td>
-                  {canOverride && (
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          aria-label={`Override ${p.enrollment.user.name}'s payment`}
-                          onClick={() => { setSelectedLedger(null); setSelectedOverride(p); }}
-                        >
-                          Override
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          aria-label={`Refund or view ledger for ${p.enrollment.user.name}`}
-                          onClick={() => { setSelectedOverride(null); setSelectedLedger(p); }}
-                        >
-                          Refund / ledger
-                        </Button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PaymentsTable payments={payments} canOverride={canOverride} onOpen={openPanel} />
       )}
 
-      {selectedOverride && (
-        <PaymentOverrideForm payment={selectedOverride} onClose={() => setSelectedOverride(null)} />
-      )}
-      {selectedLedger && (
-        <PaymentAdjustmentPanel payment={selectedLedger} onClose={() => setSelectedLedger(null)} />
-      )}
+      {/* Keyed by payment: another row's button must start a new form, never keep the last row's amount. */}
+      {open?.panel === "override" && <PaymentOverrideForm key={open.payment.id} payment={open.payment} onClose={closePanel} />}
+      {open?.panel === "ledger" && <PaymentAdjustmentPanel key={open.payment.id} payment={open.payment} onClose={closePanel} />}
 
       {total > 0 && (
         <div className="flex items-center justify-between text-sm text-muted-foreground">

@@ -52,6 +52,10 @@ Unprefixed classes are the mobile design; prefixed utilities are progressive enh
 - A page's main action sits in its header, even when the form it opens is further down.
 - Rows of filters or chips wrap onto more lines; they never scroll sideways. Only data tables may scroll, and a
   table with row actions becomes cards on narrow screens instead (see `admin/users/_components/UsersTable.tsx`).
+  Restyle the one `<table>` below the container width where that table really fits (payments, roster and audit each
+  differ), keep the `role` attributes, and label any value whose column heading disappears.
+- A panel that opens away from its button takes focus (`focusOnMount`, which also scrolls to it) and gives focus back
+  to the button on close. Key it by the record, so it never keeps the previous record's values.
 - A row shows one main action; the rest go behind a "More" menu (`components/ui/dropdown-menu.tsx`), with the
   destructive one last and set apart.
 - Give small feedback (press, hover fade, saved message) with motion that respects `prefers-reduced-motion`.

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
+import { focusOnMount } from "@/lib/focus";
 import { formatCurrency } from "@/lib/utils";
 import { RefundPaymentForm } from "./RefundPaymentForm";
 import type { ApiList, Payment, PaymentAdjustment, RefundPaymentResult } from "@/lib/types";
@@ -39,7 +40,7 @@ export function PaymentAdjustmentPanel({ payment, onClose }: { payment: Payment;
     <section className="space-y-4 rounded-2xl border border-border bg-card p-4" aria-label="Payment adjustment ledger">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-foreground">Refunds and adjustment ledger</h2>
+          <h2 ref={focusOnMount} tabIndex={-1} className="text-sm font-semibold text-foreground">Refunds and adjustment ledger</h2>
           <p className="mt-1 text-xs text-muted-foreground">
             {payment.enrollment.user.name} · {payment.enrollment.course.name} · {payment.paymentMonth}
           </p>

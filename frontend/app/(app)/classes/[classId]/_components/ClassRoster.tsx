@@ -16,6 +16,12 @@ const pageHref = (classId: string, search: string, page: number): string => {
   return query.size ? `/classes/${classId}?${query}` : `/classes/${classId}`;
 };
 
+const heading = "px-4 py-3 font-medium";
+/** Below the table width each row is a card (placed on a grid); at that width the same elements are table cells. */
+const cell = "@lg:table-cell @lg:px-4 @lg:py-3 @lg:align-middle";
+/** Words a card needs because it has no column headings. */
+const cardLabel = "@lg:hidden";
+
 /** The students of one class for its teacher and the front desk: who, how they joined, this month's fee, recent attendance. */
 export function ClassRoster({ classId, roster, search = "" }: { classId: string; roster: RosterList; search?: string }) {
   const { data, count, page, pageSize } = roster;
@@ -42,46 +48,57 @@ export function ClassRoster({ classId, roster, search = "" }: { classId: string;
           )}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border">
-          <table className="w-full min-w-[30rem] text-sm">
-            <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">Student</th>
-                <th className="px-4 py-3 font-medium">Joined as</th>
-                <th className="px-4 py-3 font-medium">Enrolled</th>
-                {showFee && <th className="px-4 py-3 font-medium">This month</th>}
-                <th className="px-4 py-3 font-medium">{sessions > 0 ? `Last ${sessions} sessions` : "Attendance"}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {data.map((row) => (
-                <tr key={row.studentId} className="bg-card align-middle">
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-foreground">{row.name}</p>
-                    <p className="text-xs text-muted-foreground">#{row.indexNumber}</p>
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">{row.classType === "ONLINE" ? "Online" : "In hall"}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{enrolledOn(row.enrolledAt)}</td>
-                  {showFee && (
-                    <td className="px-4 py-3">
-                      {row.feeState === "PAID" ? (
-                        <PaymentStatusBadge status="SUCCESS" />
+        <div className="@container">
+          <div className="overflow-hidden rounded-2xl border border-border @lg:overflow-x-auto">
+            <table role="table" className="block w-full text-sm @lg:table">
+              <thead role="rowgroup" className="hidden bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground @lg:table-header-group">
+                <tr role="row">
+                  <th role="columnheader" className={heading}>Student</th>
+                  <th role="columnheader" className={heading}>Joined as</th>
+                  <th role="columnheader" className={heading}>Enrolled</th>
+                  {showFee && <th role="columnheader" className={heading}>This month</th>}
+                  <th role="columnheader" className={heading}>{sessions > 0 ? `Last ${sessions} sessions` : "Attendance"}</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup" className="block divide-y divide-border @lg:table-row-group">
+                {data.map((row) => (
+                  <tr key={row.studentId} role="row" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 bg-card p-4 @lg:table-row @lg:p-0">
+                    <td role="cell" className={`col-start-1 row-start-1 min-w-0 break-words ${cell}`}>
+                      <p className="font-medium text-foreground">{row.name}</p>
+                      <p className="text-xs text-muted-foreground">#{row.indexNumber}</p>
+                    </td>
+                    <td role="cell" className={`col-start-1 row-start-2 text-muted-foreground ${cell}`}>
+                      <span className={cardLabel}>Joined as: </span>
+                      {row.classType === "ONLINE" ? "Online" : "In hall"}
+                    </td>
+                    <td role="cell" className={`col-start-2 row-start-2 justify-self-end text-muted-foreground ${cell}`}>
+                      <span className={cardLabel}>Enrolled </span>
+                      {enrolledOn(row.enrolledAt)}
+                    </td>
+                    {showFee && (
+                      <td role="cell" className={`col-start-2 row-start-1 justify-self-end ${cell}`}>
+                        {row.feeState === "PAID" ? (
+                          <PaymentStatusBadge status="SUCCESS" />
+                        ) : (
+                          <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">Not paid</Badge>
+                        )}
+                      </td>
+                    )}
+                    <td role="cell" className={`col-span-2 row-start-3 tabular-nums text-foreground ${cell}`}>
+                      {row.attendedLastN.sessions === 0 ? (
+                        <span className="text-muted-foreground">No sessions yet</span>
                       ) : (
-                        <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">Not paid</Badge>
+                        <>
+                          <span className={`text-muted-foreground ${cardLabel}`}>Last {row.attendedLastN.sessions} sessions: </span>
+                          {`${row.attendedLastN.attended} of ${row.attendedLastN.sessions}`}
+                        </>
                       )}
                     </td>
-                  )}
-                  <td className="px-4 py-3 tabular-nums text-foreground">
-                    {row.attendedLastN.sessions === 0 ? (
-                      <span className="text-muted-foreground">No sessions yet</span>
-                    ) : (
-                      `${row.attendedLastN.attended} of ${row.attendedLastN.sessions}`
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

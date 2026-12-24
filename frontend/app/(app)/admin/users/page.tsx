@@ -78,7 +78,12 @@ export default async function UsersPage({
         action={
           <div className="flex flex-wrap gap-2">
             <RegisterStudentDialog />
-            {viewer.role === "SUPER_ADMIN" && <GenerateMissingCodesDialog />}
+            {viewer.role === "SUPER_ADMIN" && (
+              // Last on a phone, so the two everyday actions share the first row.
+              <div className="max-sm:order-last">
+                <GenerateMissingCodesDialog />
+              </div>
+            )}
             {viewer.role === "SUPER_ADMIN" && <CreateStaffDialog />}
           </div>
         }
