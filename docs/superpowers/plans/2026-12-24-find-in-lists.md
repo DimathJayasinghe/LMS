@@ -41,5 +41,5 @@
 - [x] Keep the Users header's main button on the first row of actions on a phone.
 - [x] Override and refund panels take focus on open (the list is long on a phone) and start fresh for each payment.
 
-Next candidates, not yet checked at phone width: the student's own payments (`StudentPayments`) and "Who owes"
-(`OutstandingTable`).
+Next candidates, measured at 390px and still scrolling sideways: the student's own payments (`StudentPayments`,
+219px over) and "Who owes" (`OutstandingTable`, 347px over).
