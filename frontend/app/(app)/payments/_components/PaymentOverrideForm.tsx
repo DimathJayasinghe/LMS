@@ -4,11 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useForm } from "react-hook-form";
+import { filterControlClass } from "@/components/custom/filter-control";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, ApiError } from "@/lib/api";
-import { formatCurrency } from "@/lib/utils";
+import { focusOnMount } from "@/lib/focus";
+import { cn, formatCurrency } from "@/lib/utils";
 import type { ApiSuccess, Payment, PaymentStatus } from "@/lib/types";
 
 type OverrideStatus = Exclude<PaymentStatus, "REFUNDED">;
@@ -20,8 +22,6 @@ interface OverrideFields {
 }
 
 const statuses: OverrideStatus[] = ["PENDING", "SUCCESS", "FAILED"];
-const inputClass =
-  "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
 
 export function PaymentOverrideForm({
   payment,
@@ -65,7 +65,7 @@ export function PaymentOverrideForm({
   return (
     <section className="space-y-4 rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4">
       <div>
-        <h2 className="text-sm font-semibold text-foreground">Review payment override</h2>
+        <h2 ref={focusOnMount} tabIndex={-1} className="text-sm font-semibold text-foreground">Review payment override</h2>
         <p className="mt-1 text-xs text-muted-foreground">
           {payment.enrollment.user.name} · {payment.enrollment.course.name} · {payment.paymentMonth} · currently{" "}
           {formatCurrency(payment.amount)} / {payment.status.toLowerCase()}.
@@ -75,7 +75,7 @@ export function PaymentOverrideForm({
       <form onSubmit={handleSubmit(submit)} className="grid gap-4 sm:grid-cols-3">
         <div className="space-y-1.5">
           <Label htmlFor="override-status">Status</Label>
-          <select id="override-status" aria-label="Override status" className={`${inputClass} w-full`} {...register("status")}>
+          <select id="override-status" aria-label="Override status" className={cn(filterControlClass, "w-full")} {...register("status")}>
             {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
           </select>
         </div>

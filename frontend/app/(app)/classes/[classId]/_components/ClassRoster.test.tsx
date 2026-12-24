@@ -19,6 +19,13 @@ const list = (data: RosterRow[], patch: Partial<RosterList> = {}): RosterList =>
 });
 
 describe("ClassRoster", () => {
+  it("names the values whose column heading a phone card does not show", () => {
+    render(<ClassRoster classId={classId} roster={list([row()])} />);
+    const entry = screen.getByRole("row", { name: /Nimal/ });
+    expect(entry).toHaveTextContent("Enrolled 5 Feb 2026");
+    expect(entry).toHaveTextContent("Last 8 sessions: 5 of 8");
+  });
+
   it("shows each student's name, index, mode, enrolment date, fee state and attendance", () => {
     render(<ClassRoster classId={classId} roster={list([row(), row({ studentId: "u2", name: "Kamal", indexNumber: 1002, classType: "ONLINE", feeState: "NOT_PAID", attendedLastN: { attended: 0, sessions: 8 } })])} />);
 

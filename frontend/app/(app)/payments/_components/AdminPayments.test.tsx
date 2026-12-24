@@ -10,7 +10,7 @@ const { upload, patch } = vi.hoisted(() => ({ upload: vi.fn(), patch: vi.fn() })
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
-  return { ...actual, api: { upload, get: vi.fn(), post: vi.fn(), patch, del: vi.fn() } };
+  return { ...actual, api: { upload, get: vi.fn(() => Promise.resolve({ data: [] })), post: vi.fn(), patch, del: vi.fn() } };
 });
 
 const MONTH = "2026-07";
@@ -192,5 +192,44 @@ describe("AdminPayments — search", () => {
     render(<AdminPayments {...baseProps} search="zzz" status="FAILED" payments={[]} total={0} />);
     expect(screen.getByText("No payments in July 2026 match “zzz” with these filters.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Clear search" })).toHaveAttribute("href", `/payments?month=${MONTH}&status=FAILED`);
+  });
+});
+
+describe("AdminPayments — the panels under the list", () => {
+  const two = {
+    ...baseProps,
+    canOverride: true,
+    total: 2,
+    payments: [payment("p1", "Nimal", "SUCCESS"), { ...payment("p2", "Kamal", "PENDING"), amount: "1800" }],
+  };
+  const override = (name: string) => screen.getByRole("button", { name: `Override ${name}'s payment` });
+
+  it("moves focus to the override form, which scrolls it into view, and back to the button on cancel", async () => {
+    const user = userEvent.setup();
+    render(<AdminPayments {...two} />);
+    await user.click(override("Nimal"));
+    expect(screen.getByRole("heading", { name: "Review payment override" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(override("Nimal")).toHaveFocus();
+  });
+
+  it("starts a new form for another payment, so one student's amount is never applied to another", async () => {
+    const user = userEvent.setup();
+    render(<AdminPayments {...two} />);
+    await user.click(override("Nimal"));
+    await user.click(override("Kamal"));
+    expect(screen.getByLabelText("Override amount")).toHaveValue(1800);
+    expect(screen.getByLabelText("Override status")).toHaveValue("PENDING");
+    expect(screen.getByRole("heading", { name: "Review payment override" })).toHaveFocus();
+  });
+
+  it("moves focus to the ledger and back when it is closed", async () => {
+    const user = userEvent.setup();
+    render(<AdminPayments {...two} />);
+    const trigger = screen.getByRole("button", { name: "Refund or view ledger for Kamal" });
+    await user.click(trigger);
+    expect(screen.getByRole("heading", { name: "Refunds and adjustment ledger" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Close payment ledger" }));
+    expect(trigger).toHaveFocus();
   });
 });
