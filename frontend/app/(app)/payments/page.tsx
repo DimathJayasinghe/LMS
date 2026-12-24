@@ -91,20 +91,20 @@ export default async function PaymentsPage({
         title="Payments"
         description="Payment records for one month."
         action={
-          // On a phone the main action takes a whole row above the others.
-          <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-            <Button asChild variant="outline">
+          // On a phone the main action takes a whole row and the others share the next one.
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <Button asChild variant="outline" className="flex-1 sm:flex-none">
               <Link href={`/payments/owing?month=${month}`}>Who owes</Link>
             </Button>
-            <Button asChild variant="outline">
+            <Button asChild variant="outline" className="flex-1 sm:flex-none">
               <Link href="/payments/cash">Cash</Link>
             </Button>
             {viewer.role === "SUPER_ADMIN" && (
-              <Button asChild variant="outline">
+              <Button asChild variant="outline" className="flex-1 sm:flex-none">
                 <Link href="/payments/bulk-upload">Bulk upload</Link>
               </Button>
             )}
-            <Button asChild className="order-first col-span-full sm:order-none">
+            <Button asChild className="order-first w-full sm:order-none sm:w-auto">
               <Link href="/payments/collect">Collect payment</Link>
             </Button>
           </div>

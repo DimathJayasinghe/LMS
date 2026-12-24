@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { BackLink } from "@/components/custom/BackLink";
+import { EmptyNote } from "@/components/custom/EmptyNote";
 import { PageHeader } from "@/components/custom/PageHeader";
 import { api } from "@/lib/api-server";
 import { dayInTimezone, summarizeCash } from "@/lib/cash";
@@ -18,14 +19,14 @@ export default async function CollectPaymentPage() {
   if (viewer.role !== "SUPER_ADMIN" && viewer.role !== "ADMIN") redirect("/dashboard");
   const timezone = viewer.organization?.timezone ?? "Asia/Colombo";
 
-  // A failure of either only hides its part: money can still be taken.
+  // Money can still be taken when either fails, but the page says which part is missing.
   const today = dayInTimezone(timezone);
   const [cash, institutes] = await Promise.all([
     guard401(api.get<CashList>(`/payments/cash?from=${today}&to=${today}&collectorId=${viewer.id}`, { cookie }))
       .catch((error) => { unstable_rethrow(error); return null; }),
     guard401(api.get<ApiList<Institute>>("/institutes", { cookie }))
       .then((r) => r.data)
-      .catch((error) => { unstable_rethrow(error); return [] as Institute[]; }),
+      .catch((error) => { unstable_rethrow(error); return null; }),
   ]);
 
   return (
@@ -35,8 +36,10 @@ export default async function CollectPaymentPage() {
         <PageHeader title="Collect payment" description="Find a student by name or index number, or scan their card." />
       </div>
       <div className="space-y-4">
+        {!cash && <EmptyNote alert>Your cash total for today could not be loaded.</EmptyNote>}
         {cash?.tallyEnabled && <TodaysCash summary={summarizeCash(cash.data)} />}
-        <CollectPayment timezone={timezone} institutes={institutes.map((i) => ({ id: i.id, name: i.name }))} />
+        {!institutes && <EmptyNote alert>Branches could not be loaded. Reload to choose where this cash is counted.</EmptyNote>}
+        <CollectPayment timezone={timezone} institutes={(institutes ?? []).map((i: Institute) => ({ id: i.id, name: i.name }))} />
       </div>
     </div>
   );

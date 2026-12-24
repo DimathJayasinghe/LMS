@@ -8,11 +8,11 @@ vi.mock("next/headers", () => ({ cookies: vi.fn().mockResolvedValue({ toString: 
 vi.mock("next/navigation", () => ({ redirect, unstable_rethrow: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: { get } }));
 
-const answer = (over: { role?: string; cash?: () => Promise<unknown>; branches?: unknown[] } = {}) =>
+const answer = (over: { role?: string; cash?: () => Promise<unknown>; branches?: () => Promise<unknown> } = {}) =>
   get.mockImplementation((path: string) => {
     if (path === "/auth/me") return Promise.resolve({ data: { id: "clerk", role: over.role ?? "ADMIN", organization: { timezone: "Asia/Colombo" } } });
     if (path.startsWith("/payments/cash")) return over.cash ? over.cash() : Promise.resolve({ data: [], tallyEnabled: true });
-    return Promise.resolve({ status: "success", data: over.branches ?? [], count: 0 });
+    return over.branches ? over.branches() : Promise.resolve({ status: "success", data: [], count: 0 });
   });
 const show = async () => render(await CollectPage());
 
@@ -21,7 +21,7 @@ describe("collect payment page", () => {
 
   it("shows the viewer's own cash for today above the collect form, with the branches", async () => {
     vi.setSystemTime(new Date("2026-11-20T18:40:00Z"));
-    answer({ cash: () => Promise.resolve({ data: [{ amount: "2500.00", paymentCount: 1, tally: null }], tallyEnabled: true }), branches: [{ id: "i1", name: "Kandy" }] });
+    answer({ cash: () => Promise.resolve({ data: [{ amount: "2500.00", paymentCount: 1, tally: null }], tallyEnabled: true }), branches: () => Promise.resolve({ data: [{ id: "i1", name: "Kandy" }] }) });
     await show();
     expect(get).toHaveBeenCalledWith("/payments/cash?from=2026-11-21&to=2026-11-21&collectorId=clerk", expect.objectContaining({ cookie: "cookie" }));
     expect(screen.getByRole("heading", { level: 1, name: "Collect payment" })).toBeInTheDocument();
@@ -33,15 +33,26 @@ describe("collect payment page", () => {
     vi.useRealTimers();
   });
 
-  it.each([
-    ["the owner turned the count off", () => Promise.resolve({ data: [], tallyEnabled: false })],
-    ["the cash cannot be read", () => Promise.reject(new ApiError(500, "boom"))],
-  ])("still takes payments, without the strip, when %s", async (_why, cash) => {
-    answer({ cash });
+  it("leaves the cash strip out, without a warning, when the owner turned the count off", async () => {
+    answer({ cash: () => Promise.resolve({ data: [], tallyEnabled: false }) });
     await show();
     expect(screen.queryByText("Your cash today")).not.toBeInTheDocument();
     expect(screen.queryByText("No cash taken yet today.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Collecting at")).not.toBeInTheDocument();
+  });
+
+  it("says so when the cash total cannot be read, and still takes payments", async () => {
+    answer({ cash: () => Promise.reject(new ApiError(500, "boom")) });
+    await show();
+    expect(screen.getByRole("alert")).toHaveTextContent("Your cash total for today could not be loaded.");
+    expect(screen.getByLabelText("Search student")).toBeInTheDocument();
+  });
+
+  it("says so when the branches cannot be loaded, so cash is not quietly taken without one", async () => {
+    answer({ branches: () => Promise.reject(new ApiError(500, "boom")) });
+    await show();
+    expect(screen.getByRole("alert")).toHaveTextContent("Branches could not be loaded. Reload to choose where this cash is counted.");
     expect(screen.getByLabelText("Search student")).toBeInTheDocument();
   });
 

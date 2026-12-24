@@ -320,7 +320,7 @@ export function CollectPayment({ timezone, institutes = [] }: { timezone: string
                       />
                     </label>
 
-                    <Button onClick={submit} disabled={submitting || !amount}>
+                    <Button onClick={submit} disabled={submitting || !amount} className="w-full sm:w-auto">
                       {submitting && <Loader2 className="size-4 animate-spin" aria-hidden />}
                       Collect {amount ? formatCurrency(amount) : ""}
                     </Button>
