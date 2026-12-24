@@ -1116,7 +1116,7 @@
 
 **Reversibility:** Yes. A toggle.
 
-**Status (2026-12-24, Wave 1b Task 11, #<pr>):** auto mode is built: the scanner resolves the student, then their one open session at the branch, with the choice and no-session answers above. Until Wave 2 puts a branch on the session (T12) and a home branch on the course, a session is "at the branch" only through its timetable slot's institute, so sessions without a slot and online sessions are reached by choosing the session by hand. The branch default is the last branch used on the desk (browser storage); `User.homeInstituteId` arrives with Task 13.
+**Status (2026-12-24, Wave 1b Task 11, #<pr>):** auto mode is built: the scanner resolves the student, then their one open session at the branch, with the choice and no-session answers above. Until Wave 2 puts a branch on the session (T12) and a home branch on the course, a session is "at the branch" only through its timetable slot's institute (online or not), so sessions without a slot or whose slot has no institute are reached by choosing the session by hand. The branch default is the last branch used on the desk (browser storage); `User.homeInstituteId` arrives with Task 13.
 
 **Code impact:** scanBarcode accepts instituteId and optional sessionId; resolve sessions by enrollment, window and branch; scanner UI picker and toggle. Size M. Tests: one, two and zero matching sessions, manual override, other branch.
 

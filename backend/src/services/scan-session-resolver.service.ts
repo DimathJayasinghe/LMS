@@ -6,8 +6,9 @@ import type { ScanPolicy } from '@/services/scan-window.service';
 /**
  * Student-centric session resolution (D-OPS-3). With the student known and a branch chosen, the session to credit is one of
  * the student's own: a session of a course they are actively enrolled in, scheduled at this branch, whose scan window is open
- * now. A session with no timetable slot, or a slot with no branch, has no known location and is only reachable by a manual
- * pick (Wave 2 gives the session its own branch). Online sessions have no branch and are never offered at a door.
+ * now. A session is "at the branch" when its timetable slot names the institute, whatever the class type (an online class run
+ * from a centre is offered there). A session with no timetable slot, or a slot with no institute (ad hoc and branch-less online
+ * sessions), has no known location and is only reachable by a manual pick; Wave 2 gives the session its own branch.
  */
 export interface ScanSession {
   id: string;

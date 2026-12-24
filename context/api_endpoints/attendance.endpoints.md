@@ -166,8 +166,9 @@ late arrival at the door); a repeat scan never changes the status of a row that 
 the student's own sessions, of a course they are actively enrolled in, scheduled at this institute (the timetable slot's institute),
 whose scan window is open now. Exactly one is credited; more than one is `409 SESSION_CHOICE_REQUIRED` with
 `data.candidates` (`id`, `title`, `courseName`, `startsAt`, `endsAt`, only the student's own); none is `404 NO_OPEN_SESSION_HERE`
-and nothing is written. A session with no timetable slot, a slot with no institute, or an online session has no known branch and
-is only reachable by choosing it by hand (Wave 2 gives the session its own branch and online sessions a home branch). With the
+and nothing is written. A session is at the institute when its timetable slot names it, whatever the class type (an online class run from a centre is
+offered there). A session with no timetable slot, or a slot with no institute (ad hoc and branch-less online sessions), has no known
+branch and is only reachable by choosing it by hand (Wave 2 gives the session its own branch). With the
 owner setting `attendance.scan.autoMode` off, a scan with no session is `400 SESSION_REQUIRED`. A student who is not enrolled in a
 session the clerk picked by hand is still recorded with the `NOT_ENROLLED` warning.
 

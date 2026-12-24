@@ -32,6 +32,12 @@ describe('resolveOpenSessionForStudent', () => {
     expect(where.date.gte).toEqual(new Date('2026-12-22T09:40:00Z'));
   });
 
+  it('does not filter on the class type: an online class run from this branch is offered like any other', async () => {
+    await resolveOpenSessionForStudent(input);
+    expect(findMany.mock.calls[0]![0].where).not.toHaveProperty('classType');
+    expect(findMany.mock.calls[0]![0].where.timetableSlot).toEqual({ instituteId: 'inst-1' });
+  });
+
   it('refuses with 404 NO_OPEN_SESSION_HERE when nothing matches, and when the only match has closed', async () => {
     findMany.mockResolvedValue([]);
     await expect(resolveOpenSessionForStudent(input)).rejects.toMatchObject({ code: 'NO_OPEN_SESSION_HERE', statusCode: 404 });
