@@ -465,7 +465,7 @@ export function StaffScanner({ classes, institutes }: Props) {
         </div>
       </div>
 
-      <ScanRosterPanel sessionPicked={sessionPicked} ready={ready} roster={roster} recent={recent} onVoided={(id) => setRoster((prev) => prev.filter((r) => r.id !== id))} />
+      <ScanRosterPanel sessionPicked={sessionPicked} ready={ready} classId={classId} sessionId={sessionId} roster={roster} recent={recent} onVoided={(id) => setRoster((prev) => prev.filter((r) => r.id !== id))} />
     </div>
   );
 }

@@ -80,4 +80,15 @@ describe("ZoomReconciliationPanel", () => {
     expect(await screen.findByText("1 missing attendance record(s) added.")).toBeInTheDocument();
     expect(onSynced).toHaveBeenCalledOnce();
   });
+
+  it("keeps Sync above the unmatched list, which stays folded", async () => {
+    const user = userEvent.setup();
+    render(<ZoomReconciliationPanel session={session} onSynced={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Preview Zoom" }));
+
+    const sync = await screen.findByRole("button", { name: "Sync 1 missing" });
+    const heading = screen.getByText("Review unmatched identities (1)");
+    expect(sync.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(heading.closest("details")).not.toHaveAttribute("open");
+  });
 });

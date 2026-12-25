@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Check, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
@@ -105,6 +105,11 @@ export function ZoomReconciliationPanel({ session, onSynced }: Props) {
             <Metric label="Unmatched" value={preview.summary.unmatched} />
           </div>
 
+          <Button type="button" onClick={() => void apply()} disabled={busy || preview.summary.missing === 0}>
+            {busy && <Loader2 className="animate-spin" aria-hidden />}
+            {preview.summary.missing === 0 ? "Nothing to sync" : `Sync ${preview.summary.missing} missing`}
+          </Button>
+
           {preview.participants.length > 0 && (
             <ul className="max-h-60 space-y-2 overflow-auto" aria-label="Zoom participant matches">
               {preview.participants.map((participant) => (
@@ -119,10 +124,12 @@ export function ZoomReconciliationPanel({ session, onSynced }: Props) {
           )}
 
           {preview.unmatched.length > 0 && (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3">
-              <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                <AlertTriangle className="size-4 text-amber-600" aria-hidden /> Review unmatched identities
-              </p>
+            <details className="group rounded-xl border border-amber-500/40 bg-amber-500/5 p-3">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-foreground pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+                <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-hidden />
+                {`Review unmatched identities (${preview.unmatched.length})`}
+                <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground group-open:rotate-90 motion-safe:transition-transform" aria-hidden />
+              </summary>
               <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                 {preview.unmatched.map((row) => (
                   <li key={`${row.name}-${row.email}-${row.reason}`}>
@@ -130,13 +137,8 @@ export function ZoomReconciliationPanel({ session, onSynced }: Props) {
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
           )}
-
-          <Button type="button" onClick={() => void apply()} disabled={busy || preview.summary.missing === 0}>
-            {busy && <Loader2 className="animate-spin" aria-hidden />}
-            {preview.summary.missing === 0 ? "Nothing to sync" : `Sync ${preview.summary.missing} missing`}
-          </Button>
         </>
       )}
     </section>
