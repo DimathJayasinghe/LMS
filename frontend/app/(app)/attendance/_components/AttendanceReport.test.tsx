@@ -41,6 +41,21 @@ describe("AttendanceReport", () => {
     expect(screen.getByRole("link", { name: "View all check-ins (8)" })).toHaveAttribute("href", "/classes/c1/attendance?session=s1");
   });
 
+  it("does not load again when the address catches up with a pick", async () => {
+    answer(1);
+    const user = userEvent.setup();
+    const { rerender } = render(<AttendanceReport classes={classes} initialClassId="c1" />);
+    await user.selectOptions(await screen.findByLabelText("Report session"), "s1");
+    await screen.findByRole("heading", { name: "Check-ins" });
+    const calls = get.mock.calls.length;
+
+    // What the server render hands down after router.replace.
+    rerender(<AttendanceReport classes={classes} initialClassId="c1" initialSessionId="s1" />);
+
+    expect(screen.getByRole("heading", { name: "Zoom reconciliation" })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(calls);
+  });
+
   it("puts Zoom sync above the check-ins", async () => {
     answer(1);
     render(<AttendanceReport classes={classes} initialClassId="c1" initialSessionId="s1" />);

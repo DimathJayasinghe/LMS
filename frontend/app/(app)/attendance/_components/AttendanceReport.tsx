@@ -31,7 +31,7 @@ export function AttendanceReport({ classes, initialClassId = "", initialSessionI
   const [loading, setLoading] = useState(Boolean(known));
   const [error, setError] = useState<string | null>(null);
   // What is on screen, so a slow answer for a choice the user has left is dropped.
-  const current = useRef({ classId: known, sessionId: "" });
+  const current = useRef({ classId: known, sessionId: initialSessionId });
   const session = sessions.find((item) => item.id === sessionId) ?? null;
 
   const loadRoster = useCallback(async (id: string): Promise<void> => {
@@ -70,10 +70,11 @@ export function AttendanceReport({ classes, initialClassId = "", initialSessionI
     }
   }, [openSession]);
 
-  // A reload, a shared link or the browser's Back opens on what the address names.
+  // A reload, a shared link or the browser's Back opens on what the address names. Once only: each later pick also
+  // changes the address, and following that would load everything a second time.
   useEffect(() => {
-    if (current.current.classId) void openClass(current.current.classId, initialSessionId);
-  }, [openClass, initialSessionId]);
+    if (current.current.classId) void openClass(current.current.classId, current.current.sessionId);
+  }, [openClass]);
 
   const remember = (nextClass: string, nextSession: string): void => {
     const query = new URLSearchParams();
