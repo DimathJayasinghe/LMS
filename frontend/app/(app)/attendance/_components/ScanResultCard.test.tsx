@@ -42,7 +42,7 @@ describe("ScanResultCard", () => {
     show({ paidThisMonth: false, covered: "GRACE", warnings: ["FEE_IN_GRACE"] });
     expect(screen.getByText(/not paid yet.*grace until/i)).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveAttribute("data-tone", "warn");
-    expect(screen.getByRole("link", { name: "Collect payment" })).toHaveAttribute("href", "/payments");
+    expect(screen.getByRole("link", { name: "Collect payment" })).toHaveAttribute("href", "/payments/collect");
   });
 
   it("is red outside grace and offers to collect", () => {

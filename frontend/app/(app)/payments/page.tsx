@@ -9,13 +9,10 @@ import { AdminPayments } from "./_components/AdminPayments";
 import { api } from "@/lib/api-server";
 import { currentPaymentMonth } from "@/lib/payhere";
 import { searchTerm } from "@/lib/search";
-import { dayInTimezone, summarizeCash, type CashSummary } from "@/lib/cash";
 import type {
   ApiList,
   ApiSuccess,
-  CashList,
   Enrollment,
-  Institute,
   Payment,
   PaymentStatus,
   PaymentSummary,
@@ -78,9 +75,7 @@ export default async function PaymentsPage({
   const term = searchTerm(sp.search);
   if (term) query.set("search", term);
 
-  // The desk's own cash for today, for the strip above the collect form. A failure only hides the strip.
-  const today = dayInTimezone(timezone);
-  const [list, summary, cash, institutes] = await Promise.all([
+  const [list, summary] = await Promise.all([
     guard401(api
       .get<ApiList<Payment>>(`/payments?${query.toString()}`, { cookie }))
       .catch((error) => { unstable_rethrow(error); return ({ data: [] as Payment[], count: 0 }) as ApiList<Payment>; }),
@@ -88,31 +83,29 @@ export default async function PaymentsPage({
       .get<ApiSuccess<PaymentSummary>>(`/payments/summary?month=${month}`, { cookie }))
       .then((r) => r.data)
       .catch((error) => { unstable_rethrow(error); return null; }),
-    guard401(api
-      .get<CashList>(`/payments/cash?from=${today}&to=${today}&collectorId=${viewer.id}`, { cookie }))
-      .catch((error) => { unstable_rethrow(error); return null; }),
-    guard401(api
-      .get<ApiList<Institute>>("/institutes", { cookie }))
-      .then((r) => r.data)
-      .catch((error) => { unstable_rethrow(error); return [] as Institute[]; }),
   ]);
-  const todaysCash: CashSummary | null = cash?.tallyEnabled ? summarizeCash(cash.data) : null;
 
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Payments"
-        description={viewer.role === "SUPER_ADMIN" ? "Payment records, collection, and bulk upload." : "Payment records and collection."}
+        description="Payment records for one month."
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button asChild variant="outline">
+          // On a phone the main action takes a whole row and the others share the next one.
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <Button asChild variant="outline" className="flex-1 sm:flex-none">
               <Link href={`/payments/owing?month=${month}`}>Who owes</Link>
             </Button>
-            <Button asChild variant="outline">
+            <Button asChild variant="outline" className="flex-1 sm:flex-none">
               <Link href="/payments/cash">Cash</Link>
             </Button>
-            <Button asChild>
-              <a href="#collect-payment">Collect payment</a>
+            {viewer.role === "SUPER_ADMIN" && (
+              <Button asChild variant="outline" className="flex-1 sm:flex-none">
+                <Link href="/payments/bulk-upload">Bulk upload</Link>
+              </Button>
+            )}
+            <Button asChild className="order-first w-full sm:order-none sm:w-auto">
+              <Link href="/payments/collect">Collect payment</Link>
             </Button>
           </div>
         }
@@ -128,10 +121,6 @@ export default async function PaymentsPage({
         statuses={STATUSES}
         summary={summary}
         canOverride={viewer.role === "SUPER_ADMIN"}
-        canBulkUpload={viewer.role === "SUPER_ADMIN"}
-        timezone={timezone}
-        institutes={institutes.map((i) => ({ id: i.id, name: i.name }))}
-        todaysCash={todaysCash}
       />
     </div>
   );

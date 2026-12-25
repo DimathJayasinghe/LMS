@@ -3,14 +3,10 @@
 import { useRef, useState } from "react";
 import { NoMatches } from "@/components/custom/NoMatches";
 import { formatCurrency } from "@/lib/utils";
-import { BulkUpload } from "./BulkUpload";
-import { CollectPayment } from "./CollectPayment";
 import { PaymentOverrideForm } from "./PaymentOverrideForm";
 import { PaymentAdjustmentPanel } from "./PaymentAdjustmentPanel";
 import { PaymentFilters, paymentsHref } from "./PaymentFilters";
 import { PaymentsTable, type PaymentPanel } from "./PaymentsTable";
-import { TodaysCash } from "./TodaysCash";
-import type { CashSummary } from "@/lib/cash";
 import type { Payment, PaymentStatus, PaymentSummary } from "@/lib/types";
 import { Pager } from "@/components/custom/Pager";
 
@@ -26,13 +22,6 @@ interface Props {
   statuses: PaymentStatus[];
   summary: PaymentSummary | null;
   canOverride: boolean;
-  /** The owner-only bulk upload tool. Front desk collects one payment at a time. */
-  canBulkUpload?: boolean;
-  timezone: string;
-  /** Branches the desk can record cash against; empty hides the branch choice. */
-  institutes?: { id: string; name: string }[];
-  /** This user's cash today; null when the end-of-day count is off or could not be read. */
-  todaysCash?: CashSummary | null;
 }
 
 export function AdminPayments({
@@ -46,10 +35,6 @@ export function AdminPayments({
   statuses,
   summary,
   canOverride,
-  canBulkUpload = false,
-  timezone,
-  institutes = [],
-  todaysCash = null,
 }: Props) {
   const [open, setOpen] = useState<{ panel: PaymentPanel; payment: Payment; list: string } | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
@@ -118,15 +103,6 @@ export function AdminPayments({
       {total > 0 && (
         <Pager label="Payment pages" page={page} pages={totalPages} count={`${total} payment${total === 1 ? "" : "s"}`} href={(to) => paymentsHref(filters, to)} anchor="payment-list" />
       )}
-
-      {/* Collect at entrance */}
-      {todaysCash && <TodaysCash summary={todaysCash} />}
-      {/* The header's "Collect payment" jumps here; the margin clears the sticky top bar. */}
-      <div id="collect-payment" className="scroll-mt-20">
-        <CollectPayment timezone={timezone} institutes={institutes} />
-      </div>
-
-      {canBulkUpload && <BulkUpload />}
     </div>
   );
 }

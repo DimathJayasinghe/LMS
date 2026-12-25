@@ -171,13 +171,6 @@ export function CollectPayment({ timezone, institutes = [] }: { timezone: string
 
   return (
     <section className="space-y-4 rounded-2xl border border-border bg-card p-4 print:border-none">
-      <div className="print:hidden">
-        <h2 className="text-sm font-semibold text-foreground">Collect payment</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Find a student by name/index or scan their barcode.
-        </p>
-      </div>
-
       <CollectionBranch institutes={institutes} value={branchId} onChange={setBranchId} />
 
       <div className="print:hidden">
@@ -327,7 +320,7 @@ export function CollectPayment({ timezone, institutes = [] }: { timezone: string
                       />
                     </label>
 
-                    <Button onClick={submit} disabled={submitting || !amount}>
+                    <Button onClick={submit} disabled={submitting || !amount} className="w-full sm:w-auto">
                       {submitting && <Loader2 className="size-4 animate-spin" aria-hidden />}
                       Collect {amount ? formatCurrency(amount) : ""}
                     </Button>
@@ -355,9 +348,9 @@ export function CollectPayment({ timezone, institutes = [] }: { timezone: string
       {session.length > 0 && (
         <div className="space-y-2 border-t border-border pt-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Collected this session
-            </h3>
+            </h2>
             <Badge variant="outline" className="tabular-nums">
               {formatCurrency(String(sessionTotal))}
             </Badge>
