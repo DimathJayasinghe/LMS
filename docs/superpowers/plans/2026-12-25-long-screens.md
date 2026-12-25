@@ -31,9 +31,9 @@ Spec: `docs/superpowers/specs/2026-12-24-ux-usability-pass-design.md`, step 5.
 
 ## Pull request H: admin reports
 
-- [ ] The cards show the top five teachers and top five classes; `/admin/reports/teachers` and
+- [x] The cards show the top five teachers and top five classes; `/admin/reports/teachers` and
       `/admin/reports/classes` list all of them, 20 a page, keeping the month and filters.
-- [ ] Equal totals need a fixed tie-break in both queries, or paging repeats and drops rows.
+- [x] Equal totals need a fixed tie-break in both queries, or paging repeats and drops rows.
 
 ## Later
 

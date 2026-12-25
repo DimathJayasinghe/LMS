@@ -30,9 +30,11 @@ import {
   METHOD_OPACITY,
   METHOD_ORDER,
   compactLkr,
+  courseLabel,
   formatLkr,
   monthLabel,
   pct,
+  shortLabel,
   shortMonth,
 } from "@/lib/reports";
 
@@ -112,7 +114,7 @@ export function RevenueTrendChart({ trend }: { trend: FinancialReport["trend"] }
 // ── Per-course breakdown (horizontal) ────────────────────────────────────────
 
 export function CourseBreakdownChart({ byCourse }: { byCourse: FinancialReport["byCourse"] }) {
-  if (byCourse.length === 0) return <EmptyState label="No course revenue this month." />;
+  if (byCourse.length === 0) return <EmptyState label="No class revenue this month." />;
   const data = byCourse.map((c) => ({ ...c, value: Number(c.collected) }));
   const height = Math.max(180, data.length * 44 + 24);
 
@@ -136,6 +138,7 @@ export function CourseBreakdownChart({ byCourse }: { byCourse: FinancialReport["
           type="category"
           dataKey="name"
           width={112}
+          tickFormatter={(name: string) => shortLabel(name)}
           tickLine={false}
           axisLine={false}
           tick={AXIS_TICK}
@@ -147,7 +150,7 @@ export function CourseBreakdownChart({ byCourse }: { byCourse: FinancialReport["
             const d = payload[0].payload as (typeof data)[number];
             return (
               <TooltipShell
-                title={`${d.name} · ${d.year}`}
+                title={courseLabel(d.name, d.year)}
                 rows={[
                   ["Collected", formatLkr(d.collected)],
                   ["Payments", String(d.paidCount)],
@@ -183,7 +186,7 @@ export function MethodDonut({ byMethod }: { byMethod: FinancialReport["byMethod"
   const total = data.reduce((sum, d) => sum + d.value, 0);
 
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
+    <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
       <div className="relative h-[200px] w-[200px] shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
@@ -229,7 +232,7 @@ export function MethodDonut({ byMethod }: { byMethod: FinancialReport["byMethod"
       </div>
 
       {/* Legend — identity by label + value, not shade alone. */}
-      <ul className="w-full space-y-2 text-sm">
+      <ul className="min-w-[17rem] flex-1 space-y-2 text-sm">
         {data.map((d) => (
           <li key={d.method} className="flex items-center gap-3">
             <span
