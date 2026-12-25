@@ -8,6 +8,8 @@ import { api, ApiError } from "@/lib/api";
 import { MAX_EXAM_PDF_BYTES, examTypeLabel, safePdfName } from "@/lib/exam";
 import { McqBuilder, emptyQuestion, type BuilderQuestion } from "./McqBuilder";
 import type { ApiSuccess, Course, Exam, ExamPaperUploadResult, ExamType } from "@/lib/types";
+import { Picker } from "@/components/custom/Picker";
+import { classChoices } from "@/lib/picker";
 
 const TYPES: ExamType[] = ["MCQ", "WRITTEN", "HYBRID", "INCLASS"];
 const field =
@@ -167,12 +169,8 @@ export function ExamForm({ courses }: { courses: Course[] }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor="course" className="text-sm font-medium text-foreground">Course</label>
-          <select id="course" value={courseId} onChange={(e) => setCourseId(e.target.value)} className={field}>
-            {courses.length === 0 && <option value="">No courses available</option>}
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
+          <Picker id="course" label="Course" value={courseId} onValueChange={setCourseId} disabled={courses.length === 0}
+            placeholder={courses.length === 0 ? "No courses available" : "Choose a class"} options={classChoices(courses)} className={field} />
         </div>
         <div className="space-y-1.5">
           <label htmlFor="type" className="text-sm font-medium text-foreground">Type</label>

@@ -8,6 +8,8 @@ import { api, ApiError } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import { EnrollModePicker } from "./EnrollModePicker";
 import type { ApiList, ApiSuccess, Course, Enrollment, EnrollmentMode } from "@/lib/types";
+import { Picker } from "@/components/custom/Picker";
+import { classChoices } from "@/lib/picker";
 
 export type EnrollStudent = { id: string; name: string; indexNumber: number };
 export type EnrollCourse = { id: string; name: string; monthlyFee: string };
@@ -84,22 +86,11 @@ export function StaffEnrollDialog({ open, onOpenChange, student, course, onEnrol
 
           <div className="mt-4 space-y-4">
             {needsPicker && (
-              <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-muted-foreground">Class</span>
-                <select
-                  value={courseId}
-                  onChange={(e) => setCourseId(e.target.value)}
-                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="">Select a class…</option>
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.year ? ` · ${c.year}` : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="space-y-1.5">
+                <label htmlFor="enrol-class" className="block text-xs font-medium text-muted-foreground">Class</label>
+                <Picker id="enrol-class" label="Class" value={courseId} onValueChange={setCourseId} placeholder="Select a class…" options={classChoices(classes)}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" />
+              </div>
             )}
             {classesFailed && <p className="text-xs text-destructive">Couldn&apos;t load the classes. Close this and try again.</p>}
 

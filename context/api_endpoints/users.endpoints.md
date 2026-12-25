@@ -166,7 +166,8 @@ desk the desk view (name, index, role, and a student's phone and code).
 
 `GET /academic-staff` intentionally excludes email, phone, NIC, account status metadata, and other
 PII. SUPER_ADMIN uses it for subject/course ownership; an owning TEACHER may request only MARKER
-rows for exam assignment.
+rows for exam assignment. It returns up to 1000 names in name order, not paged: it fills searchable dropdowns, so a
+shorter list would hide people from the search.
 
 ## Endpoint Details
 

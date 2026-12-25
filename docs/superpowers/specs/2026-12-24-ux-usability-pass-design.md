@@ -48,6 +48,39 @@ takes a `search` parameter. A search with no result says so and offers a way bac
 Left out on purpose: "Who owes" (its export and reminders act on a month and class, so a search would show fewer people
 than a reminder reaches), and the long audit action list (step 3).
 
+## Step 3 in detail (2026-12-25)
+
+One component, `components/custom/Picker.tsx`: a button that looks like the dropdowns around it and opens a list with a
+search box.
+
+**Which dropdowns use it.** The rule: a list of records uses the picker; a fixed set of choices stays a native dropdown.
+
+- Picker: classes, sessions, teachers, subjects and audit actions.
+- Native: mode, day, status, role, reason and type; branches and months (few); one student's own enrolments.
+
+**Behaviour.**
+
+- The search box appears from 8 choices. On touch screens it is not focused by itself, so the keyboard does not cover
+  the list before the user asks for it.
+- Keys: arrows, Home, End, Enter, Escape and Tab. Typing on the closed button opens the list with that letter searched.
+- "All …" stays first and hides while searching.
+- The list scrolls to the highlighted choice, both on opening and with the arrow keys.
+- A form keeps working: the choice is sent under the same field name, a required field refuses to submit with a message,
+  and resetting the form resets the picker.
+- In the scanner, choosing a session moves focus to the code box, ready for the next scan.
+
+**Two faults fixed with it.** The teacher list stopped at 100 names, so a search would have missed anyone after that; the
+limit is now 1000. The audit action list was missing eleven actions the server records; they are added, grouped by area,
+and a test compares the two lists.
+
+**Approaches considered.**
+
+- One picker built on the Radix Popover already installed (chosen): no new dependency; we own the keyboard behaviour and
+  its tests.
+- A combobox library (Base UI, React Aria, Downshift or cmdk): less code of ours, but a new dependency, and the first two
+  are the full component kit this spec already rejected.
+- The browser's `datalist`: looks and behaves differently in each browser and cannot insist on a listed choice.
+
 ## Approaches considered
 - Shared parts first, then screen by screen (chosen): each fix lands everywhere and stays consistent.
 - Redesign one screen at a time: visible sooner, but repeats the same work and drifts.

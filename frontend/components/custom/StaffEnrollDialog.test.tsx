@@ -96,13 +96,13 @@ describe("StaffEnrollDialog with a fixed class", () => {
 describe("StaffEnrollDialog choosing a class", () => {
   it("lists only active classes and needs a choice before it can enrol", async () => {
     const { user } = setup();
-    const select = screen.getByLabelText(/^class$/i);
+    expect(screen.getByRole("button", { name: /enrol student/i })).toBeDisabled();
+    await user.click(screen.getByRole("combobox", { name: "Class" }));
     expect(await screen.findByRole("option", { name: /A\/L Physics/ })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /O\/L Maths/ })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Closed Chemistry/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /enrol student/i })).toBeDisabled();
 
-    await user.selectOptions(select, "c2");
+    await user.click(screen.getByRole("option", { name: /O\/L Maths/ }));
     expect(screen.getByText(/1,800/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /enrol student/i }));
     expect(mocks.post).toHaveBeenCalledWith("/enrollments", { userId: "u1", courseId: "c2", classType: "PHYSICAL" });

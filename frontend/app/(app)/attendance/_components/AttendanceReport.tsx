@@ -8,6 +8,8 @@ import { api } from "@/lib/api";
 import { SessionRosterPreview } from "./SessionRosterPreview";
 import { ZoomReconciliationPanel } from "./ZoomReconciliationPanel";
 import type { ApiList, AttendanceRecord, ClassSession, Course } from "@/lib/types";
+import { Picker } from "@/components/custom/Picker";
+import { classChoices } from "@/lib/picker";
 
 const inputClass =
   "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
@@ -103,18 +105,16 @@ export function AttendanceReport({ classes, initialClassId = "", initialSessionI
   return (
     <div className="space-y-6">
       <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2">
-        <label className="space-y-1.5"><span className="text-xs font-medium text-muted-foreground">Class</span>
-          <select value={classId} onChange={(event) => selectClass(event.target.value)} aria-label="Report class" className={`${inputClass} w-full`}>
-            <option value="">Select a class…</option>
-            {classes.map((course) => <option key={course.id} value={course.id}>{course.name}{course.year ? ` · ${course.year}` : ""}</option>)}
-          </select>
-        </label>
-        <label className="space-y-1.5"><span className="text-xs font-medium text-muted-foreground">Session</span>
-          <select value={sessionId} onChange={(event) => selectSession(event.target.value)} disabled={!classId || sessions.length === 0} aria-label="Report session" className={`${inputClass} w-full disabled:opacity-50`}>
-            <option value="">{loading ? "Loading…" : sessions.length === 0 ? "No sessions" : "Select a session…"}</option>
-            {sessions.map((item) => <option key={item.id} value={item.id}>{dateFmt.format(new Date(item.date))} · {item.title}</option>)}
-          </select>
-        </label>
+        <div className="space-y-1.5">
+          <label htmlFor="report-class" className="block text-xs font-medium text-muted-foreground">Class</label>
+          <Picker id="report-class" label="Report class" value={classId} onValueChange={selectClass} placeholder="Select a class…" options={classChoices(classes)} className={`${inputClass} w-full`} />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="report-session" className="block text-xs font-medium text-muted-foreground">Session</label>
+          <Picker id="report-session" label="Report session" value={sessionId} onValueChange={selectSession} disabled={!classId || sessions.length === 0}
+            placeholder={loading ? "Loading…" : sessions.length === 0 ? "No sessions" : "Select a session…"}
+            options={sessions.map((item) => ({ value: item.id, label: `${dateFmt.format(new Date(item.date))} · ${item.title}` }))} className={`${inputClass} w-full`} />
+        </div>
       </div>
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

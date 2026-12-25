@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { SessionAttendancePanel } from "./SessionAttendancePanel";
 import { ApiError } from "@/lib/api";
 import type { ClassSession, RosterList } from "@/lib/types";
+import { pick } from "@/test-utils/pick";
 
 const { get, post, refresh, replace } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace }) }));
@@ -17,7 +18,7 @@ const answer = (data: unknown[]) => ({ status: "success", data, count: data.leng
 
 const open = async () => {
   render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={roster} />);
-  await userEvent.selectOptions(screen.getByLabelText("Session"), "newer");
+  await pick(userEvent, "Session", /newer/);
 };
 
 describe("SessionAttendancePanel", () => {
@@ -27,9 +28,11 @@ describe("SessionAttendancePanel", () => {
     post.mockResolvedValue({ status: "success" });
   });
 
-  it("offers live sessions newest first and loads nothing until one is chosen", () => {
+  it("offers live sessions newest first and loads nothing until one is chosen", async () => {
     render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={roster} />);
-    expect(screen.getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["", "newer", "older"]);
+    expect(get).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("combobox", { name: "Session" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent?.split(" · ").at(-1))).toEqual(["newer", "older"]);
     expect(get).not.toHaveBeenCalled();
   });
 
@@ -63,7 +66,7 @@ describe("SessionAttendancePanel", () => {
     unmount();
     get.mockClear();
     render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={roster} initialSessionId="../users" />);
-    expect(screen.getByLabelText("Session")).toHaveValue("");
+    expect(screen.getByLabelText("Session")).toHaveTextContent("Choose a session");
     expect(get).not.toHaveBeenCalled();
   });
 
@@ -119,7 +122,7 @@ describe("SessionAttendancePanel with a search", () => {
   const found = { ...roster, count: 0, data: [] } as unknown as RosterList;
   const openWith = async (search: string) => {
     render(<SessionAttendancePanel classId="c1" sessions={sessions} roster={found} search={search} />);
-    await userEvent.selectOptions(screen.getByLabelText("Session"), "newer");
+    await pick(userEvent, "Session", /newer/);
   };
 
   beforeEach(() => {

@@ -26,6 +26,8 @@ import type {
   ScanWindowDetails,
   StudentLookupRow,
 } from "@/lib/types";
+import { Picker } from "@/components/custom/Picker";
+import { classChoices } from "@/lib/picker";
 
 interface Props {
   classes: Course[];
@@ -268,49 +270,18 @@ export function StaffScanner({ classes, institutes }: Props) {
           </label>
           {mode === "manual" ? (
             <>
-            <label className="space-y-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Class</span>
-              <select
-                value={classId}
-                onChange={(e) => selectClass(e.target.value)}
-                disabled={!instituteId}
-                aria-label="Select class"
-                className={`${inputClass} w-full disabled:opacity-50`}
-              >
-                <option value="">{instituteId ? "Select a class..." : "Pick an institute first"}</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                    {c.year ? ` · ${c.year}` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Session</span>
-              <select
-                value={sessionId}
-                onChange={(e) => selectSession(e.target.value)}
-                disabled={!classId || sessions.length === 0}
-                aria-label="Select session"
-                className={`${inputClass} w-full disabled:opacity-50`}
-              >
-                <option value="">
-                  {!classId
-                    ? "Pick a class first"
-                    : sessions.length === 0
-                      ? "No sessions"
-                      : "Select a session…"}
-                </option>
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {dayFmt.format(new Date(s.date))}
-                    {isToday(s.date) ? " · Today" : ""}
-                    {s.title ? ` · ${s.title}` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="space-y-1.5">
+              <label htmlFor="scan-class" className="block text-xs font-medium text-muted-foreground">Class</label>
+              <Picker id="scan-class" label="Select class" value={classId} onValueChange={selectClass} disabled={!instituteId}
+                placeholder={instituteId ? "Select a class..." : "Pick an institute first"} options={classChoices(classes)} className={`${inputClass} w-full`} />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="scan-session" className="block text-xs font-medium text-muted-foreground">Session</label>
+              <Picker id="scan-session" label="Select session" value={sessionId} onValueChange={selectSession} disabled={!classId || sessions.length === 0}
+                placeholder={!classId ? "Pick a class first" : sessions.length === 0 ? "No sessions" : "Select a session…"}
+                options={sessions.map((s) => ({ value: s.id, label: `${dayFmt.format(new Date(s.date))}${isToday(s.date) ? " · Today" : ""}${s.title ? ` · ${s.title}` : ""}` }))}
+                focusAfterPick={scanInputRef} className={`${inputClass} w-full`} />
+            </div>
             </>
           ) : (
             <p className="text-xs text-muted-foreground sm:pb-2">The student&apos;s own class at this institute is found automatically.</p>

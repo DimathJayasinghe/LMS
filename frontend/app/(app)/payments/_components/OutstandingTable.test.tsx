@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { OutstandingTable } from "./OutstandingTable";
 import { ApiError } from "@/lib/api";
 import type { OutstandingRow } from "@/lib/types";
+import { pick } from "@/test-utils/pick";
 
 const { post, push, refresh } = vi.hoisted(() => ({ post: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 
@@ -79,7 +80,7 @@ describe("filters", () => {
 
   it("choosing a course reloads the list keeping the month", async () => {
     const user = setup();
-    await user.selectOptions(screen.getByLabelText("Course"), "c2");
+    await pick(user, "Course", /Chemistry/);
     expect(push).toHaveBeenLastCalledWith("/payments/owing?month=2026-11&courseId=c2");
   });
 });

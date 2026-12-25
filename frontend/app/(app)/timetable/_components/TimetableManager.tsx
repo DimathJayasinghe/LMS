@@ -6,6 +6,8 @@ import { CalendarPlus, Loader2, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import type { ApiSuccess, Course, Institute, TimetableSlot } from "@/lib/types";
+import { Picker } from "@/components/custom/Picker";
+import { classChoices } from "@/lib/picker";
 
 interface PreviewRow {
   timetableSlotId: string;
@@ -138,12 +140,10 @@ export function TimetableManager({
       </div>
 
       <form className="grid gap-3 md:grid-cols-3" onSubmit={createSlot}>
-        <label className="text-sm">Class
-          <select name="courseId" required className={field} defaultValue="">
-            <option value="" disabled>Select a class</option>
-            {courses.map((course) => <option key={course.id} value={course.id}>{course.name} ({course.year})</option>)}
-          </select>
-        </label>
+        <div className="text-sm">
+          <label htmlFor="slot-course">Class</label>
+          <Picker id="slot-course" label="Class" name="courseId" required placeholder="Select a class" options={classChoices(courses)} className={field} />
+        </div>
         <label className="text-sm">Optional title<input name="title" maxLength={200} className={field} /></label>
         <label className="text-sm">Day
           <select name="dayOfWeek" className={field} defaultValue="1">

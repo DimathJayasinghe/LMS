@@ -12,6 +12,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import { ApiError } from "@/lib/api";
+import { pick } from "@/test-utils/pick";
 
 const groups: OrphanedClassGroup[] = [
   { teacher: { id: "t1", name: "Ms Perera", role: "TEACHER", deactivated: true }, courses: [{ id: "c1", name: "Physics", year: 2026 }, { id: "c2", name: "Chemistry", year: 2026 }] },
@@ -37,14 +38,14 @@ describe("OrphanedClassesCard", () => {
   it("will not hand over before a teacher is chosen, and never offers the leaver", async () => {
     render(<OrphanedClassesCard groups={groups} teachers={teachers} />);
     expect(screen.getByRole("button", { name: "Hand over the classes of Ms Perera" })).toBeDisabled();
-    const options = Array.from((screen.getByLabelText("New teacher for the classes of Ms Perera") as HTMLSelectElement).options).map((option) => option.text);
-    expect(options).toEqual(["Select a teacher", "Saman"]);
+    await userEvent.click(screen.getByRole("combobox", { name: "New teacher for the classes of Ms Perera" }));
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Saman"]);
   });
 
   it("hands every class of the leaver to the chosen teacher, with an idempotency key, then refreshes", async () => {
     const ui = userEvent.setup();
     render(<OrphanedClassesCard groups={groups} teachers={teachers} />);
-    await ui.selectOptions(screen.getByLabelText("New teacher for the classes of Ms Perera"), "t2");
+    await pick(ui, "New teacher for the classes of Ms Perera", "Saman");
     await ui.click(screen.getByRole("button", { name: "Hand over the classes of Ms Perera" }));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith("/users/t1/handover", { handoverAllTo: "t2" }, expect.objectContaining({ headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }) })));
@@ -55,7 +56,7 @@ describe("OrphanedClassesCard", () => {
     post.mockRejectedValue(new ApiError(409, "clash", "HANDOVER_SLOT_CONFLICT", undefined, undefined, { conflicts: [{ toTeacherId: "t2", courseId: "c1", courseName: "Physics", dayOfWeek: 1, startTime: "16:00", durationMinutes: 60, clashesWith: { courseName: "Maths", startTime: "16:30", durationMinutes: 60 } }] }));
     const ui = userEvent.setup();
     render(<OrphanedClassesCard groups={groups} teachers={teachers} />);
-    await ui.selectOptions(screen.getByLabelText("New teacher for the classes of Ms Perera"), "t2");
+    await pick(ui, "New teacher for the classes of Ms Perera", "Saman");
     await ui.click(screen.getByRole("button", { name: "Hand over the classes of Ms Perera" }));
 
     expect(await screen.findByText("Physics, Monday 16:00, overlaps Maths at 16:30")).toBeInTheDocument();
@@ -66,7 +67,7 @@ describe("OrphanedClassesCard", () => {
     post.mockRejectedValue(new ApiError(400, "Choose active teachers of this organization, other than the one leaving.", "INVALID_HANDOVER_TARGET"));
     const ui = userEvent.setup();
     render(<OrphanedClassesCard groups={groups} teachers={teachers} />);
-    await ui.selectOptions(screen.getByLabelText("New teacher for the classes of Ms Perera"), "t2");
+    await pick(ui, "New teacher for the classes of Ms Perera", "Saman");
     await ui.click(screen.getByRole("button", { name: "Hand over the classes of Ms Perera" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Choose active teachers of this organization");

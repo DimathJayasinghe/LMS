@@ -16,7 +16,9 @@ const {
 	resolveStudentByCode,
 	retireScanCode,
 	queryRaw,
+	findMany,
 } = vi.hoisted(() => ({
+	findMany: vi.fn(),
 	findUnique: vi.fn(),
 	update: vi.fn(),
 	instituteFindUnique: vi.fn(),
@@ -42,7 +44,7 @@ const txClient = {
 
 vi.mock('@/config/database', () => ({
 	prisma: {
-		user: { findUnique, update },
+		user: { findUnique, update, findMany },
 		institute: { findUnique: instituteFindUnique },
 		studentBarcode: { findUnique: studentBarcodeFindUnique, create: studentBarcodeCreate },
 		$transaction: transaction,
@@ -356,3 +358,17 @@ describe('resolveStudentByBarcode', () => {
 });
 
 
+
+describe('listAcademicStaff', () => {
+	beforeEach(() => {
+		findMany.mockReset().mockResolvedValue([]);
+	});
+
+	it('returns enough names for a searchable list, not only the first hundred', async () => {
+		const { listAcademicStaff } = await import('@/services/user.service');
+
+		await listAcademicStaff({ role: Role.TEACHER }, Role.SUPER_ADMIN);
+
+		expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 1000, orderBy: { name: 'asc' } }));
+	});
+});

@@ -52,6 +52,9 @@ beforeEach(() => {
   get.mockReset();
 });
 
+/** What the report's filter form would send under one name. */
+const filterSent = (name: string) => new FormData(screen.getByRole("button", { name: "Apply filters" }).closest("form")!).get(name);
+
 describe("report summary", () => {
   it("shows five of each and links to the full lists with the same filters", async () => {
     serve("SUPER_ADMIN", 7);
@@ -107,7 +110,7 @@ describe("full lists", () => {
     render(await ReportsPage(params({ month: "2026-08", teacherId: unlisted })));
 
     expect(asked()).toContain(`/payments/reports?month=2026-08&teacherId=${unlisted}`);
-    expect(screen.getByLabelText("Teacher")).toHaveValue(unlisted);
+    expect(filterSent("teacherId")).toBe(unlisted);
     expect(hrefOf(/view all teachers/i)).toBe(`/admin/reports/teachers?month=2026-08&teacherId=${unlisted}`);
   });
 

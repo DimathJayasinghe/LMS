@@ -72,6 +72,6 @@ describe("CourseForm teacher creation", () => {
     );
 
     expect(screen.getByRole("button", { name: "Create class" })).toBeDisabled();
-    expect(screen.getByRole("option", { name: "No assigned subjects" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Subject" })).toHaveTextContent("No assigned subjects");
   });
 });
