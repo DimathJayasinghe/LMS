@@ -182,7 +182,8 @@ their own classes; super admins may inspect institution, teacher, or class total
   > `trend` is always exactly **12 entries**, oldest→newest, ending at `month`, zero-filled where a
   > month has no `SUCCESS` payments. `trend`/`byCourse`/`byTeacher`/`byMethod` subtract completed partial refunds
   > from `SUCCESS` payments for `month`
-  > (byCourse sorted by collected desc). `outstanding` counts the same enrolments as `GET /outstanding`
+  > `byCourse` and `byTeacher` are sorted by collected, highest first; equal totals are ordered by name, then id,
+  > so the web app can page them without repeating or dropping a row. `outstanding` counts the same enrolments as `GET /outstanding`
   > (section 4d: active, active course, student not deactivated, enrolled in or before `month`, no `SUCCESS`
   > payment for `month`) and sums their month fee as `expected`; for a teacher it covers their own courses. All money values are
   > decimal strings (`"N.NN"`). Route is registered **before** `GET /:id` so `reports` isn't parsed

@@ -390,6 +390,15 @@ describe('financial report default month', () => {
 		expect(report.month).toBe('2026-07');
 		expect(getCurrentPaymentMonth).toHaveBeenCalledWith(expect.any(Date), 'Pacific/Auckland');
 	});
+	it('orders equal totals the same way every time, so paging the lists cannot repeat or drop a row', async () => {
+		userFindUnique.mockResolvedValue({ organizationId: 'org', organization: { timezone: 'Asia/Colombo' } });
+		paymentGroupBy.mockResolvedValue([]);
+		queryRaw.mockResolvedValue([]);
+		await getFinancialReport('2026-07', {}, { userId: 'owner', role: Role.SUPER_ADMIN });
+		const statements = queryRaw.mock.calls.map(([strings]) => (strings as readonly string[]).join('?'));
+		expect(statements[0]).toMatch(/ORDER BY total DESC, c\.name, c\.id/);
+		expect(statements[1]).toMatch(/ORDER BY total DESC, u\.name, u\.id/);
+	});
 	it('rejects a non-owner before looking up an organization', async () => {
 		await expect(getFinancialReport(undefined, {}, { userId: 'student', role: Role.STUDENT })).rejects.toMatchObject({ statusCode: 403 });
 		expect(userFindUnique).not.toHaveBeenCalled();

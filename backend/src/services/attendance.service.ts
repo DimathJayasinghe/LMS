@@ -277,6 +277,9 @@ export const getAttendanceBySession = async (
   });
 };
 
+// Check-ins can share a timestamp, so paged lists break the tie by id.
+const NEWEST_FIRST: Prisma.AttendanceOrderByWithRelationInput[] = [{ scannedAt: 'desc' }, { id: 'desc' }];
+
 // ─── Get Attendance for All Sessions in a Course ─────────────
 
 export const getAttendanceByCourse = async (
@@ -297,7 +300,7 @@ export const getAttendanceByCourse = async (
     prisma.attendance.findMany({
       where,
       select: attendanceWithRelationsSelect,
-      orderBy: { scannedAt: 'desc' },
+      orderBy: NEWEST_FIRST,
       skip: (query.page - 1) * query.limit,
       take: query.limit,
     }),
@@ -349,7 +352,7 @@ export const getStudentAttendance = async (
     prisma.attendance.findMany({
       where,
       select: attendanceStudentViewSelect,
-      orderBy: { scannedAt: 'desc' },
+      orderBy: NEWEST_FIRST,
       skip: (query.page - 1) * query.limit,
       take: query.limit,
     }),

@@ -12,12 +12,17 @@ export function formatLkr(value: string | number): string {
   return `Rs ${safe.toLocaleString("en-LK")}`;
 }
 
-/** Compact money for axis ticks: 39500 → "40k", 1200000 → "1.2M", 0 → "0". */
+/** Compact money for axis ticks and bar labels: 39500 → "39.5k", 1200000 → "1.2M", 0 → "0". */
 export function compactLkr(value: number): string {
   const n = Number.isFinite(value) ? value : 0;
-  if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
+  if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${+(n / 1_000).toFixed(1)}k`;
   return String(Math.round(n));
+}
+
+/** A chart axis has a fixed width, so a long name is cut there; the tooltip and the tables keep it whole. */
+export function shortLabel(name: string, max = 24): string {
+  return name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name;
 }
 
 /** Compact axis label: "2026-07" → "Jul". */
@@ -31,6 +36,11 @@ export function monthLabel(ym: string): string {
   const [y, m] = ym.split("-").map(Number);
   const name = MONTHS_LONG[(m ?? 0) - 1];
   return name ? `${name} ${y}` : ym;
+}
+
+/** A class as the reports name it: the year only when it has one. */
+export function courseLabel(name: string, year: number | null | undefined): string {
+  return year ? `${name} · ${year}` : name;
 }
 
 /** Whole-number percent of a total; 0 when the total is 0. */

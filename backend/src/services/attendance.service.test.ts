@@ -308,6 +308,23 @@ describe('getAttendanceByCourse — teacher-scoped access', () => {
 });
 
 
+describe('paged attendance lists - stable order', () => {
+	// check-ins can share a timestamp; without a second key a row can appear on two pages and another on none
+	const stable = [{ scannedAt: 'desc' }, { id: 'desc' }];
+
+	it('breaks ties by id in a student history', async () => {
+		userFindUnique.mockResolvedValue({ id: 'student-1', role: Role.STUDENT, deletedAt: null });
+		await getStudentAttendance('student-1', SUPER_ADMIN, { page: 2, limit: 20 });
+		expect(attendanceFindMany.mock.calls.at(-1)![0].orderBy).toEqual(stable);
+	});
+
+	it('breaks ties by id in a course list', async () => {
+		courseFindUnique.mockResolvedValue({ id: 'course-1', teacherId: 'teacher-1', deletedAt: null });
+		await getAttendanceByCourse('course-1', { page: 2, limit: 20 }, SUPER_ADMIN);
+		expect(attendanceFindMany.mock.calls.at(-1)![0].orderBy).toEqual(stable);
+	});
+});
+
 describe('getStudentAttendance - role and target scoping', () => {
 	const query = { page: 1, limit: 20 };
 	const MARKER = { userId: 'marker-1', role: Role.MARKER };

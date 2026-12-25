@@ -545,7 +545,7 @@ export const getFinancialReport = async (
 			WHERE p.status = 'SUCCESS' AND p."paymentMonth" = ${month}
 			${sqlScope}
 			GROUP BY c.id, c.name, c.year
-			ORDER BY total DESC
+			ORDER BY total DESC, c.name, c.id
 		`,
 		prisma.$queryRaw<Array<{ id: string; name: string; total: unknown; cnt: bigint }>>`
 			SELECT u.id, u.name, SUM(p.amount - p."refundedAmount") AS total, COUNT(*) AS cnt
@@ -556,7 +556,7 @@ export const getFinancialReport = async (
 			WHERE p.status = 'SUCCESS' AND p."paymentMonth" = ${month}
 			${sqlScope}
 			GROUP BY u.id, u.name
-			ORDER BY total DESC
+			ORDER BY total DESC, u.name, u.id
 		`,
 		prisma.payment.groupBy({
 			by: ['method'],

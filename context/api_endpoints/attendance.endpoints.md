@@ -459,7 +459,7 @@ Get paginated attendance history across all sessions in a specific course.
 
 ### GET `/student/:userId`
 
-Get a student's attendance history, newest first. Who sees what:
+Get a student's attendance history, newest first (equal check-in times by id, so pages stay stable). Who sees what:
 
 - `SUPER_ADMIN` and `ADMIN`: any student, including a deactivated one.
 - `TEACHER`: only rows from sessions of courses they teach (other courses' rows are omitted, not refused).

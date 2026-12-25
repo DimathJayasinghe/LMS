@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { formatLkr, compactLkr, shortMonth, monthLabel, pct, METHOD_ORDER, METHOD_OPACITY } from "./reports";
+import { formatLkr, compactLkr, courseLabel, shortLabel, shortMonth, monthLabel, pct, METHOD_ORDER, METHOD_OPACITY } from "./reports";
+
+describe("courseLabel", () => {
+  it("adds the year only when the class has one", () => {
+    expect(courseLabel("Physics", 2027)).toBe("Physics · 2027");
+    expect(courseLabel("Physics", null)).toBe("Physics");
+  });
+});
 
 describe("formatLkr", () => {
   it("renders whole rupees with thousands separators", () => {
@@ -16,10 +23,29 @@ describe("formatLkr", () => {
 
 describe("compactLkr", () => {
   it("abbreviates thousands and millions", () => {
-    expect(compactLkr(39500)).toBe("40k");
+    expect(compactLkr(39500)).toBe("39.5k");
+    expect(compactLkr(40000)).toBe("40k");
     expect(compactLkr(1_200_000)).toBe("1.2M");
     expect(compactLkr(500)).toBe("500");
     expect(compactLkr(0)).toBe("0");
+  });
+});
+
+describe("compactLkr between round thousands", () => {
+  it("never rounds an axis step or a total to a different number of thousands", () => {
+    expect(compactLkr(2500)).toBe("2.5k");
+    expect(compactLkr(7500)).toBe("7.5k");
+    expect(compactLkr(9500)).toBe("9.5k");
+    expect(compactLkr(1_050_000)).toBe("1.05M");
+  });
+});
+
+describe("shortLabel", () => {
+  it("cuts a long chart label and leaves a short one alone", () => {
+    expect(shortLabel("Class 05")).toBe("Class 05");
+    expect(shortLabel("Advanced Level Combined Mathematics Revision")).toBe("Advanced Level Combined…");
+    expect(shortLabel("x".repeat(24))).toBe("x".repeat(24));
+    expect(shortLabel("x".repeat(25))).toBe(`${"x".repeat(23)}…`);
   });
 });
 
