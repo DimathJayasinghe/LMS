@@ -1,9 +1,13 @@
 import { Badge } from "@/components/ui/badge";
+import { ViewAll } from "@/components/custom/ViewAll";
 import { VoidAttendanceButton } from "@/components/custom/VoidAttendanceButton";
-import { attendanceSourceLabel } from "@/lib/attendance";
+import { attendanceSourceLabel, newestCheckInsFirst } from "@/lib/attendance";
 import type { AttendanceRecord } from "@/lib/types";
 
 const timeFmt = new Intl.DateTimeFormat("en-LK", { timeStyle: "short", timeZone: "Asia/Colombo" });
+
+/** A door list needs the latest arrivals; the rest are one tap away. */
+const SHOWN = 20;
 
 /** One scan this device has taken, shown in auto mode where no single session is open on screen. */
 export interface RecentScan {
@@ -22,9 +26,12 @@ interface Props {
   roster: AttendanceRecord[];
   recent: RecentScan[];
   onVoided: (attendanceId: string) => void;
+  /** The class and session on screen in manual mode, for the link to the whole list. */
+  classId?: string;
+  sessionId?: string;
 }
 
-export function ScanRosterPanel({ sessionPicked, ready, roster, recent, onVoided }: Props) {
+export function ScanRosterPanel({ sessionPicked, ready, roster, recent, onVoided, classId, sessionId }: Props) {
   const count = sessionPicked ? roster.length : recent.length;
   return (
     <div className="rounded-2xl border border-border bg-card p-4">
@@ -40,7 +47,7 @@ export function ScanRosterPanel({ sessionPicked, ready, roster, recent, onVoided
         <p className="py-8 text-center text-sm text-muted-foreground">{sessionPicked ? "No check-ins yet." : "No scans yet."}</p>
       ) : sessionPicked ? (
         <ul className="space-y-2">
-          {roster.map((r) => (
+          {newestCheckInsFirst(roster).slice(0, SHOWN).map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-foreground">{r.user?.name ?? "Student"}</p>
@@ -73,6 +80,10 @@ export function ScanRosterPanel({ sessionPicked, ready, roster, recent, onVoided
             </li>
           ))}
         </ul>
+      )}
+      {/* A new tab, so the desk keeps the class and session it is scanning into. */}
+      {sessionPicked && ready && roster.length > SHOWN && (
+        <ViewAll href={`/classes/${classId}/attendance?session=${sessionId}`} newTab>View all check-ins ({roster.length})</ViewAll>
       )}
     </div>
   );

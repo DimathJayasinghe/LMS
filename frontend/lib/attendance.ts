@@ -1,4 +1,4 @@
-import type { AttendanceSource } from "./types";
+import type { AttendanceRecord, AttendanceSource } from "./types";
 
 /** Human label for an attendance source (badge text). */
 export function attendanceSourceLabel(source: AttendanceSource): string {
@@ -16,4 +16,9 @@ export function attendanceSourceLabel(source: AttendanceSource): string {
     default:
       return source;
   }
+}
+
+/** The list endpoints answer oldest first; anything that shows only part of a list needs the latest. */
+export function newestCheckInsFirst(records: AttendanceRecord[]): AttendanceRecord[] {
+  return [...records].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
 }
