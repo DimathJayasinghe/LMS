@@ -171,3 +171,6 @@ student who is standing in front of them.
 
 **Not covered.** A refused scan ("collect payment first") returns no student, so it has no link. Adding one needs the
 refusal to carry the student id.
+
+The collecting branch is not filled in either: the clerk still picks it once per device. Wave 1b Task 13 adds a home
+branch for each user, and its acceptance check is that the collect screen opened from a scan starts on that branch.
