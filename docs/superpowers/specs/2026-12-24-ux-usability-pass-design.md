@@ -153,3 +153,24 @@ its own page with a back button; keep the whole product consistent. The owner le
 - **Payments:** collecting and bulk upload get their own pages.
 - **Attendance:** the checked-in people who are not on the current page of students go in a closed section, so they do not
   repeat in full on every page. The default `roster.pageSize` goes from 100 to 20 (owner decision, doc 19).
+
+## Follow-up: "Collect payment" after a scan opens with the student selected (2026-12-30)
+
+**Problem.** The scan result's "Collect payment" link opens an empty collect screen, so the clerk searches again for the
+student who is standing in front of them.
+
+**Design.**
+
+- The link carries two opaque ids: `/payments/collect?student=<id>&course=<session course id>`. No name, index number
+  or card code goes in the address.
+- The collect page reads the student's active enrollments on the server, and the payments of the matching enrollment.
+  The form starts with the student, class, current month and fee filled in. The clerk still presses Collect.
+- If the ids are malformed, the student cannot be read, or they have no active class, the normal search shows with a
+  short note. If the class does not match or its payments cannot be read, only the student is selected.
+- "Change" returns to search and drops the ids from the address, so a reload does not bring the old student back.
+
+**Not covered.** A refused scan ("collect payment first") returns no student, so it has no link. Adding one needs the
+refusal to carry the student id.
+
+The collecting branch is not filled in either: the clerk still picks it once per device. Wave 1b Task 13 adds a home
+branch for each user, and its acceptance check is that the collect screen opened from a scan starts on that branch.

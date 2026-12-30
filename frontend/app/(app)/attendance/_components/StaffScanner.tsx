@@ -68,7 +68,7 @@ export function StaffScanner({ classes, institutes }: Props) {
   const [scanValue, setScanValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ tone: Tone; msg: string; alert?: boolean } | null>(null);
-  const [scanContext, setScanContext] = useState<ScanContext | null>(null);
+  const [scanContext, setScanContext] = useState<(ScanContext & { studentId: string }) | null>(null);
 
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -192,7 +192,7 @@ export function StaffScanner({ classes, institutes }: Props) {
       });
       if (res.data.classSessionId === sessionId) addToRoster(res.data);
       noteRecent(res.data);
-      setScanContext(res.data.context);
+      setScanContext({ ...res.data.context, studentId: res.data.userId });
       setResult(scanOutcomeResult(res.data));
     } catch (e) {
       setScanContext(null);
@@ -367,7 +367,7 @@ export function StaffScanner({ classes, institutes }: Props) {
             />
           )}
 
-          {scanContext && <ScanResultCard context={scanContext} classId={mode === "manual" ? classId : undefined} />}
+          {scanContext && <ScanResultCard context={scanContext} studentId={scanContext.studentId} classId={mode === "manual" ? classId : undefined} />}
 
           {cameraOn && (
             <div className="mt-3">

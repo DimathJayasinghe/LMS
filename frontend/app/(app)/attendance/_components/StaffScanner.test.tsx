@@ -231,6 +231,17 @@ describe("StaffScanner — wedge scan", () => {
     expect(screen.queryByText(/2026-11 fee is not paid/)).not.toBeInTheDocument();
   });
 
+  it("links Collect payment to the student who was just scanned", async () => {
+    post.mockResolvedValue(scanned("a1", "u7", "Nimal", 42, { paidThisMonth: false, covered: "UNPAID", warnings: ["FEE_UNPAID"] }));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await pickSession(user);
+
+    await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
+
+    expect(await screen.findByRole("link", { name: "Collect payment" })).toHaveAttribute("href", "/payments/collect?student=u7&course=c1");
+  });
+
   it("puts the cursor in the code box once a session is chosen, ready to scan", async () => {
     const user = userEvent.setup();
     render(<StaffScanner classes={classes} institutes={institutes} />);

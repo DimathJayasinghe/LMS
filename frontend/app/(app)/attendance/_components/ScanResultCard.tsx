@@ -13,7 +13,7 @@ const TONE_CLASS: Record<Tone, string> = {
 const ALERTS: ScanWarning[] = ["NOT_ENROLLED", "FEE_UNPAID"];
 
 /** The face and the state of the student just scanned, so the clerk can act before the next one steps up. */
-export function ScanResultCard({ context, classId }: { context: ScanContext; classId?: string }) {
+export function ScanResultCard({ context, studentId, classId }: { context: ScanContext; studentId: string; classId?: string }) {
   const { student, warnings, month, graceUntil } = context;
   // In auto mode no class was picked on screen: the class the scan was credited to is the one to enrol in.
   const enrolHref = `/classes/${classId || context.session.courseId}`;
@@ -49,7 +49,7 @@ export function ScanResultCard({ context, classId }: { context: ScanContext; cla
         {warnings.includes("FEE_IN_GRACE") && <p className="font-medium">{month} fee not paid yet. In grace until {graceDate}.</p>}
         {warnings.includes("FEE_UNPAID") && <p className="font-medium">{month} fee is not paid.</p>}
         {context.paidThisMonth && <p className="font-medium">Paid for {month}</p>}
-        {owes && <Link href="/payments/collect" className="inline-block font-medium underline">Collect payment</Link>}
+        {owes && <Link href={`/payments/collect?student=${studentId}&course=${context.session.courseId}`} className="inline-block font-medium underline">Collect payment</Link>}
       </div>
     </div>
   );
