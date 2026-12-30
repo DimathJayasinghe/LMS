@@ -14,7 +14,7 @@ const base: ScanContext = {
   session: { id: "s1", title: "Mechanics 1", courseName: "A/L Physics", courseId: "c1" },
   student: { name: "Nimal Perera", indexNumber: 42, profileImage: "https://cdn.example/nimal.jpg" },
 };
-const show = (patch: Partial<ScanContext> = {}) => render(<ScanResultCard classId="c1" context={{ ...base, ...patch }} />);
+const show = (patch: Partial<ScanContext> = {}) => render(<ScanResultCard studentId="u1" classId="c1" context={{ ...base, ...patch }} />);
 
 describe("ScanResultCard", () => {
   it("shows the student large enough to compare with the face at the door", () => {
@@ -42,7 +42,7 @@ describe("ScanResultCard", () => {
     show({ paidThisMonth: false, covered: "GRACE", warnings: ["FEE_IN_GRACE"] });
     expect(screen.getByText(/not paid yet.*grace until/i)).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveAttribute("data-tone", "warn");
-    expect(screen.getByRole("link", { name: "Collect payment" })).toHaveAttribute("href", "/payments/collect");
+    expect(screen.getByRole("link", { name: "Collect payment" })).toHaveAttribute("href", "/payments/collect?student=u1&course=c1");
   });
 
   it("is red outside grace and offers to collect", () => {
@@ -78,7 +78,12 @@ describe("ScanResultCard", () => {
   });
 
   it("links Enrol to the class the scan was credited to when no class was picked on screen (auto mode)", () => {
-    render(<ScanResultCard context={{ ...base, enrollmentState: "NOT_ENROLLED", warnings: ["NOT_ENROLLED"], session: { ...base.session, courseId: "c9" } }} />);
+    render(<ScanResultCard studentId="u1" context={{ ...base, enrollmentState: "NOT_ENROLLED", warnings: ["NOT_ENROLLED"], session: { ...base.session, courseId: "c9" } }} />);
     expect(screen.getByRole("link", { name: "Enrol" })).toHaveAttribute("href", "/classes/c9");
+  });
+
+  it("sends the desk to collect for this student and the class the scan was credited to, also in auto mode", () => {
+    render(<ScanResultCard studentId="u7" context={{ ...base, paidThisMonth: false, covered: "UNPAID", warnings: ["FEE_UNPAID"], session: { ...base.session, courseId: "c9" } }} />);
+    expect(screen.getByRole("link", { name: "Collect payment" })).toHaveAttribute("href", "/payments/collect?student=u7&course=c9");
   });
 });

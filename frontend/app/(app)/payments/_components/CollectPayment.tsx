@@ -12,6 +12,7 @@ import { currentPaymentMonth } from "@/lib/payhere";
 import { useStudentLookup } from "@/lib/student-lookup";
 import { CollectionBranch, useRememberedBranch } from "./CollectionBranch";
 import { StaffEnrollDialog } from "@/components/custom/StaffEnrollDialog";
+import type { Preselected } from "../_lib/load-preselected";
 import { formatCurrency } from "@/lib/utils";
 import type { ApiList, ApiSuccess, Enrollment, Payment, ResolvedBarcodeStudent } from "@/lib/types";
 
@@ -37,7 +38,14 @@ function monthsFrom(startMonth: string, endMonth: string): string[] {
   return months;
 }
 
-export function CollectPayment({ timezone, institutes = [] }: { timezone: string; institutes?: { id: string; name: string }[] }) {
+interface Props {
+  timezone: string;
+  institutes?: { id: string; name: string }[];
+  /** Read once: a later refresh must not throw away what the clerk has done since. */
+  initial?: Preselected | null;
+}
+
+export function CollectPayment({ timezone, institutes = [], initial }: Props) {
   const router = useRouter();
   const [branchId, setBranchId] = useRememberedBranch(institutes);
 
@@ -46,18 +54,20 @@ export function CollectPayment({ timezone, institutes = [] }: { timezone: string
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
 
-  const [student, setStudent] = useState<SelectedStudent | null>(null);
+  const [student, setStudent] = useState<SelectedStudent | null>(initial?.student ?? null);
   const [instituteId, setInstituteId] = useState<string | null>(null);
   const [matchedBarcode, setMatchedBarcode] = useState<string | null>(null);
   const [enrolOpen, setEnrolOpen] = useState(false);
 
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [enrollmentId, setEnrollmentId] = useState("");
+  const [enrollments, setEnrollments] = useState<Enrollment[]>(initial?.enrollments ?? []);
+  const [enrollmentId, setEnrollmentId] = useState(initial?.enrollmentId ?? "");
 
-  const [history, setHistory] = useState<Payment[]>([]);
+  const [history, setHistory] = useState<Payment[]>(initial?.history ?? []);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState("");
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(
+    () => initial?.enrollments.find((enrollment) => enrollment.id === initial.enrollmentId)?.course.monthlyFee ?? "",
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -252,7 +262,15 @@ export function CollectPayment({ timezone, institutes = [] }: { timezone: string
                 <p className="text-sm font-medium text-foreground">{student.name}</p>
                 <p className="text-xs text-muted-foreground">#{student.indexNumber}</p>
               </div>
-              <Button size="sm" variant="ghost" onClick={() => setStudent(null)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setStudent(null);
+                  // A reload must not bring back the student the clerk moved away from.
+                  if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+                }}
+              >
                 Change
               </Button>
             </div>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { ApiError } from "@/lib/api";
 import CollectPage from "./page";
 
@@ -14,7 +14,20 @@ const answer = (over: { role?: string; cash?: () => Promise<unknown>; branches?:
     if (path.startsWith("/payments/cash")) return over.cash ? over.cash() : Promise.resolve({ data: [], tallyEnabled: true });
     return over.branches ? over.branches() : Promise.resolve({ status: "success", data: [], count: 0 });
   });
-const show = async () => render(await CollectPage());
+const page = (params: Record<string, string> = {}) => CollectPage({ searchParams: Promise.resolve(params) });
+const show = async (params?: Record<string, string>) => render(await page(params));
+
+const STUDENT = "00000000-0000-4000-8000-000000000d01";
+/** The student the scan named, with one class. */
+const scanned = () => {
+  answer();
+  const base = get.getMockImplementation()!;
+  get.mockImplementation((path: string) =>
+    path.startsWith("/enrollments")
+      ? Promise.resolve({ data: [{ id: "e1", courseId: "c1", classType: "PHYSICAL", course: { name: "Physics" }, user: { id: STUDENT, name: "Kasun Perera", indexNumber: 7 } }] })
+      : base(path),
+  );
+};
 
 describe("collect payment page", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -58,6 +71,33 @@ describe("collect payment page", () => {
 
   it.each(["STUDENT", "TEACHER", "MARKER"])("sends a %s away", async (role) => {
     answer({ role });
-    await expect(CollectPage()).rejects.toThrow("redirected to /dashboard");
+    await expect(page({ student: STUDENT })).rejects.toThrow("redirected to /dashboard");
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens with the student the scan named", async () => {
+    scanned();
+    await show({ student: STUDENT });
+    expect(screen.getByText("Kasun Perera")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Search student")).not.toBeInTheDocument();
+  });
+
+  // Collecting refreshes the page, and by then the clerk may have moved on to someone else.
+  it("keeps what the clerk is doing when a refresh arrives without the ids in the address", async () => {
+    scanned();
+    const view = await show({ student: STUDENT });
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.change(screen.getByLabelText("Search student"), { target: { value: "Ni" } });
+
+    view.rerender(await page());
+
+    expect(screen.getByLabelText("Search student")).toHaveValue("Ni");
+  });
+
+  it("says so, and offers the search, when the named student cannot be opened", async () => {
+    answer();
+    await show({ student: STUDENT });
+    expect(screen.getByRole("alert")).toHaveTextContent("The scanned student could not be opened here.");
+    expect(screen.getByLabelText("Search student")).toBeInTheDocument();
   });
 });

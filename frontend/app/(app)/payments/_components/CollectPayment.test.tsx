@@ -395,3 +395,57 @@ describe("CollectPayment — lookup and desk enrolment", () => {
     expect(screen.getByLabelText<HTMLSelectElement>("Select enrollment")).toHaveValue("");
   });
 });
+
+describe("CollectPayment opened for a scanned student", () => {
+  const initial = () => ({
+    student: { id: "u1", name: "Nimal Perera", indexNumber: 42 },
+    enrollments: [enrollment],
+    enrollmentId: "e1",
+    history: [] as Payment[],
+  });
+
+  it("starts with the student, class, this month and fee filled in, without asking again", () => {
+    render(<CollectPayment timezone="Asia/Colombo" initial={initial()} />);
+
+    expect(screen.getByText("Nimal Perera")).toBeInTheDocument();
+    expect(screen.getByLabelText("Select enrollment")).toHaveValue("e1");
+    expect(screen.getByLabelText("Select month to collect")).toHaveValue("2026-07");
+    expect(screen.getByLabelText("Amount")).toHaveValue(2500);
+    expect(get).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("does not offer a month that is already paid", () => {
+    render(<CollectPayment timezone="Asia/Colombo" initial={{ ...initial(), history: [paymentFixture()] }} />);
+    expect(screen.getByLabelText("Select month to collect")).toHaveValue("2026-06");
+  });
+
+  it("leaves the class unchosen when none matched", () => {
+    render(<CollectPayment timezone="Asia/Colombo" initial={{ ...initial(), enrollmentId: "" }} />);
+    expect(screen.getByLabelText("Select enrollment")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: /^Collect/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the receipt link when the page refreshes underneath it", async () => {
+    post.mockResolvedValueOnce({ data: paymentFixture() });
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    const view = render(<CollectPayment timezone="Asia/Colombo" initial={initial()} />);
+
+    await user.click(screen.getByRole("button", { name: `Collect ${formatCurrency("2500.00")}` }));
+    await screen.findByRole("link", { name: /view receipt/i });
+    view.rerender(<CollectPayment timezone="Asia/Colombo" initial={initial()} />);
+
+    expect(screen.getByRole("link", { name: /view receipt/i })).toBeInTheDocument();
+  });
+
+  it("returns to search on Change and drops the student from the address", async () => {
+    window.history.replaceState(null, "", "/payments/collect?student=u1&course=c1");
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment timezone="Asia/Colombo" initial={initial()} />);
+
+    await user.click(screen.getByRole("button", { name: "Change" }));
+
+    expect(screen.getByLabelText("Search student")).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
+});
