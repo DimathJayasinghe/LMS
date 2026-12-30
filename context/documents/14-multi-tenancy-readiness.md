@@ -281,6 +281,8 @@ organizations must be load-tested together before a second customer is onboarded
 Each step is its own PR, passes the production-Docker gate in the gap analysis §9, and keeps the app
 working at every step.
 
+**Status 2026-12-30: M2a is implemented** ([design](../../docs/superpowers/specs/2026-12-30-tenant-context-and-constraints-design.md)): request and job context, scoped Prisma client, organization claim in tokens, two-organization database tests in CI. M2b (raw SQL filters, route-level isolation tests) and M3 remain. Before deploying M2a on a database with data, run `check-tenant-integrity`: a row with no organization stops being visible.
+
 | Step | Change | Acceptance |
 |---|---|---|
 | **M0** | Merge this ADR and the docs alignment | Owner reviews |
@@ -335,4 +337,4 @@ hall-mark design (D-EXAMS-2) adds columns only and does not need M2.
 3. ~~Is a tenant data export/restore tool required before the second customer?~~ **Decided 2026-11-20 (D-IDENTITY-13): yes**, and
    it gates M4–M7.
 
-`OrganizationSetting` is tenant-owned and has a required organization relation, organization index and unique `(organizationId, key)` pair. The settings service resolves the actor organization from the database; general request scoping still awaits M2.
+`OrganizationSetting` is tenant-owned and has a required organization relation, organization index and unique `(organizationId, key)` pair. The settings service resolves the actor organization from the database; requests are scoped since M2a.

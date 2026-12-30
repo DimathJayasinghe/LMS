@@ -3,12 +3,13 @@ import { Prisma, Role } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
-import { BCRYPT_SALT_ROUNDS, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { BCRYPT_SALT_ROUNDS } from '@/utils/constants';
 import { colomboDayOf } from '@/utils/org-time';
 import { mobileVariants } from '@/utils/sri-lanka-mobile';
 import { createSettingsReader } from '@/services/settings.service';
 import { assertRegistrationRules, createStudentAccount, duplicateEmail, type RegisteredStudent } from '@/services/student-account.service';
 import type { RegisterInput } from '@/schemas/auth.schema';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -32,7 +33,7 @@ const assertUnderPhoneCap = async (tx: Prisma.TransactionClient, organizationId:
 
 /** Public sign-up for a student of the default organization (the public site has no other tenant yet). */
 export const registerSelf = async (data: RegisterInput, now: Date = new Date()): Promise<RegisteredStudent> => {
-  const organizationId = DEFAULT_ORGANIZATION_ID;
+  const organizationId = currentOrganizationId();
   const setting = createSettingsReader(organizationId);
 
   if (!(await setting('identity.register.selfRegistrationEnabled'))) {

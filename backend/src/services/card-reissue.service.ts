@@ -2,7 +2,7 @@ import { Role, type Prisma, type RetiredBarcodeReason } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
-import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION } from '@/utils/constants';
 import { logInTransaction } from '@/services/audit.service';
 import { organizationClockForUser } from '@/services/organization-clock.service';
 import { generateFreeScanCode } from '@/services/scan-code.service';
@@ -10,6 +10,7 @@ import { createSettingsReader } from '@/services/settings.service';
 import type { ReportLostInput } from '@/schemas/user.schema';
 import type { AuditContext } from '@/types/audit.types';
 import type { AuthenticatedUser } from '@/types/auth.types';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 /**
  * Taking a scan code out of use and giving a student a new one. A card or phone is lost every month at this size, and a static
@@ -26,7 +27,7 @@ interface CodeHolder {
 /** Records the account's current code as retired (once: retiring it again is a no-op). Call inside the caller's transaction. */
 export const retireScanCode = async (tx: Prisma.TransactionClient, holder: CodeHolder, reason: RetiredBarcodeReason): Promise<void> => {
   if (!holder.barcode) return;
-  const organizationId = holder.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const organizationId = holder.organizationId ?? currentOrganizationId();
   const barcode = holder.barcode.trim().toUpperCase();
   await tx.retiredBarcode.upsert({
     where: { organizationId_barcode: { organizationId, barcode } },
@@ -68,7 +69,7 @@ export const reportLost = async (targetId: string, input: ReportLostInput, actor
   return prisma.$transaction(async (tx) => {
     // Two desks reissuing the same student at once would both retire the old code and draw different new ones. Keyed like the
     // lock `assignBarcode` and the code locks take (one organization until M3), so a hand-assigned code serializes with a reissue.
-    await withAdvisoryLock(tx, 'card-reissue', DEFAULT_ORGANIZATION_ID, targetId);
+    await withAdvisoryLock(tx, 'card-reissue', currentOrganizationId(), targetId);
 
     const target = await tx.user.findUnique({ where: { id: targetId }, select: { id: true, role: true, deletedAt: true, barcode: true, organizationId: true } });
     if (!target) throw new AppError('USER_NOT_FOUND', 404, 'User not found.');

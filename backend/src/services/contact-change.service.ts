@@ -3,7 +3,7 @@ import { prisma } from '@/config/database';
 import { logger } from '@/config/logger';
 import { AppError } from '@/utils/app-error';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
-import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION } from '@/utils/constants';
 import { sameMobile } from '@/utils/sri-lanka-mobile';
 import { logInTransaction } from '@/services/audit.service';
 import { organizationClockForUser } from '@/services/organization-clock.service';
@@ -13,6 +13,7 @@ import { createSettingsReader } from '@/services/settings.service';
 import type { ChangeContactInput } from '@/schemas/user.schema';
 import type { AuditContext } from '@/types/audit.types';
 import type { AuthenticatedUser } from '@/types/auth.types';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 /**
  * A student's or guardian's mobile number is changed by the front desk or the owner, in person or after calling the number on
@@ -38,7 +39,7 @@ export const changeContact = async (
 
   const { user, changed, oldNumbers } = await prisma.$transaction(async (tx) => {
     // Keyed like the lock a student's own first-number write takes (one organization until M3), so the two cannot interleave.
-    await withAdvisoryLock(tx, 'contact-change', DEFAULT_ORGANIZATION_ID, targetId);
+    await withAdvisoryLock(tx, 'contact-change', currentOrganizationId(), targetId);
 
     const target = await tx.user.findUnique({ where: { id: targetId }, select: { id: true, role: true, deletedAt: true, phone: true, guardianMobile: true, organizationId: true } });
     if (!target) throw new AppError('USER_NOT_FOUND', 404, 'User not found.');

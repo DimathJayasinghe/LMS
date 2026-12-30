@@ -6,9 +6,10 @@ import { getNow } from '@/services/clock.service';
 import { logInTransaction } from '@/services/audit.service';
 import * as StreamService from '@/services/stream.service';
 import { AppError } from '@/utils/app-error';
-import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION } from '@/utils/constants';
 import type { AuditContext } from '@/types/audit.types';
 import type { AuthenticatedUser } from '@/types/auth.types';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 /**
  * Cancelling and restoring one session: the only schedule change the front desk may make. A repeated request changes
@@ -27,7 +28,7 @@ const setCancelled = async (cancel: boolean, classId: string, sessionId: string,
     presentSession(await prisma.classSession.findUniqueOrThrow({ where: { id: sessionId }, select: classSessionSelect }), actor);
   if (Boolean(session.cancelledAt) === cancel) return current();
 
-  const organizationId = session.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const organizationId = session.organizationId ?? currentOrganizationId();
   const now = await getNow(organizationId);
   if (actor.role !== Role.SUPER_ADMIN && now.getTime() > session.date.getTime() + session.durationMinutes * 60_000) {
     throw new AppError('SESSION_ENDED', 409, 'This class has ended, so only the owner can change it.');

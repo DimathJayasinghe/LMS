@@ -14,6 +14,17 @@
 | **Next Task** | **Audit Wave 1** (Wave 0 code is complete, base `d152247` on `dev` as of 2026-11-21; its release and staging checks are still pending; [Wave 0 plan](../../docs/superpowers/plans/2026-11-20-wave-0-stop-the-bleeding.md), doc 17 §7) per the Wave 1 ([plan](../../docs/superpowers/plans/2026-11-20-wave-1-working-day-per-role.md) and its second half, [Wave 1b](../../docs/superpowers/plans/2026-11-20-wave-1b-identity-attendance-structure-and-drivers.md): identity safety, attendance authority, course archive rule, local video, PayHere and clock drivers); then ADR 14 M2–M3 as one one-to-two-week stretch in which only hotfixes merge; then Wave 2 (2a one enrollment migration with HYBRID, 2b money core and the single content gate, 2c structure, 2d bank slip, 2e identity and communication, 2f teacher money authority; [plan and master order](../../docs/superpowers/plans/2026-11-20-wave-2-access-coherence-and-delivery-order.md)); ADR 14 M4–M7 wait until a second organization is contracted. The owner still supplies real values listed in doc 19 §5. |
 | **Blockers** | No blocker to local implementation; external provider readiness and production recovery evidence still require verification. |
 
+### 2026-12-30 — M2a: every database call runs for one organization
+
+- [x] Requests, tokens, the worker and SMS jobs carry an organization; the exported Prisma client limits every model operation to it, refuses writes through a relation and fails with none set. Hard-coded default organization removed from services. Proven with two organizations on a real database in CI; On one organization the read routes a five-role sweep could reach answer as on `dev`; write routes run with no tenant refusal or server error, except six not exercised (the four local mock upload and payment routes, `/payments/initiate`, Zoom reconciliation).
+- [ ] M2b: organization filter in raw SQL, route-level isolation tests (needs Redis in CI).
+- [ ] M3: `NOT NULL`, per-organization uniques. **Irreversible**: backup and owner's yes before it runs on real data.
+- [ ] **Before release:** run `check-tenant-integrity` on the real database first.
+
+### 2026-12-30 — Teachers can remove a student from their own class
+
+- [x] Owner request; widens D-STRUCTURE-4 (#162).
+
 ### 2026-12-30 — Wave 1b Task 7: unused Permission model removed
 
 - [x] The table is dropped by `20261230300000_drop_permission` (F-27, D-IDENTITY-4). It refuses to run if any row exists; on a deploy that stops the backend from starting until the rows are cleared and the migration is marked rolled back (the steps are in the migration file).

@@ -35,6 +35,7 @@ import { examAudienceRoutes } from './routes/exam-audience.routes';
 import { devVideoRoutes } from './routes/dev-video.routes';
 import { localVideoRoutesEnabled } from './utils/local-video';
 import { devPayhereRoutes } from './routes/dev-payhere.routes';
+import { createTenantMiddleware } from './middleware/tenant.middleware';
 import { payhereMockRoutesEnabled } from './utils/payhere-mock';
 
 initSentry();
@@ -61,6 +62,8 @@ app.use(express.json({
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 app.use(requestLogger);
+// After the body parsers, before anything that reads the database.
+app.use(createTenantMiddleware());
 
 // ─── Bootstrap ───────────────────────────────────────────────
 const bootstrap = async (): Promise<void> => {

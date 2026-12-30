@@ -3,12 +3,13 @@ import { Role } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
-import { AUDIT_ACTION, BCRYPT_SALT_ROUNDS, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION, BCRYPT_SALT_ROUNDS } from '@/utils/constants';
 import { generateTemporaryPassword } from '@/utils/temp-password';
 import { verifyActorPassword } from '@/services/auth.service';
 import { createSettingsReader } from '@/services/settings.service';
 import type { ResetPasswordInput } from '@/schemas/user.schema';
 import type { AuthenticatedUser } from '@/types/auth.types';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 interface ResetTarget {
   id: string;
@@ -60,7 +61,7 @@ export const resetPassword = async (
     throw new AppError('ACCOUNT_DEACTIVATED', 409, 'Activate the account before resetting its password.');
   }
 
-  const organizationId = first.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const organizationId = first.organizationId ?? currentOrganizationId();
   const setting = createSettingsReader(organizationId);
 
   // Step-up before any write, outside the transaction so the password check never holds the lock.

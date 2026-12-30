@@ -1,10 +1,10 @@
 import type { Prisma, Role } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
-import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
 import { generateScanCode, isLegacyLmsCode, LEGACY_LMS_CODE } from '@/utils/scan-code';
 import { createSettingsReader } from '@/services/settings.service';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 // ─── Scan identity ───────────────────────────────────────────
 // A scan code identifies exactly one student, whichever kind of code it is
@@ -44,7 +44,7 @@ export const resolveStudentByCode = async (rawCode: string): Promise<ResolvedSca
   const code = normalizeScanCode(rawCode);
 
   // Before any account is read: once the owner switches the old cards off they are refused whoever holds them.
-  if (isLegacyLmsCode(code) && !(await createSettingsReader(DEFAULT_ORGANIZATION_ID)('attendance.code.acceptLegacyFormat'))) {
+  if (isLegacyLmsCode(code) && !(await createSettingsReader(currentOrganizationId())('attendance.code.acceptLegacyFormat'))) {
     throw new AppError('LEGACY_CODE_NOT_ACCEPTED', 409, 'This older card is no longer accepted. Ask for ID and issue a new card.');
   }
 
@@ -66,7 +66,7 @@ export const resolveStudentByCode = async (rawCode: string): Promise<ResolvedSca
 
   if (holders.size === 0) {
     // A retired code (reported lost, or replaced) tells staff to ask for ID. It never says who held it.
-    if (await prisma.retiredBarcode.findFirst({ where: { organizationId: DEFAULT_ORGANIZATION_ID, barcode: code.toUpperCase() }, select: { id: true } })) {
+    if (await prisma.retiredBarcode.findFirst({ where: { organizationId: currentOrganizationId(), barcode: code.toUpperCase() }, select: { id: true } })) {
       throw new AppError('CARD_REPORTED_LOST', 409, 'This card was reported lost or replaced. Ask for ID.');
     }
     throw new AppError(
@@ -112,7 +112,7 @@ export const assertScanCodeFree = async (
   const code = normalizeScanCode(rawCode);
 
   // Printable ASCII codes use the same uppercase folding in JavaScript and supported PostgreSQL collations.
-  await withAdvisoryLock(tx, SCAN_CODE_LOCK_NAMESPACE, DEFAULT_ORGANIZATION_ID, code.toUpperCase());
+  await withAdvisoryLock(tx, SCAN_CODE_LOCK_NAMESPACE, currentOrganizationId(), code.toUpperCase());
 
   // `LMS-<number>` is the closed first-card format: no writer issues it any more, including staff typing a code by hand.
   if (LMS_CODE_PATTERN.test(code)) {
@@ -121,7 +121,7 @@ export const assertScanCodeFree = async (
 
   const exceptUserId = options.exceptUserId ?? '';
   // A retired code is never issued again, not even to the student who held it.
-  if (await tx.retiredBarcode.findFirst({ where: { organizationId: DEFAULT_ORGANIZATION_ID, barcode: code.toUpperCase() }, select: { id: true } })) {
+  if (await tx.retiredBarcode.findFirst({ where: { organizationId: currentOrganizationId(), barcode: code.toUpperCase() }, select: { id: true } })) {
     throw unavailable();
   }
   const [heldAsCard, heldAsInstituteCard] = await Promise.all([

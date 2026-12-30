@@ -11,10 +11,10 @@ import { attendanceWithRelationsSelect, type AttendanceRecord } from '@/services
 import { lastDeciderRole, recordAttendance, voidAttendanceRow, type ExistingDecision } from '@/services/attendance-writer.service';
 import { checkLateExcuse, checkMark, checkVoid, mayOverrideDecision, type CorrectionPolicy, type PolicyRefusal } from '@/utils/attendance-correction-policy';
 import { scanWindowOf } from '@/utils/scan-window';
-import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import type { AuthenticatedUser } from '@/types/auth.types';
 import type { AuditContext } from '@/types/audit.types';
 import type { ManualAttendanceInput, VoidAttendanceInput } from '@/schemas/attendance.schema';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 /**
  * Staff writes to attendance after the fact: marking a student present, late or excused, and voiding a wrong row (D-EXAMS-8,
@@ -133,7 +133,7 @@ export const voidAttendance = async (attendanceId: string, input: VoidAttendance
   if (!row) throw new AppError('ATTENDANCE_NOT_FOUND', 404, 'Attendance record not found.');
   const { date, courseId, course } = row.classSession;
   if (actor.role === Role.TEACHER) await assertCourseAccess(courseId, actor);
-  const organizationId = course.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const organizationId = course.organizationId ?? currentOrganizationId();
   const policy = await readPolicy(organizationId);
   assertTeacherMayWrite(actor, policy.teacherMayMark);
 

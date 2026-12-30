@@ -1,7 +1,7 @@
 import { prisma } from '@/config/database';
 import { env } from '@/config/env';
 import { CLOCK_OFFSET_KEY, isUsableClockOffset } from '@/utils/clock-offset';
-import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 /**
  * The offset of the settable test clock (`CLOCK_DRIVER=offset`) lives in one organization settings row, not in the
@@ -21,7 +21,7 @@ const readOffsetMs = async (organizationId: string): Promise<number> => {
  * Real time unless the local test clock is on (`CLOCK_DRIVER=offset`, refused in production). Time that is only recorded
  * (audit rows, token lifetimes, rate-limit windows) stays on the real clock and does not come through here.
  */
-export const getNow = async (organizationId: string = DEFAULT_ORGANIZATION_ID): Promise<Date> => {
+export const getNow = async (organizationId: string = currentOrganizationId()): Promise<Date> => {
   const real = new Date();
   if (env.CLOCK_DRIVER !== 'offset') return real;
   return new Date(real.getTime() + await readOffsetMs(organizationId));

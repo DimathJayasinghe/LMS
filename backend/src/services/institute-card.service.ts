@@ -2,12 +2,13 @@ import { Role } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
-import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION } from '@/utils/constants';
 import { logInTransaction } from '@/services/audit.service';
 import { retireScanCode } from '@/services/card-reissue.service';
 import type { RetireInstituteCardInput } from '@/schemas/user.schema';
 import type { AuditContext } from '@/types/audit.types';
 import type { AuthenticatedUser } from '@/types/auth.types';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 /**
  * A student's institute cards (`StudentBarcode`) as the front desk sees them, and taking one out of use. A lost wallet loses these
@@ -53,7 +54,7 @@ export const retireInstituteCard = async (
   assertDesk(actor);
   await prisma.$transaction(async (tx) => {
     // The lock a reissue and a hand-assigned code take, so a card cannot be retired while the student's cards are being replaced.
-    await withAdvisoryLock(tx, 'card-reissue', DEFAULT_ORGANIZATION_ID, studentId);
+    await withAdvisoryLock(tx, 'card-reissue', currentOrganizationId(), studentId);
     const student = await loadStudent(tx, studentId);
     // By card id AND student: another student's card id is simply not found.
     const card = await tx.studentBarcode.findFirst({ where: { id: cardId, userId: studentId }, select: { id: true, barcode: true, instituteId: true } });

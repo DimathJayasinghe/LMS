@@ -1,9 +1,10 @@
 import { AttendanceSource, AttendanceStatus, type EnrollmentScanState, type Prisma, type Role } from '@prisma/client';
 import { AppError } from '@/utils/app-error';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
-import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION } from '@/utils/constants';
 import { logInTransaction } from '@/services/audit.service';
 import type { AuditContext } from '@/types/audit.types';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 /**
  * The one place an attendance row is written (decision D-ACCESS-5). Exactly one row per student per session. Among the automatic
@@ -74,7 +75,7 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
   if (input.source === AttendanceSource.MANUAL && !input.staff) {
     throw new Error('A MANUAL attendance write needs the staff member who made it.');
   }
-  const organizationId = input.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const organizationId = input.organizationId ?? currentOrganizationId();
   await withAdvisoryLock(tx, 'attendance', organizationId, `${input.userId}:${input.classSessionId}`);
 
   const key = { userId_classSessionId: { userId: input.userId, classSessionId: input.classSessionId } };
@@ -191,7 +192,7 @@ export interface VoidAttendanceInput {
 export const voidAttendanceRow = async (tx: Prisma.TransactionClient, input: VoidAttendanceInput): Promise<{ id: string; outcome: 'VOIDED' | 'ALREADY_VOIDED' }> => {
   const peek = await tx.attendance.findUnique({ where: { id: input.attendanceId }, select: { userId: true, classSessionId: true, organizationId: true } });
   if (!peek) throw new AppError('ATTENDANCE_NOT_FOUND', 404, 'Attendance record not found.');
-  const organizationId = peek.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const organizationId = peek.organizationId ?? currentOrganizationId();
   await withAdvisoryLock(tx, 'attendance', organizationId, `${peek.userId}:${peek.classSessionId}`);
 
   const row = await tx.attendance.findUnique({

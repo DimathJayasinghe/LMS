@@ -1,7 +1,7 @@
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
-import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import type { ScanSession } from '@/services/scan-session-resolver.service';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 /** A live class session with what every attendance write needs: its course, organization, start and length, and its branch (via the slot). */
 export type AttendanceSession = ScanSession & { deletedAt: Date | null; cancelledAt: Date | null; timetableSlot: { instituteId: string | null } | null };
@@ -27,7 +27,7 @@ export const ensureClassSessionExists = async (sessionId: string): Promise<Atten
   }
 
   const { course, ...rest } = found;
-  return { ...rest, courseName: course.name, organizationId: course.organizationId ?? DEFAULT_ORGANIZATION_ID };
+  return { ...rest, courseName: course.name, organizationId: course.organizationId ?? currentOrganizationId() };
 };
 
 /** For every write and live-class action. Reading what was already recorded stays possible. */

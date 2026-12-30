@@ -10,6 +10,7 @@ import { registerSelf } from './self-registration.service';
 import type { RegisteredStudent } from './student-account.service';
 import type { RegisterInput, LoginInput } from '../schemas/auth.schema';
 import type { JwtPayload } from '../types/auth.types';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 // ─── Types ───────────────────────────────────────────────────
 
@@ -372,7 +373,7 @@ export const issueTokenPair = async (
   role: string,
   tokenVersion: number,
 ): Promise<AuthTokens> => {
-  const payload: JwtPayload = { userId, role: role as JwtPayload['role'], tokenVersion };
+  const payload: JwtPayload = { userId, role: role as JwtPayload['role'], tokenVersion, organizationId: currentOrganizationId() };
 
   const accessToken = signAccessToken(payload);
   const refreshToken = signRefreshToken(payload);

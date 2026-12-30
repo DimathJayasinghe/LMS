@@ -12,9 +12,10 @@ import { assertCourseAccess } from '@/services/class.service';
 import { assertStudentContentAccess } from '@/services/access.service';
 import { getNow } from '@/services/clock.service';
 import { logInTransaction } from '@/services/audit.service';
-import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION } from '@/utils/constants';
 import type { AuditContext } from '@/types/audit.types';
 import * as StreamService from '@/services/stream.service';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 export interface ClassSessionSummary {
   id: string;
@@ -188,7 +189,7 @@ export const updateClassSession = async (
   // them. Only the owner may do that, and it is recorded.
   const movesDate = input.date !== undefined && input.date.getTime() !== session.date.getTime();
   const lengthens = input.durationMinutes !== undefined && input.durationMinutes > session.durationMinutes;
-  const organizationId = session.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const organizationId = session.organizationId ?? currentOrganizationId();
   const now = movesDate || lengthens ? await getNow(organizationId) : undefined;
   const locked =
     now !== undefined &&
