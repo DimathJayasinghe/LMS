@@ -155,3 +155,22 @@ describe("TimetableManager: disabling a slot", () => {
   });
 });
 
+
+describe("TimetableManager branches", () => {
+  const branches = [{ id: "institute-1", name: "Colombo", isActive: true }, { id: "institute-2", name: "Old hall", isActive: false }] as Institute[];
+  const slotAt = (instituteId: string) => ({ id: "slot-1", title: null, dayOfWeek: 1, startTime: "09:00", durationMinutes: 60,
+    classType: null, instituteId, isActive: true, course: { name: "Physics" } } as unknown as TimetableSlot);
+  const offered = (select: HTMLElement) => Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
+
+  it("offers no inactive branch for a new slot", () => {
+    render(<TimetableManager courses={courses} institutes={branches} slots={[]} />);
+    expect(offered(screen.getByLabelText("Institute (physical location)"))).toEqual(["No institute", "Colombo"]);
+  });
+
+  it("keeps showing the branch a slot is already at", () => {
+    render(<TimetableManager courses={courses} institutes={branches} slots={[slotAt("institute-2")]} />);
+    const select = screen.getByLabelText("Institute");
+    expect(select).toHaveValue("institute-2");
+    expect(offered(select)).toEqual(["No institute", "Colombo", "Old hall (inactive)"]);
+  });
+});

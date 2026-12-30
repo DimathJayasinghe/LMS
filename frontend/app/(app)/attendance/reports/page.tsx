@@ -24,7 +24,7 @@ export default async function AttendanceReportsPage({
   const sp = await searchParams;
   const teacher = viewer.role === "TEACHER";
 
-  const classes = await guard401(api.get<ApiList<Course>>("/classes", { cookie }))
+  const classes = await guard401(api.get<ApiList<Course>>("/classes?includeInactive=true", { cookie }))
     .then((r) => (teacher ? r.data.filter((course) => course.teacherId === viewer.id) : r.data))
     .catch((error) => { unstable_rethrow(error); return null; });
 

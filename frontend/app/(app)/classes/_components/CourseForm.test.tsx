@@ -1,10 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CourseForm } from "./CourseForm";
+import { Notices } from "@/components/custom/Notices";
+import { dismissNotice } from "@/lib/notices";
+import { ApiError } from "@/lib/api";
 
-const { post, push, refresh } = vi.hoisted(() => ({
+const { post, patch, push, refresh } = vi.hoisted(() => ({
   post: vi.fn(),
+  patch: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
 }));
@@ -12,7 +16,7 @@ const { post, push, refresh } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
-  return { ...actual, api: { post, patch: vi.fn() } };
+  return { ...actual, api: { post, patch } };
 });
 
 const subject = {
@@ -73,5 +77,60 @@ describe("CourseForm teacher creation", () => {
 
     expect(screen.getByRole("button", { name: "Create class" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Subject" })).toHaveTextContent("No assigned subjects");
+  });
+});
+
+describe("CourseForm archiving", () => {
+  const course = { id: "course-9", name: "Physics", year: 2026, subjectId: "subject-1", teacherId: "t1", monthlyFee: "1500", isActive: true } as never;
+  const edit = () => render(<CourseForm viewerRole="TEACHER" subjects={[subject]} teachers={[]} allowedTeacherIdsBySubject={{}} course={course} />);
+  afterEach(() => act(() => dismissNotice()));
+
+  it("says what turning a class off does", () => {
+    edit();
+    expect(screen.getByRole("checkbox", { name: /class is active/i })).toHaveAccessibleDescription(/students no longer see it/i);
+  });
+
+  it("offers to take an archive back", async () => {
+    const user = userEvent.setup();
+    patch.mockResolvedValue({ data: { id: "course-9" } });
+    render(<Notices />);
+    edit();
+
+    await user.click(screen.getByRole("checkbox", { name: /class is active/i }));
+    await user.click(screen.getByRole("button", { name: /save class/i }));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+    expect(patch).toHaveBeenLastCalledWith("/classes/course-9", { isActive: true }, expect.anything());
+    expect(await screen.findByText("Class restored.")).toBeInTheDocument();
+  });
+
+  it("offers nothing after an ordinary save", async () => {
+    const user = userEvent.setup();
+    patch.mockResolvedValue({ data: { id: "course-9" } });
+    render(<Notices />);
+    edit();
+
+    await user.click(screen.getByRole("button", { name: /save class/i }));
+
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+});
+
+describe("CourseForm undo that fails", () => {
+  afterEach(() => act(() => dismissNotice()));
+
+  it("says why the class could not be restored", async () => {
+    const user = userEvent.setup();
+    patch.mockResolvedValueOnce({ data: { id: "course-9" } }).mockRejectedValueOnce(new ApiError(409, "This subject is inactive. Activate it first."));
+    render(<Notices />);
+    render(<CourseForm viewerRole="TEACHER" subjects={[subject]} teachers={[]} allowedTeacherIdsBySubject={{}}
+      course={{ id: "course-9", name: "Physics", year: 2026, subjectId: "subject-1", monthlyFee: "1500", isActive: true } as never} />);
+
+    await user.click(screen.getByRole("checkbox", { name: /class is active/i }));
+    await user.click(screen.getByRole("button", { name: /save class/i }));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+    expect(await screen.findByText("This subject is inactive. Activate it first.")).toBeInTheDocument();
   });
 });

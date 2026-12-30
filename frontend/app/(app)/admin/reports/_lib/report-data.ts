@@ -39,7 +39,7 @@ export async function loadReport(params: ReportParams) {
   if (viewer.role !== "SUPER_ADMIN" && viewer.role !== "TEACHER") redirect("/dashboard");
   const owner = viewer.role === "SUPER_ADMIN";
 
-  const courses = (await guard401(api.get<ApiList<Course>>("/classes", { cookie }))).data;
+  const courses = (await guard401(api.get<ApiList<Course>>("/classes?includeInactive=true", { cookie }))).data;
   const teachers = owner
     ? (await guard401(api.get<ApiList<AcademicStaff>>("/users/academic-staff?role=TEACHER", { cookie }))).data
     : [];

@@ -8,6 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import type { AcademicStaff, ApiSuccess, Course, Role, Subject } from "@/lib/types";
 import { CourseAssets } from "./CourseAssets";
 import { Picker } from "@/components/custom/Picker";
+import { notify, notifyFailure } from "@/lib/notices";
 
 const field =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
@@ -83,9 +84,22 @@ export function CourseForm({
           });
       router.push(`/classes/${result.data.id}`);
       router.refresh();
+      if (course?.isActive && !isActive) {
+        notify("Class archived.", { label: "Undo", run: () => void restore(course.id) });
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not save the class. Try again.");
       setSaving(false);
+    }
+  };
+
+  const restore = async (id: string): Promise<void> => {
+    try {
+      await api.patch(`/classes/${id}`, { isActive: true }, { headers: { "Idempotency-Key": crypto.randomUUID() } });
+      router.refresh();
+      notify("Class restored.");
+    } catch (e) {
+      notifyFailure(e instanceof ApiError ? e.message : "Could not restore the class. Open Edit class to try again.");
     }
   };
 
@@ -141,10 +155,15 @@ export function CourseForm({
         </p>
       )}
 
-      <label className="flex items-center gap-2 text-sm text-foreground">
-        <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="size-4" />
-        Class is active and visible
-      </label>
+      <div className="space-y-1">
+        <label className="flex items-center gap-2 text-sm text-foreground pointer-coarse:min-h-11">
+          <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} aria-describedby="course-active-help" className="size-4" />
+          Class is active and visible
+        </label>
+        <p id="course-active-help" className="text-xs text-muted-foreground">
+          Turn off to archive: students no longer see it, no sessions are created and no fees are taken. Cancel its enrollments first. Nothing is deleted.
+        </p>
+      </div>
 
       {error && <p className="flex items-center gap-2 text-sm text-destructive" role="alert"><AlertCircle className="size-4" aria-hidden />{error}</p>}
 

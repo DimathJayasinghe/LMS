@@ -15,6 +15,7 @@ export function ClassHero({ course, subjectName }: { course: Course; subjectName
     >
       <div className={banner ? "text-white" : "text-foreground"}>
         <div className="mb-2 flex flex-wrap items-center gap-2">
+          {!course.isActive && <Badge variant="secondary">Archived</Badge>}
           {subjectName && <Badge variant={banner ? "secondary" : "outline"}>{subjectName}</Badge>}
           {course.year != null && <span className={banner ? "text-sm text-white/80" : "text-sm text-muted-foreground"}>{course.year}</span>}
         </div>
