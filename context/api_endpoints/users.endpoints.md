@@ -155,6 +155,7 @@ desk the desk view (name, index, role, and a student's phone and code).
 | POST | `/staff` | SUPER_ADMIN | Create a teacher, front-desk or marker account with a one-time temporary password, shown once. |
 | POST | `/students` | SUPER_ADMIN, ADMIN | Register a walk-in student at the front desk, with a card and a one-time temporary password, shown once. |
 | PATCH | `/:id/contact` | SUPER_ADMIN, ADMIN | Change a student's or guardian's mobile after confirming identity; the old number is notified. |
+| PATCH | `/:id/home-branch` | SUPER_ADMIN | Set or clear the branch a desk account starts on. |
 | GET | `/:id/institute-cards` | SUPER_ADMIN, ADMIN | A student's institute cards, for the front desk. |
 | POST | `/:id/institute-cards/:cardId/retire` | SUPER_ADMIN, ADMIN | Take a lost institute card out of use for good. |
 | POST | `/:id/report-lost` | SUPER_ADMIN, ADMIN | A student's card or phone is lost: new random code, old one retired, sessions ended. |
@@ -551,6 +552,18 @@ In one transaction, serialized per student, the number is saved and one `CONTACT
 `identityCheck`: `IN_PERSON_CARD` | `GUARDIAN_PHONE` | `OWNER_KNOWS`.
 
 **Success (200, `Cache-Control: no-store`)**: `{ "status": "success", "data": { "user": { "id", "name", "indexNumber" }, "changed": ["phone"] } }`. `409 CONTACT_UNCHANGED` when the number is already on file (an older `07x` row matches the same number typed as `+94`).
+
+### PATCH `/:id/home-branch`
+
+`SUPER_ADMIN` only. Sets the branch the scanner and the cash desk start on for a front desk or owner account (the owner's own included). It is a default: nothing is restricted by it. The owner's user list rows and full record, and `GET /auth/me`, carry `homeInstituteId`; the front desk's view of other accounts does not.
+
+**Required header:** `Idempotency-Key: <uuid>`, bound to the caller, the method and the URL.
+
+**Request body**: `{ "instituteId": "uuid" }`, or `{ "instituteId": null }` to clear (the key is required).
+
+**Success (200):** `{ "status": "success", "data": { "id": "uuid", "homeInstituteId": "uuid" }, "message": "Home branch saved." }`. A change writes one `HOME_BRANCH_CHANGED` audit row with the old and new branch ids; saving the same value writes nothing.
+
+**Errors:** 400 validation error, or `HOME_BRANCH_NOT_APPLICABLE` (setting a branch on another role or a deactivated account; clearing works on any account), 403 `FORBIDDEN`, 404 `USER_NOT_FOUND`, `INSTITUTE_NOT_FOUND` (unknown, inactive or another organization's).
 
 ### GET `/:id/institute-cards`
 

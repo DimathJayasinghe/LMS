@@ -270,6 +270,10 @@ model User {
   nicFrontUrl    String?                       // R2 key — NIC front photo (private)
   nicBackUrl     String?                       // R2 key — NIC back photo (private)
 
+  // Desk default: the branch the scanner and cash desk start on. Restricts nothing.
+  homeInstituteId String?
+  homeInstitute   Institute? @relation("UserHomeInstitute", fields: [homeInstituteId], references: [id], onDelete: SetNull)
+
   // Relations
   enrollments       Enrollment[]
   taughtCourses     Course[]           @relation("CourseTeacher")   // courses this TEACHER teaches

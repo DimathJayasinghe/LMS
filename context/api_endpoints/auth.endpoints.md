@@ -99,7 +99,8 @@ Returned in `register`, `login`, `refresh`, and `me`:
 `mustChangePassword` is `true` after a staff-assisted reset; the client must send the user to the change-password screen (`/auth/change-password`).
 
 > **`GET /me` additionally returns** the caller's own `barcode` (the global LMS entrance QR value, may be
-> `null`) and `setupCompleted` (boolean). These are `me`-only — `register`/`login`/`refresh` omit them.
+> `null`), `setupCompleted` (boolean) and `homeInstituteId` (the branch a desk account starts on, or `null`).
+> These are `me`-only — `register`/`login`/`refresh` omit them.
 
 ## Endpoints Summary
 

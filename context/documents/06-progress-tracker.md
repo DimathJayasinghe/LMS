@@ -17,7 +17,8 @@
 ### 2026-12-30 — Wave 1b Task 13, part 1: scheduling limits and session cancellation
 
 - [x] The front desk can no longer create, edit, delete or generate timetable slots and sessions (D-STRUCTURE-2). It can cancel or restore one session with a reason, as can the owner and the owning teacher ([design](../../docs/superpowers/specs/2026-12-30-front-desk-scheduling-and-cancellation-design.md)).
-- [ ] Part 2: `User.homeInstituteId` as the desk's default branch, and the branch recorded on attendance marks (F-116).
+- [x] Part 2: `User.homeInstituteId` as the desk's default branch (set by the owner from the Users page), and the branch recorded on attendance marks, checked like a scan (F-116; [design](../../docs/superpowers/specs/2026-12-30-home-branch-and-attendance-branch-design.md)).
+- Not covered: the class list is not filtered by branch, and nothing restricts an account to its branch. A session's branch is still its timetable slot's (Wave 2 T12).
 
 ### 2026-11-20 — Owner decisions and fix-wave plans (docs only)
 
