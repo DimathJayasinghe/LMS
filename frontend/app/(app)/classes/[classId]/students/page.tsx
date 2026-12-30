@@ -37,7 +37,7 @@ export default async function ClassStudentsPage({
       {roster ? (
         <div className="space-y-4">
           {(roster.count > 0 || search) && (
-            <UrlSearchBox value={search} path={`/classes/${classId}/students`} label="Find a student" placeholder="Find a student by name or index number…" />
+            <UrlSearchBox value={search} path={`/classes/${classId}/students`} label="Find a student" placeholder="Name or index number…" />
           )}
           <ClassRoster classId={classId} roster={roster} search={search} canRemove={user.role === "ADMIN" || user.role === "SUPER_ADMIN"} />
         </div>
