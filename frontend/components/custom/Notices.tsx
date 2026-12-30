@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CheckCircle2, X } from "lucide-react";
+import { focusPageHeading } from "@/lib/focus";
 import { dismissNotice, useNotice } from "@/lib/notices";
 
 const NOTICE_MS = 6000;
@@ -36,7 +37,11 @@ export function Notices() {
           <button
             type="button"
             aria-label="Dismiss message"
-            onClick={dismissNotice}
+            onClick={(event) => {
+              // The button goes with the message, so keyboard focus needs somewhere to land.
+              if (document.activeElement === event.currentTarget) focusPageHeading();
+              dismissNotice();
+            }}
             className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:size-11"
           >
             <X className="size-4" aria-hidden />

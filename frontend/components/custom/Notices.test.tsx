@@ -44,6 +44,23 @@ describe("Notices", () => {
     expect(screen.getByText("Day reconciled.")).toBeInTheDocument();
   });
 
+  it("hands focus to the page heading when dismissed from the keyboard", () => {
+    render(<main><h1>Users</h1><Notices /></main>);
+    say("Deactivated.");
+    const dismiss = screen.getByRole("button", { name: "Dismiss message" });
+    act(() => dismiss.focus());
+    fireEvent.click(dismiss);
+    expect(screen.getByRole("heading", { name: "Users" })).toHaveFocus();
+  });
+
+  it("leaves focus where it was when dismissed without having it", () => {
+    render(<main><h1>Users</h1><button type="button">Elsewhere</button><Notices /></main>);
+    say("Deactivated.");
+    act(() => screen.getByRole("button", { name: "Elsewhere" }).focus());
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss message" }));
+    expect(screen.getByRole("button", { name: "Elsewhere" })).toHaveFocus();
+  });
+
   it("can be dismissed, and a later message still times out after that", () => {
     render(<Notices />);
     say("First.");
