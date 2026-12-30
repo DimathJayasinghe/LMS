@@ -297,6 +297,7 @@ Check order: role (`SUPER_ADMIN`, `ADMIN`, `TEACHER`; `MARKER` and `STUDENT` get
 	"status": "success",
 	"data": [
 		{
+			"enrollmentId": "uuid",
 			"studentId": "uuid",
 			"name": "Nimal Perera",
 			"indexNumber": 1001,

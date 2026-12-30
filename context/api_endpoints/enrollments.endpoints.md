@@ -135,7 +135,8 @@ call this endpoint with the student's `userId`; both default the mode to `PHYSIC
 
 ### GET `/my`
 
-List the caller's own enrollments (most recent first), each with its `course`.
+List the caller's own enrollments (most recent first), each with its `course`. Enrollments of archived classes are left
+out here and from `/learning`; creating or reactivating one for an archived class is `404 CLASS_NOT_FOUND`.
 
 **Query params** (all optional): `courseId`, `classType`, `isActive` (`true`/`false`).
 
@@ -172,7 +173,7 @@ Admin oversight. Paginated and filterable; embeds a `user` summary per row.
 
 ### GET `/:id`
 
-Get one enrollment. A `STUDENT` may only fetch their own (others return `404`).
+Get one enrollment. A `STUDENT` may only fetch their own (others return `404`), and not one of an archived class (`404`).
 
 **Success (200)** → `{ status, data: { ...enrollment } }`
 
@@ -183,6 +184,8 @@ Get one enrollment. A `STUDENT` may only fetch their own (others return `404`).
 Soft-cancel: sets `isActive: false`. Content access and new payments stop; the
 row and its payment history are retained (payments are `onDelete: Restrict`).
 A `STUDENT` may only cancel their own.
+The owner and the front desk do it from the class's student list ("Remove"), which is also how a class is emptied before
+it can be archived. Audited as `ENROLLMENT_CANCELLED`.
 
 **Success (200)**
 

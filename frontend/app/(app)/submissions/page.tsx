@@ -29,7 +29,7 @@ export default async function SubmissionsPage({ searchParams }: { searchParams: 
       .then((r) => r.data)
       .catch((error) => { unstable_rethrow(error); return [] as Exam[]; }),
     guard401(api
-      .get<ApiList<Course>>("/classes", { cookie }))
+      .get<ApiList<Course>>("/classes?includeInactive=true", { cookie }))
       .then((r) => r.data)
       .catch((error) => { unstable_rethrow(error); return [] as Course[]; }),
   ]);

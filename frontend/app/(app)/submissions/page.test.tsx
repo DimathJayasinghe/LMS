@@ -20,7 +20,7 @@ let exams: Exam[] = [];
 beforeEach(() => {
   exams = [exam("e1", "Mechanics", "2020-01-01T00:00:00.000Z"), exam("e2", "Waves", "2020-02-01T00:00:00.000Z"), exam("e3", "Optics", "2999-01-01T00:00:00.000Z")];
   get.mockReset().mockImplementation((path: string) =>
-    Promise.resolve(path === "/classes" ? { data: [{ id: "phys", name: "Physics" }] } : { data: exams }),
+    Promise.resolve(path === "/classes?includeInactive=true" ? { data: [{ id: "phys", name: "Physics" }] } : { data: exams }),
   );
 });
 

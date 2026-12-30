@@ -39,7 +39,7 @@ export default async function ClassStudentsPage({
           {(roster.count > 0 || search) && (
             <UrlSearchBox value={search} path={`/classes/${classId}/students`} label="Find a student" placeholder="Find a student by name or index number…" />
           )}
-          <ClassRoster classId={classId} roster={roster} search={search} />
+          <ClassRoster classId={classId} roster={roster} search={search} canRemove={user.role === "ADMIN" || user.role === "SUPER_ADMIN"} />
         </div>
       ) : (
         <EmptyNote alert>The student list could not be loaded. Reload the page to try again.</EmptyNote>

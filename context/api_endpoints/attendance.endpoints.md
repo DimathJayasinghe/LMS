@@ -471,7 +471,7 @@ Get a student's attendance history, newest first (equal check-in times by id, so
 
 - `SUPER_ADMIN` and `ADMIN`: any student, including a deactivated one.
 - `TEACHER`: only rows from sessions of courses they teach (other courses' rows are omitted, not refused).
-- `STUDENT`: only their own history.
+- `STUDENT`: only their own history, without rows from archived classes.
 - `MARKER`: refused.
 
 The target must be an active-or-deactivated `STUDENT`; a staff id or an unknown id returns `404 USER_NOT_FOUND`, and a deactivated student is `404` for a teacher. Rows from deleted sessions are omitted. Each row carries only `user.id`, `user.name` and `user.indexNumber` for the student (no email or barcode) plus the session summary (`id`, `title`, `date`, `courseId`).

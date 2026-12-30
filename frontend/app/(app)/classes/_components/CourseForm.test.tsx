@@ -87,7 +87,7 @@ describe("CourseForm archiving", () => {
 
   it("says what turning a class off does", () => {
     edit();
-    expect(screen.getByRole("checkbox", { name: /class is active/i })).toHaveAccessibleDescription(/students no longer see it/i);
+    expect(screen.getByRole("checkbox", { name: /class is active/i })).toHaveAccessibleDescription(/students no longer see it.*removed from the student list.*owner or front desk/i);
   });
 
   it("offers to take an archive back", async () => {
@@ -114,6 +114,21 @@ describe("CourseForm archiving", () => {
 
     await waitFor(() => expect(patch).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+});
+
+describe("CourseForm archiving a class with students", () => {
+  const course = { id: "course-9", name: "Physics", year: 2026, subjectId: "subject-1", teacherId: "t1", monthlyFee: "1500", isActive: true } as never;
+
+  it("links to the list the refusal points at", async () => {
+    const user = userEvent.setup();
+    patch.mockRejectedValue(new ApiError(409, "This class still has 2 enrolled students.", "COURSE_HAS_ACTIVE_ENROLLMENTS"));
+    render(<CourseForm viewerRole="TEACHER" subjects={[subject]} teachers={[]} allowedTeacherIdsBySubject={{}} course={course} />);
+
+    await user.click(screen.getByRole("checkbox", { name: /class is active/i }));
+    await user.click(screen.getByRole("button", { name: /save class/i }));
+
+    expect(await screen.findByRole("link", { name: "Open student list" })).toHaveAttribute("href", "/classes/course-9/students");
   });
 });
 

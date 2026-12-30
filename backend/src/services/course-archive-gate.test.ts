@@ -33,6 +33,8 @@ import { Role } from '@prisma/client';
 import { assertStudentContentAccess, isStudentCovered } from './access.service';
 import { listMyEnrollments, getEnrollmentById } from './enrollment.service';
 import { listExams } from './exam.service';
+import { listMySubmissions } from './submission.service';
+import { getStudentAttendance } from './attendance.service';
 import { evaluateScan } from './scan-context.service';
 import { resolveOpenSessionForStudent } from './scan-session-resolver.service';
 import { generateSessions, listSlots, previewGeneration } from './timetable.service';
@@ -98,6 +100,26 @@ describe('archived courses and students', () => {
     db.answers.set('enrollment.findUnique', { id: 'e1', userId: 'stu-1', course: { isActive: false } });
     await expect(getEnrollmentById('e1', student)).rejects.toMatchObject({ code: 'ENROLLMENT_NOT_FOUND', statusCode: 404 });
   });
+});
+
+describe('archived courses and a student\'s own history', () => {
+  type Nested = { exam?: { course?: { isActive?: boolean } }; classSession?: { course?: { isActive?: boolean } } };
+
+  it('their results leave it out', async () => {
+    await listMySubmissions('stu-1');
+    const call = db.calls.find((c) => c.model === 'submission' && c.method === 'findMany');
+    expect((call?.where as Nested).exam?.course?.isActive).toBe(true);
+  });
+
+  it.each([['the student', student, true], ['the owner reading it', owner, undefined]])(
+    'attendance history as %s sees it', async (_who, actor, filter) => {
+      db.answers.set('user.findUnique', { id: 'stu-1', role: Role.STUDENT, deletedAt: null });
+      await getStudentAttendance('stu-1', actor, { page: 1, limit: 20 });
+      for (const method of ['findMany', 'count']) {
+        const call = db.calls.find((c) => c.model === 'attendance' && c.method === method);
+        expect((call?.where as Nested).classSession?.course?.isActive).toBe(filter);
+      }
+    });
 });
 
 describe('archived courses and session generation', () => {

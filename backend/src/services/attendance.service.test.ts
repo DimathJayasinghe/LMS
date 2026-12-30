@@ -430,7 +430,7 @@ describe('getStudentAttendance - role and target scoping', () => {
 		expect(attendanceFindMany.mock.calls[0]![0].where).toEqual({
 			userId: 'student-1',
 			voidedAt: null,
-			classSession: { deletedAt: null },
+			classSession: { deletedAt: null, ...(actor.role === Role.STUDENT ? { course: { isActive: true } } : {}) },
 		});
 	});
 

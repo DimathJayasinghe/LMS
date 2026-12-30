@@ -1,10 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ClassRoster } from "./ClassRoster";
 import type { RosterList, RosterRow } from "@/lib/types";
 
+const { del, refresh } = vi.hoisted(() => ({ del: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: { del } }));
+
 const classId = "11111111-1111-4111-8111-111111111111";
 const row = (patch: Partial<RosterRow> = {}): RosterRow => ({
+  enrollmentId: "e1",
   studentId: "u1",
   name: "Nimal Perera",
   indexNumber: 1001,
@@ -111,5 +117,25 @@ describe("ClassRoster with a search", () => {
     expect(screen.getByText("No students match “zzz”.")).toBeInTheDocument();
     expect(screen.queryByText("No students are enrolled in this class yet.")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Clear search" })).toHaveAttribute("href", `/classes/${classId}/students`);
+  });
+});
+
+describe("ClassRoster — removing a student", () => {
+  it("is not offered to a teacher", () => {
+    render(<ClassRoster classId={classId} roster={list([row()])} />);
+    expect(screen.queryByRole("button", { name: /remove/i })).toBeNull();
+  });
+
+  it("asks first, says what is kept, then ends the enrollment", async () => {
+    del.mockResolvedValue({});
+    render(<ClassRoster classId={classId} roster={list([row()])} canRemove />);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Remove Nimal Perera" }));
+    expect(screen.getByRole("alertdialog", { name: "Remove Nimal Perera from this class?" })).toHaveAccessibleDescription(/lose access.*payments and attendance are kept/i);
+    expect(del).not.toHaveBeenCalled();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Remove student" }));
+
+    expect(del).toHaveBeenCalledWith("/enrollments/e1");
+    expect(refresh).toHaveBeenCalledOnce();
   });
 });

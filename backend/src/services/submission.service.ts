@@ -528,7 +528,8 @@ export const listMySubmissions = async (
   examId?: string,
 ): Promise<MySubmissionItem[]> => {
   const submissions = await prisma.submission.findMany({
-    where: { userId, ...(examId ? { examId } : {}) },
+    // Results of an archived class are gone with the class; they return when it is restored.
+    where: { userId, ...(examId ? { examId } : {}), exam: { course: { isActive: true } } },
     select: {
       ...submissionDetailSelect,
       exam: { select: { id: true, title: true, type: true, totalMarks: true, isPublished: true } },
