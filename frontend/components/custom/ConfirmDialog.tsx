@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api";
 import { focusPageHeading } from "@/lib/focus";
 import { notify } from "@/lib/notices";
 
-interface Props {
+interface Props<T> {
   /** The control that asks. It must accept a ref and click handler, as `Button` does. */
   trigger: ReactElement;
   /** A question naming the thing: "Remove module Algebra?" */
@@ -17,19 +17,19 @@ interface Props {
   /** Verb and noun: "Remove module". */
   confirmLabel: string;
   /** Must reject when it fails, or the dialog closes and reports success. */
-  onConfirm: () => Promise<unknown>;
+  onConfirm: () => Promise<T>;
   fallbackError: string;
   describeError?: (error: unknown) => string;
   success?: string;
-  /** Runs after the dialog closes: refresh the page or drop the row here. */
-  onDone?: () => void;
+  /** Runs after the dialog closes, with what `onConfirm` returned: refresh, or drop the row, here and not sooner. */
+  onDone?: (result: T) => void;
   destructive?: boolean;
 }
 
 /** Asks before something that cannot be taken back. A failure stays inside; success moves focus to the heading. */
-export function ConfirmDialog({
+export function ConfirmDialog<T>({
   trigger, title, description, confirmLabel, onConfirm, fallbackError, describeError, success, onDone, destructive = true,
-}: Props) {
+}: Props<T>) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,8 +48,9 @@ export function ConfirmDialog({
     sending.current = true;
     setBusy(true);
     setError(null);
+    let result: T;
     try {
-      await onConfirm();
+      result = await onConfirm();
     } catch (cause) {
       setError(describeError ? describeError(cause) : cause instanceof ApiError ? cause.message : fallbackError);
       return;
@@ -60,7 +61,7 @@ export function ConfirmDialog({
     succeeded.current = true;
     setOpen(false);
     if (success) notify(success);
-    onDone?.();
+    onDone?.(result);
   }
 
   return (

@@ -9,7 +9,7 @@
 - `components/custom/Notices.tsx`: `Notices()`, mounted once in `AppShell`
 - `lib/focus.ts`: `focusPageHeading(): void` (`main h1`, else `main`; no scrolling)
 - `components/custom/ConfirmDialog.tsx`: `ConfirmDialog({ trigger, title, description, confirmLabel, onConfirm, fallbackError, success?, onDone?, destructive?, open?, onOpenChange? })`
-  `onConfirm: () => Promise<unknown>` rejects on failure. Order on success: close, message, `onDone`; focus to the heading.
+  `onConfirm: () => Promise<T>` rejects on failure and `onDone` receives its result. Order on success: close, message, `onDone`; focus to the heading.
 
 ## Review focus
 1. A server failure must not close the dialog or announce success (each converted screen has a test).
@@ -21,7 +21,7 @@
 ## Tasks (test first, one commit each)
 - [x] 1. Message store and outlet, mounted in `AppShell`
 - [x] 2. `ConfirmDialog` and heading focus
-- [ ] 3. Module, material, banner, background and photo removal
+- [x] 3. Module, material, banner, background and photo removal
 - [ ] 4. Reconcile, publish results, send reminders
 - [ ] 5. Drop class and exam submit
 - [ ] 6. Messages for slot, institute, subject, activate, deactivate and role change; slot buttons say "Disable"

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AlertCircle, ImageUp, Loader2, Save, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/custom/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import type { ApiSuccess, Course, CourseAssetUploadUrlResult } from "@/lib/types";
@@ -43,7 +44,7 @@ function AssetEditor({
   const imageUrl = kind === "BANNER" ? course.bannerUrl : course.backdropUrl;
   const existingAlt = kind === "BANNER" ? course.bannerAlt : course.backdropAlt;
   const [altText, setAltText] = useState(existingAlt ?? `${course.name} ${details.path}`);
-  const [busy, setBusy] = useState<"upload" | "remove" | "alt" | null>(null);
+  const [busy, setBusy] = useState<"upload" | "alt" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const upload = async (file: File): Promise<void> => {
@@ -101,21 +102,10 @@ function AssetEditor({
     }
   };
 
-  const remove = async (): Promise<void> => {
-    setBusy("remove");
-    setError(null);
-    try {
-      const result = await api.del<ApiSuccess<Course>>(
-        `/classes/${course.id}/assets/${details.path}`,
-        { headers: { "Idempotency-Key": crypto.randomUUID() } },
-      );
-      onCourse(result.data);
-    } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "Could not remove the image.");
-    } finally {
-      setBusy(null);
-    }
-  };
+  const remove = () => api.del<ApiSuccess<Course>>(
+    `/classes/${course.id}/assets/${details.path}`,
+    { headers: { "Idempotency-Key": crypto.randomUUID() } },
+  );
 
   const saveAlt = async (): Promise<void> => {
     if (!altText.trim()) {
@@ -201,10 +191,21 @@ function AssetEditor({
               {busy === "alt" ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />}
               Save description
             </Button>
-            <Button type="button" variant="ghost" disabled={busy !== null} onClick={() => void remove()}>
-              {busy === "remove" ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
-              Remove
-            </Button>
+            <ConfirmDialog
+              trigger={
+                <Button type="button" variant="ghost" disabled={busy !== null} aria-label={`Remove ${details.path}`}>
+                  <Trash2 aria-hidden />
+                  Remove
+                </Button>
+              }
+              title={`Remove the ${details.path}?`}
+              description="The image is deleted and cannot be brought back. The class then shows without it."
+              confirmLabel={`Remove ${details.path}`}
+              onConfirm={remove}
+              onDone={(result) => onCourse(result.data)}
+              fallbackError="Could not remove the image."
+              success={`${details.label} removed.`}
+            />
           </>
         ) : null}
       </div>

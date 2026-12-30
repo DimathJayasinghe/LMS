@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ApiError } from "@/lib/api";
 import { AvatarUpload } from "./AvatarUpload";
 import type { User } from "@/lib/types";
 
@@ -73,3 +74,27 @@ describe("AvatarUpload", () => {
     expect(post).not.toHaveBeenCalled();
   });
 });
+
+describe("AvatarUpload removal", () => {
+  const withPhoto = () => render(<AvatarUpload user={{ ...user, profileImage: "https://cdn.example/me.png" }} />);
+  const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+
+  it("asks first, then deletes the photo", async () => {
+    del.mockResolvedValueOnce({});
+    withPhoto();
+    await press("Remove");
+    expect(del).not.toHaveBeenCalled();
+    await press("Remove photo");
+    expect(del).toHaveBeenCalledWith("/users/me/avatar");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("stays open and says why when deleting fails", async () => {
+    del.mockRejectedValueOnce(new ApiError(500, "Could not remove it just now.", "INTERNAL"));
+    withPhoto();
+    await press("Remove");
+    await press("Remove photo");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not remove it just now.");
+  });
+});
+
