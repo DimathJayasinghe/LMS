@@ -19,7 +19,7 @@
 5. A very long title must wrap inside the dialog at 390px.
 
 ## Tasks (test first, one commit each)
-- [ ] 1. Message store and outlet, mounted in `AppShell`
+- [x] 1. Message store and outlet, mounted in `AppShell`
 - [ ] 2. `ConfirmDialog` and heading focus
 - [ ] 3. Module, material, banner, background and photo removal
 - [ ] 4. Reconcile, publish results, send reminders
