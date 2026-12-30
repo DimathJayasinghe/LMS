@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 const TABLES = { course: Prisma.sql`"Course"`, subject: Prisma.sql`"Subject"`, institute: Prisma.sql`"Institute"` } as const;
 const STRENGTHS = { SHARE: Prisma.sql`SHARE`, UPDATE: Prisma.sql`UPDATE` } as const;
@@ -17,7 +18,7 @@ export const lockActiveFlag = async (
   strength: keyof typeof STRENGTHS,
 ): Promise<boolean | null> => {
   const rows = await tx.$queryRaw<{ isActive: boolean }[]>(
-    Prisma.sql`SELECT "isActive" FROM ${TABLES[parent]} WHERE "id" = ${id} FOR ${STRENGTHS[strength]}`,
+    Prisma.sql`SELECT "isActive" FROM ${TABLES[parent]} WHERE "id" = ${id} AND "organizationId" = ${currentOrganizationId()} FOR ${STRENGTHS[strength]}`,
   );
   return rows[0]?.isActive ?? null;
 };

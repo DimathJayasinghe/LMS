@@ -27,6 +27,7 @@ export default tseslint.config(
     ignores: [
       'src/**/*.test.ts',
       'src/**/*.itest.ts',
+      'src/tenancy/**',
       'src/scripts/**',
       'src/config/database.ts',
       'src/middleware/auth.middleware.ts',
@@ -44,6 +45,10 @@ export default tseslint.config(
           message: 'Services use the scoped `prisma`. The unscoped client is for platform tooling.',
         },
         { selector: "NewExpression[callee.name='PrismaClient']", message: 'Use the scoped client from config/database.' },
+        {
+          selector: 'MemberExpression[property.name=/^\\$(queryRaw|executeRaw)Unsafe$/]',
+          message: 'Use the tagged $queryRaw / $executeRaw, filtered by organizationId (tenancy/raw-sql-guard.test.ts).',
+        },
       ],
     },
   },

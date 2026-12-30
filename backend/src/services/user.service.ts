@@ -61,7 +61,7 @@ export const assignBarcode = async (
 		if (!unchanged) {
 			await assertScanCodeFree(tx, input.barcode, { exceptUserId: id });
 			// Not a code the student already holds as an institute card: retiring either one would leave the other alive.
-			const sharedWithInstituteCard = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "StudentBarcode" WHERE "userId" = ${id} AND upper("barcode") = upper(${input.barcode.trim()})`;
+			const sharedWithInstituteCard = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "StudentBarcode" WHERE "organizationId" = ${currentOrganizationId()} AND "userId" = ${id} AND upper("barcode") = upper(${input.barcode.trim()})`;
 			if (sharedWithInstituteCard.length > 0) throw new AppError('CODE_UNAVAILABLE', 409, 'This code is unavailable.');
 		}
 		const replaced = user.barcode !== null && !unchanged;

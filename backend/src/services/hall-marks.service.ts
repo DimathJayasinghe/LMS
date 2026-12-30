@@ -249,7 +249,7 @@ export const enterHallMarks = async (
 
         // Holding the exam row stops a publish from landing between this check and the writes below.
         const [current] = await tx.$queryRaw<{ isPublished: boolean; deletedAt: Date | null }[]>(
-          Prisma.sql`SELECT "isPublished", "deletedAt" FROM "Exam" WHERE "id" = ${exam.id} FOR SHARE`,
+          Prisma.sql`SELECT "isPublished", "deletedAt" FROM "Exam" WHERE "id" = ${exam.id} AND "organizationId" = ${currentOrganizationId()} FOR SHARE`,
         );
         if (!current || current.deletedAt) throw new AppError('EXAM_NOT_FOUND', 404, 'Exam not found.');
         assertNotPublished(current);

@@ -120,8 +120,8 @@ describe('retireScanCode and revokeSessions', () => {
     await retireScanCode(m.tx as never, { id: 's1', barcode: 'abc12def34', organizationId: 'org-1' }, 'LOST_CARD');
     expect(m.tx.$executeRaw).toHaveBeenCalledTimes(1);
     const [strings, ...values] = m.tx.$executeRaw.mock.calls[0]!;
-    expect((strings as string[]).join('?')).toMatch(/DELETE FROM "StudentBarcode" WHERE "userId" = \? AND upper\("barcode"\) = \?/);
-    expect(values).toEqual(['s1', 'ABC12DEF34']);
+    expect((strings as string[]).join('?')).toMatch(/DELETE FROM "StudentBarcode" WHERE "organizationId" = \? AND "userId" = \? AND upper\("barcode"\) = \?/);
+    expect(values).toEqual(['org-1', 's1', 'ABC12DEF34']);
   });
 
   it('does nothing for an account with no code', async () => {
