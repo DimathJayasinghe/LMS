@@ -11,22 +11,28 @@ with enrollments and payments untouched so that un-archiving brings everything b
 
 1. **Archiving** (`isActive` true to false) by the owner or the owning teacher is refused while the course has an active
    enrollment: `409 COURSE_HAS_ACTIVE_ENROLLMENTS` with the count. There is no "ended" batch until Wave 2 T16, so today
-   the way through is to cancel the enrollments first. The count and the change happen in one transaction that locks the
-   course row, so an enrolment cannot slip in between.
+   the way through is to cancel the enrollments first. Guards fire on a change only: editing an already archived course
+   never answers 409.
 2. **Un-archiving** is allowed to the owner and the owning teacher.
-3. **A student** gets nothing from an archived course: not in any list or detail, no sessions, modules, recordings, live
-   tokens, stream, new enrolment or exam sitting. The content gate (`access.service`) carries the rule, so every path that
-   goes through it follows.
-4. **No sessions are generated** (weekly job, owner or teacher), and the entrance scan does not match a student to one.
-5. **Money:** owed and due figures already ignore archived courses (one definition, `outstandingWhere`). Collected revenue
-   keeps counting what was paid. The desk's collect flow is unchanged: with rule 1 an archived course has no active
-   enrollment to collect for.
-6. **Staff** (owner and owning teacher) still read and manage the course. Lists leave archived courses out unless
-   `includeInactive=true`, honoured for the owner and for a teacher's own courses only. The front desk never sees them.
-7. **Subjects** cannot be deactivated while they have an active course (`409 SUBJECT_HAS_ACTIVE_COURSES`, count).
+3. **A student** gets nothing from an archived course: not in the class, enrollment, timetable or exam lists or any detail,
+   no sessions, modules, recordings, live tokens, stream, new enrolment or exam sitting. The content gate
+   (`access.service`, both enrollment queries) carries the rule; queries that read enrollments directly add it themselves.
+   Their own **payment history and receipts stay visible**.
+4. **No sessions are generated** (weekly job, owner or teacher), and the entrance scan does not count the enrollment.
+5. **Money:** owed and due figures already ignore archived courses (`outstandingWhere`). Collected revenue keeps counting
+   what was paid. No new payment is taken for an archived course: online checkout and the desk answer
+   `409 COURSE_ARCHIVED`, and bulk upload already reports it per row. A PayHere notification for a payment started before
+   the archive still settles.
+6. **Staff** (owner and owning teacher) still read and manage the course, including its detail page. Lists leave archived
+   courses out unless `includeInactive=true`, honoured for the owner and for a teacher's own courses only. Screens that
+   filter past records (reports, exams, attendance reports) ask for them. The front desk never sees them.
+7. **Subjects** cannot be deactivated while they have an active course (`409 SUBJECT_HAS_ACTIVE_COURSES`, count). A course
+   cannot be created, moved or un-archived under an inactive subject.
 8. **Institutes** cannot be deactivated while an active timetable slot or an exam audience of an active course that has not
-   ended refers to them (`409 INSTITUTE_IN_USE`, both counts). A new slot cannot be put at an inactive institute, and a
-   course cannot be created or activated under an inactive subject.
+   ended refers to them (`409 INSTITUTE_IN_USE`, both counts). A slot cannot be created or moved to an inactive institute.
+9. **No races.** Each rule checks and writes in one transaction that locks the parent row, on **both** sides: archive and
+   enrol (create and reactivate) lock the course; subject deactivation and course create or un-archive lock the subject;
+   institute deactivation and slot create or move lock the institute.
 
 ## Approaches
 
@@ -40,13 +46,14 @@ with enrollments and payments untouched so that un-archiving brings everything b
 
 - Class list: archived courses carry an "Archived" badge; owner and teacher get a "Show archived" switch.
 - Class edit: the "Active" checkbox keeps its place and says what turning it off does; a refusal shows the server's count.
-- After a teacher or owner archives, a notice offers Undo (shared `notify()`).
+- After a teacher or owner archives, a notice offers Undo. The shared `notify()` gains an optional action for this.
 - Subjects and institutes: a refused deactivation shows the server's message with its counts.
 
 ## Existing data
 
 `backend/src/scripts/report-archived-with-enrollments.ts` lists inactive courses that still have active enrollments. Those
-students lose access when this ships, which is the decided behaviour; the report is run before release so the owner knows.
+students lose access when this ships, which is the decided behaviour. The script is run on a disposable stack before merge,
+and **must be run on the real database before release** so the owner knows who is affected.
 
 ## Not covered
 
