@@ -371,7 +371,8 @@ Update class details.
 recording, live token, enrolment, exam sitting or timetable row; no sessions are generated; the door scanner does not
 count the enrollment; nothing is owed; online checkout and cash collection answer `409 COURSE_ARCHIVED` (a PayHere
 notification for a payment already started still settles). Payment history stays visible. Nothing is changed or deleted,
-so `isActive: true` brings everything back. The owner and the owning teacher may archive and un-archive.
+so `isActive: true` shows everything again; students removed before the archive must be enrolled again. The owner and the
+owning teacher may archive and un-archive.
 
 ### POST `/:classId/assets/upload-url`
 

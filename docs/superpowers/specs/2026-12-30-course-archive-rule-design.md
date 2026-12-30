@@ -5,7 +5,8 @@ Decision: D-STRUCTURE-5 (`context/documents/19-owner-decisions-2026-11-20.md`). 
 ## Intent
 
 `Course.isActive = false` means five different things today. It should mean one: **archived, gone from the student world**,
-with enrollments and payments untouched so that un-archiving brings everything back.
+with enrollments and payments untouched so that un-archiving shows everything again. Students removed before the archive
+(rule 1) must be enrolled again.
 
 ## Rules
 
@@ -27,7 +28,7 @@ with enrollments and payments untouched so that un-archiving brings everything b
    the archive still settles.
 6. **Staff** (owner and owning teacher) still read and manage the course, including its detail page. Lists leave archived
    courses out unless `includeInactive=true`, honoured for the owner and for a teacher's own courses only (ignored for other roles). Screens that
-   filter past records (reports, exams, attendance reports) ask for them. The front desk never sees them.
+   filter past records (reports, exams, submissions, attendance reports) ask for them. The front desk never sees them.
 7. **Subjects** cannot be deactivated while they have an active course (`409 SUBJECT_HAS_ACTIVE_COURSES`, count). A course
    cannot be created, moved or un-archived under an inactive subject.
 8. **Institutes** cannot be deactivated while an active timetable slot or an exam audience of an active course that has not
@@ -49,6 +50,8 @@ with enrollments and payments untouched so that un-archiving brings everything b
 
 - Class list: archived courses carry an "Archived" badge; owner and teacher get a "Show archived" switch.
 - Class edit: the "Active" checkbox keeps its place and says what turning it off does; a refusal shows the server's count.
+- Student list: the owner and front desk get a "Remove" action per student, with a confirmation. A refused archive links
+  to the list ("Open student list").
 - After a teacher or owner archives, a notice offers Undo. The shared `notify()` gains an optional action for this.
 - Subjects and institutes: a refused deactivation shows the server's message with its counts.
 
