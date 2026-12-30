@@ -18,7 +18,8 @@
 
 - [x] Every raw statement filters by organization; a test fails on a new one that does not, and lint bans the `Unsafe` variants. A missing or foreign subject or branch now refuses a write under it (404).
 - [x] Every mounted route is sent as a second organization with the first one's ids, then with its own ids and one foreign id at a time (Postgres and Redis in CI). This found one place that stored an id from the client without loading it first; fixed (`collect-entrance` now answers `404 INSTITUTE_NOT_FOUND` for an unknown branch).
-- [ ] Not covered: file-upload confirmations stop at the missing object store, Zoom calls stop at the missing account, and finishing a PDF submission stops at the missing file.
+- [x] Live stack with the local object store: material and avatar upload and confirm.
+- [ ] Not covered: in the database tests, upload confirmations stop at the missing object store, Zoom calls at the missing account and finishing a PDF submission at the missing file. The spreadsheet upload and the signed payment notice are sent whole, not one id at a time.
 
 ### 2026-12-30 — M2a: every database call runs for one organization
 

@@ -35,7 +35,13 @@ export const teaching: Cases = {
   'POST /api/exams/:id/upload-url': { as: 'owner', body: () => PDF },
   'POST /api/exams/:id/paper/confirm': { as: 'owner', body: (w) => ({ key: `${EXAM_PDF_KEY_PREFIX}/${w.upcoming.id}/x.pdf` }), a: 500, why: 'no object store in this test' },
   'GET /api/exams/:id/markers': { as: 'owner', params: onEnded },
-  'GET /api/exams/:id/markers/history': { as: 'owner', given: upcoming },
+  'GET /api/exams/:id/markers/history': {
+    as: 'owner',
+    given: async (w) => {
+      await upcoming(w);
+      await db.markerAllocationRevision.create({ data: { organizationId: w.organizationId, examId: w.upcoming.id, revision: 1, reason: `first ${w.tag}`, digest: w.tag, beforeState: {}, afterState: {}, actorId: w.owner.id } });
+    },
+  },
   'POST /api/exams/:id/assign-markers': { as: 'owner', body: (w) => ({ markerIds: [w.marker.id] }) },
   'PUT /api/exams/:id/markers': {
     as: 'owner',
@@ -85,7 +91,10 @@ export const teaching: Cases = {
 
   'GET /api/marker-groups': { as: 'owner' },
   'GET /api/marker-groups/:id': { as: 'owner' },
-  'GET /api/marker-groups/:id/history': { as: 'owner' },
+  'GET /api/marker-groups/:id/history': {
+    as: 'owner',
+    given: (w) => db.markerGroupMembershipEvent.create({ data: { organizationId: w.organizationId, groupId: w.group.id, markerId: w.marker.id, actorId: w.owner.id, action: 'ADDED', reason: `joined ${w.tag}` } }),
+  },
   'POST /api/marker-groups': {
     as: 'owner',
     body: (w) => ({ scope: 'COURSE', courseId: w.course.id, name: 'another group' }),

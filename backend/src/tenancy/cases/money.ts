@@ -51,8 +51,12 @@ export const money: Cases = {
   'GET /api/payments': { as: 'owner', extra: [{ query: (w) => ({ courseId: w.course.id }) }, { query: (w) => ({ userId: w.student.id }) }, { query: (w) => ({ enrollmentId: w.enrollment.id }) }] },
   'GET /api/payments/my': { as: 'student', extra: [{ query: (w) => ({ enrollmentId: w.enrollment.id }) }] },
   'GET /api/payments/:id': { as: 'owner' },
-  'GET /api/payments/:id/adjustments': { as: 'owner' },
-  'GET /api/payments/summary': { as: 'owner', query: (w) => ({ month: w.month }) },
+  'GET /api/payments/:id/adjustments': {
+    as: 'owner',
+    given: (w) =>
+      db.paymentAdjustment.create({ data: { organizationId: w.organizationId, paymentId: w.payment.id, createdById: w.owner.id, type: 'REFUND', amount: 1, statusBefore: 'SUCCESS', statusAfter: 'SUCCESS', paymentAmountBefore: 1000, paymentAmountAfter: 999, reason: `refund ${w.tag}` } }),
+  },
+  'GET /api/payments/summary': { as: 'owner', query: (w) => ({ month: w.month }), blank: 'counts only' },
   'GET /api/payments/reports': { as: 'owner', extra: [{ query: (w) => ({ teacherId: w.teacher.id }) }, { query: (w) => ({ courseId: w.course.id }) }] },
   'GET /api/payments/outstanding': { as: 'owner', given: (w) => db.payment.delete({ where: { id: w.payment.id } }), extra: [{ query: (w) => ({ courseId: w.course.id }) }] },
   'GET /api/payments/outstanding/export': {
@@ -63,7 +67,11 @@ export const money: Cases = {
   'POST /api/payments/outstanding/reminders': { as: 'owner', given: (w) => db.payment.delete({ where: { id: w.payment.id } }), body: (w) => ({ month: w.month, courseId: w.course.id }),
     extra: [{ body: (w) => ({ month: w.month, enrollmentIds: [w.enrollment.id] }) }] },
   'GET /api/payments/cash': { as: 'owner', extra: [{ query: (w) => ({ collectorId: w.desk.id }) }, { query: (w) => ({ instituteId: w.institute.id }) }] },
-  'GET /api/payments/cash-tally': { as: 'owner', extra: [{ query: (w) => ({ collectorId: w.desk.id }) }, { query: (w) => ({ instituteId: w.institute.id }) }] },
+  'GET /api/payments/cash-tally': {
+    as: 'owner',
+    given: (w) => db.cashTally.update({ where: { id: w.tally.id }, data: { day: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(new Date()) } }),
+    extra: [{ query: (w) => ({ collectorId: w.desk.id }) }, { query: (w) => ({ instituteId: w.institute.id }) }],
+  },
   'POST /api/payments/cash-tally': { as: 'desk', body: (w) => ({ instituteId: w.institute.id, countedAmount: 1000 }) },
   'PATCH /api/payments/cash-tally/:id/reconcile': { as: 'owner', params: (w) => ({ id: w.tally.id }) },
   'GET /api/payments/payhere/status/:id': { as: 'student' },

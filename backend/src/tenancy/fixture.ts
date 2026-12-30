@@ -8,6 +8,16 @@ import { seedOrganization } from './world';
 
 let hash: Promise<string> | undefined;
 
+/** Only the organizations of the running test exist, so a leaked row cannot hide on a later page of older rows. */
+export const clear = () => db.$executeRawUnsafe(`
+  DO $$ DECLARE t text; BEGIN
+    -- Replica role skips the foreign keys and the triggers that keep history rows from being deleted.
+    SET LOCAL session_replication_role = replica;
+    FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('Organization', '_prisma_migrations') LOOP
+      EXECUTE format('DELETE FROM %I', t);
+    END LOOP;
+  END $$`);
+
 /** A whole organization of its own, whose users can sign in with the fixture password. */
 export const seed = async (label: string): Promise<Target> => {
   const world = await seedOrganization(label);

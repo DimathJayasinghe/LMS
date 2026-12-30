@@ -10,19 +10,31 @@ export const PASSWORD = 'Passw0rdTest1';
 const check = { identityCheck: 'IN_PERSON_CARD' as const };
 const confirm = { reason: 'agreed with them', currentPassword: PASSWORD };
 
-/** A refresh token the target's owner really holds. */
-const refreshToken = (w: Target) =>
-  jwt.sign({ userId: w.owner.id, role: 'SUPER_ADMIN', email: w.owner.email, organizationId: w.organizationId, tokenVersion: 0, jti: w.tag }, env.JWT_REFRESH_SECRET, { expiresIn: '1d' });
+const issued = new WeakMap<Target, string>();
+/** A refresh token the target's owner really holds: signed once, because a second signature a second later differs. */
+const refreshToken = (w: Target) => {
+  const token = issued.get(w) ?? jwt.sign({ userId: w.owner.id, role: 'SUPER_ADMIN', email: w.owner.email, organizationId: w.organizationId, tokenVersion: 0, jti: w.tag }, env.JWT_REFRESH_SECRET, { expiresIn: '1d' });
+  issued.set(w, token);
+  return token;
+};
 const holdRefreshToken = (w: Target) =>
   db.refreshToken.create({ data: { organizationId: w.organizationId, userId: w.owner.id, token: createHash('sha256').update(refreshToken(w)).digest('hex'), expiresAt: new Date(Date.now() + 3_600_000) } });
 const asRefreshCookie = (w: Target) => ({ cookie: `${COOKIE_REFRESH_TOKEN}=${refreshToken(w)}` });
+
+const teacherLeft = (w: Target) => db.user.update({ where: { id: w.teacher.id }, data: { deletedAt: new Date() } });
+const audited = (w: Target) =>
+  db.auditLog.create({ data: { organizationId: w.organizationId, action: 'USER_UPDATED', actorId: w.owner.id, actorRole: 'SUPER_ADMIN', targetType: 'User', targetId: w.student.id, description: `changed ${w.tag}` } });
+const unpaid = (w: Target) => db.payment.delete({ where: { id: w.payment.id } });
+const meetsNow = (w: Target) => db.classSession.update({ where: { id: w.session.id }, data: { date: new Date() } });
+const textFailed = (w: Target) =>
+  db.smsLog.create({ data: { organizationId: w.organizationId, phoneNumber: '0771234567', message: 'due', status: 'FAILED', errorDetail: `no credit ${w.tag}` } });
 
 /** A second teacher to hand classes to, under an id the body can name before the row exists. */
 const secondTeacher = (w: Target) =>
   db.user.create({ data: { id: w.material.id, organizationId: w.organizationId, email: `second-${w.tag}@example.test`, name: `second ${w.tag}`, password: 'x', role: 'TEACHER' } });
 
 export const people: Cases = {
-  'GET /api/health': { as: 'public' },
+  'GET /api/health': { as: 'public', blank: 'a clock' },
   'GET /api/auth/me': { as: 'owner' },
   'POST /api/auth/register': { as: 'public', body: () => ({ email: `reg-${randomUUID()}@example.test`, password: PASSWORD, name: 'New Person', dateOfBirth: '2000-01-01', phone: '0771234567' }) },
   'POST /api/auth/login': { as: 'public', body: (w) => ({ email: w.owner.email, password: PASSWORD }), b: 401, why: 'another organization account does not exist here' },
@@ -33,7 +45,7 @@ export const people: Cases = {
   'GET /api/users/academic-staff': { as: 'owner', query: () => ({ role: 'TEACHER' }) },
   'GET /api/users/lookup': { as: 'desk', query: (w) => ({ q: w.tag }) },
   'GET /api/users/resolve-barcode': { as: 'desk', query: (w) => ({ code: w.cardCode }) },
-  'GET /api/users/orphaned-classes': { as: 'owner' },
+  'GET /api/users/orphaned-classes': { as: 'owner', given: teacherLeft },
   'GET /api/users/me': { as: 'student' },
   'GET /api/users/:id': { as: 'owner' },
   'GET /api/users/:id/institute-cards': { as: 'desk' },
@@ -80,7 +92,13 @@ export const people: Cases = {
   'GET /api/notifications/me': { as: 'student' },
   'PATCH /api/notifications/:notificationId/read': { as: 'student' },
   'PATCH /api/notifications/me/read-all': { as: 'student' },
-  'GET /api/notification-settings': { as: 'owner' },
+  'GET /api/notification-settings': {
+    as: 'owner',
+    // Type and channel are unique across organizations until M3, and a read creates every missing row. So each
+    // organization writes one row of its own type first, under a seeded id a leak would show.
+    given: (w) =>
+      db.notificationSetting.createMany({ data: [{ id: w.material.id, organizationId: w.organizationId, type: w.owner.email.startsWith('aa') ? 'FEE_DUE' : 'PAYMENT_CONFIRMED', channel: 'SMS' }], skipDuplicates: true }),
+  },
   'PATCH /api/notification-settings/:id': {
     as: 'owner',
     // Unique across organizations until M3, so the target holds the only row for this case.
@@ -91,15 +109,15 @@ export const people: Cases = {
     params: (w) => ({ id: w.material.id }),
     body: () => ({ enabled: false }),
   },
-  'GET /api/settings': { as: 'owner' },
+  'GET /api/settings': { as: 'owner', blank: 'keys and values only; the service reads the organization of the actor' },
   'PATCH /api/settings/:key': { as: 'owner', body: () => ({ value: 9 }) },
-  'GET /api/audit-logs': { as: 'owner', extra: [{ query: (w) => ({ actorId: w.owner.id }) }, { query: (w) => ({ targetId: w.student.id }) }] },
-  'GET /api/stream': { as: 'student' },
+  'GET /api/audit-logs': { as: 'owner', given: audited, extra: [{ query: (w) => ({ actorId: w.owner.id }) }, { query: (w) => ({ targetId: w.student.id }) }] },
+  'GET /api/stream': { as: 'student', blank: 'an event stream that opens empty' },
 
-  'GET /api/console/attendance-today': { as: 'owner' },
+  'GET /api/console/attendance-today': { as: 'owner', given: meetsNow },
   'GET /api/console/cash': { as: 'owner' },
   'GET /api/console/marking': { as: 'owner' },
-  'GET /api/console/owing': { as: 'owner' },
-  'GET /api/console/setup': { as: 'owner' },
-  'GET /api/console/sms': { as: 'owner' },
+  'GET /api/console/owing': { as: 'owner', given: unpaid },
+  'GET /api/console/setup': { as: 'owner', given: teacherLeft },
+  'GET /api/console/sms': { as: 'owner', given: textFailed },
 };

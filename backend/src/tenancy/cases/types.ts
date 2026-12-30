@@ -21,6 +21,8 @@ export interface Case {
   /** A successful non-GET that writes nothing (a preview, or a write only outside the database), and why. */
   noWrite?: string;
   why?: string;
+  /** Why the answer to a read names no row of the caller. Without it, a read must show the target its own data. */
+  blank?: string;
   /** Optional fields that can carry an id, tried only by the one-foreign-id-at-a-time pass. */
   extra?: Array<Pick<Case, 'body' | 'query' | 'given'>>;
 }

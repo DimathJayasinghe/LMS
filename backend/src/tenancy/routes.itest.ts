@@ -1,5 +1,5 @@
 import type { Server } from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { unscopedPrisma as db } from '@/config/database';
 import { createRateLimiters } from '@/config/rate-limiter';
 import { connectRedis, disconnectRedis } from '@/config/redis';
@@ -9,7 +9,7 @@ import { people } from './cases/people';
 import { teaching } from './cases/teaching';
 import type { Case, Cases } from './cases/types';
 import type { Target } from './content';
-import { request, seed } from './fixture';
+import { clear, request, seed } from './fixture';
 import { crossOrganizationRows, leaks, listen, ORG_HEADER, send, snapshot, tokenFor } from './harness';
 import { recordMounts, routeTable } from './route-table';
 
@@ -28,6 +28,7 @@ beforeAll(async () => {
   routes = routeTable(app);
   ({ url, server } = await listen(app));
 });
+beforeEach(clear);
 afterAll(async () => {
   server.close();
   await db.$disconnect();
@@ -65,10 +66,30 @@ describe.each(Object.entries(cases))('%s', (route, c) => {
       return;
     }
     expect(own.status, `the positive control failed: ${own.text.slice(0, 300)}`).toBeLessThan(400);
+    if (sent.method === 'GET' && !c.blank) {
+      expect(leaks(own.text, target), `A was shown nothing of its own, so B seeing nothing proves nothing: ${own.text.slice(0, 200)}`).not.toEqual([]);
+    }
     // A write that "succeeds" and changes nothing would have proved nothing about organization B.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(sent.method) && !c.noWrite) {
       await expect.poll(() => snapshot(target.organizationId), { message: 'the positive control wrote nothing', timeout: 3000 }).not.toBe(before);
     }
+  });
+});
+
+/** The answer without the moment it was made. */
+const steady = (text: string) => text.replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, 'TIME');
+
+// Counts and totals name no row, so a leak into them only shows as an answer that moves.
+describe.each(Object.entries(cases).filter(([route, c]) => route.startsWith('GET ') && !c.a))('%s', (route, c) => {
+  it('answers one organization the same whether or not another has rows', async () => {
+    const own = await seed('bb');
+    await c.given?.(own);
+    const sent = request(route, c, own, own);
+    const alone = await send(url, sent);
+    const other = await seed('aa');
+    await c.given?.(other);
+    const beside = await send(url, sent);
+    expect([beside.status, steady(beside.text)]).toEqual([alone.status, steady(alone.text)]);
   });
 });
 
@@ -131,7 +152,8 @@ describe.each(Object.entries(cases).filter(([, c]) => c.body || c.query || c.ext
         const linked = await crossOrganizationRows();
         const answer = await send(url, request(route, one, caller, caller));
         const label = `${at.join('.')} of another organization: ${answer.status} ${answer.text.slice(0, 200)}`;
-        expect(answer.status === variant.a || answer.status < 500, label).toBe(true);
+        // No `a` allowance: a foreign key that is wrongly accepted also ends at the missing object store with a 500.
+        expect(answer.status, label).toBeLessThan(500);
         if (answer.status < 300) expect(leaks(answer.text, target), label).toEqual([]);
         expect(await snapshot(target.organizationId), label).toBe(before);
         expect(await crossOrganizationRows(), label).toEqual(linked);
