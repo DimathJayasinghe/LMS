@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { BookOpen, Download, File, Loader2, Plus, Trash2, Upload } from "lucide-react";
+import { ConfirmDialog } from "@/components/custom/ConfirmDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
@@ -60,21 +61,9 @@ function MaterialRow({
     }
   };
 
-  const remove = async (): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.del(
-        `/classes/${classId}/modules/${moduleId}/materials/${material.id}`,
-        { headers: { "Idempotency-Key": crypto.randomUUID() } },
-      );
-      onRemoved();
-    } catch (caught) {
-      setError(errorMessage(caught, "Could not remove the material."));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const remove = () => api.del(`/classes/${classId}/modules/${moduleId}/materials/${material.id}`, {
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+  });
 
   return (
     <li className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-background p-3">
@@ -92,9 +81,20 @@ function MaterialRow({
         Download
       </Button>
       {canManage && (
-        <Button type="button" size="icon" variant="ghost" disabled={busy} aria-label={`Remove ${material.title}`} onClick={() => void remove()}>
-          <Trash2 className="text-destructive" aria-hidden />
-        </Button>
+        <ConfirmDialog
+          trigger={
+            <Button type="button" size="icon" variant="ghost" disabled={busy} aria-label={`Remove ${material.title}`}>
+              <Trash2 className="text-destructive" aria-hidden />
+            </Button>
+          }
+          title={`Remove ${material.title}?`}
+          description={`${material.fileName ?? "The file"} is deleted and cannot be brought back.`}
+          confirmLabel="Remove material"
+          onConfirm={remove}
+          fallbackError="Could not remove the material."
+          success="Material removed."
+          onDone={onRemoved}
+        />
       )}
     </li>
   );
@@ -177,20 +177,10 @@ function ModuleCard({
     }
   };
 
-  const removeModule = async (): Promise<void> => {
-    setBusy("remove");
-    setError(null);
-    try {
-      await api.del(`/classes/${classId}/modules/${module.id}`, {
-        headers: { "Idempotency-Key": crypto.randomUUID() },
-      });
-      onRemoved();
-    } catch (caught) {
-      setError(errorMessage(caught, "Could not remove the module."));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const removeModule = () => api.del(`/classes/${classId}/modules/${module.id}`, {
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+  });
+  const files = module.materials.length;
 
   return (
     <article className="space-y-3 rounded-xl border border-border bg-card p-4">
@@ -207,9 +197,22 @@ function ModuleCard({
             <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void changeStatus()}>
               {module.status === "PUBLISHED" ? "Move to draft" : "Publish"}
             </Button>
-            <Button type="button" size="icon" variant="ghost" disabled={busy !== null} aria-label={`Remove module ${module.title}`} onClick={() => void removeModule()}>
-              <Trash2 className="text-destructive" aria-hidden />
-            </Button>
+            <ConfirmDialog
+              trigger={
+                <Button type="button" size="icon" variant="ghost" disabled={busy !== null} aria-label={`Remove module ${module.title}`}>
+                  <Trash2 className="text-destructive" aria-hidden />
+                </Button>
+              }
+              title={`Remove module ${module.title}?`}
+              description={files === 0
+                ? "The module is deleted and cannot be brought back."
+                : `The module and its ${files} ${files === 1 ? "file" : "files"} are deleted and cannot be brought back.`}
+              confirmLabel="Remove module"
+              onConfirm={removeModule}
+              fallbackError="Could not remove the module."
+              success="Module removed."
+              onDone={onRemoved}
+            />
           </div>
         )}
       </div>
