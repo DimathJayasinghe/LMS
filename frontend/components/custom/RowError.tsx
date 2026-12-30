@@ -6,7 +6,7 @@ export function RowError({ columns, message }: { columns: number; message: strin
   return (
     <tr className="bg-card">
       <td colSpan={columns} className="px-4 pb-3">
-        <p role="alert" className="sticky left-4 w-[calc(100vw-4.5rem)] max-w-full wrap-break-word text-xs text-destructive">
+        <p role="alert" className="sticky left-4 w-[calc(100vw-4.5rem)] wrap-break-word sm:w-auto text-xs text-destructive">
           {message}
         </p>
       </td>
