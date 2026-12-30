@@ -24,7 +24,7 @@ with enrollments and payments untouched so that un-archiving brings everything b
    `409 COURSE_ARCHIVED`, and bulk upload already reports it per row. A PayHere notification for a payment started before
    the archive still settles.
 6. **Staff** (owner and owning teacher) still read and manage the course, including its detail page. Lists leave archived
-   courses out unless `includeInactive=true`, honoured for the owner and for a teacher's own courses only. Screens that
+   courses out unless `includeInactive=true`, honoured for the owner and for a teacher's own courses only (ignored for other roles). Screens that
    filter past records (reports, exams, attendance reports) ask for them. The front desk never sees them.
 7. **Subjects** cannot be deactivated while they have an active course (`409 SUBJECT_HAS_ACTIVE_COURSES`, count). A course
    cannot be created, moved or un-archived under an inactive subject.

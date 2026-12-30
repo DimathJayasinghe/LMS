@@ -62,7 +62,9 @@ Body:
 
 ### PATCH `/api/institutes/:id`
 
-Body: any subset of `{ name, code, city, isActive }`. `200` → updated Institute. Name/code clash → `409`.
+Body: any subset of `{ name, code, city, isActive }`. `200` → updated Institute. Name/code clash → `409`. Deactivating a branch
+that an active timetable slot, or an upcoming exam sitting of an active class, still points at → `409 INSTITUTE_IN_USE`
+(both counts in the message).
 
 ---
 

@@ -233,12 +233,14 @@ Creates a class (course).
 
 ### GET `/`
 
-List classes. Non-admin users only see active classes.
+List classes. **Archived** classes (`isActive: false`) are left out for everyone; `includeInactive=true` adds them for the
+owner, and for a teacher their own. It is ignored for other roles.
 
 **Query params**
 
 - `search`: filters by name or description
 - `year`: filters by class year
+- `includeInactive`: `true` or `false` (default)
 
 **Success (200)**
 
@@ -257,7 +259,7 @@ List classes. Non-admin users only see active classes.
 
 ### GET `/:classId`
 
-Get class detail. Non-admin users only see active classes.
+Get class detail. An archived class opens for the owner and its own teacher; for everyone else it is `404`.
 
 **Success (200)**
 
@@ -359,6 +361,16 @@ Update class details.
 - 403 forbidden (role guard)
 - 404 `CLASS_NOT_FOUND` (service error shape)
 - 409 `CLASS_ALREADY_EXISTS` (service error shape)
+- 409 `COURSE_HAS_ACTIVE_ENROLLMENTS` when `isActive: false` and students are still enrolled (the message carries the count; deactivated students are not counted)
+- 409 `SUBJECT_INACTIVE` when un-archiving, creating or moving a class under an inactive subject
+
+#### The archive rule (D-STRUCTURE-5)
+
+`isActive: false` means **archived**: gone from the student world. Students get no list entry, detail, session, module,
+recording, live token, enrolment, exam sitting or timetable row; no sessions are generated; the door scanner does not
+count the enrollment; nothing is owed; online checkout and cash collection answer `409 COURSE_ARCHIVED` (a PayHere
+notification for a payment already started still settles). Payment history stays visible. Nothing is changed or deleted,
+so `isActive: true` brings everything back. The owner and the owning teacher may archive and un-archive.
 
 ### POST `/:classId/assets/upload-url`
 
