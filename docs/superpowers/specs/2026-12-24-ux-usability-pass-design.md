@@ -81,6 +81,43 @@ and a test compares the two lists.
   are the full component kit this spec already rejected.
 - The browser's `datalist`: looks and behaves differently in each browser and cannot insist on a listed choice.
 
+## Step 4 in detail (2026-12-30)
+
+Measured: a module or material is deleted, files included, by one tap on a trash icon; a cash day is reconciled,
+and an exam submitted, by one tap. Two other screens ask in their own inline way. Deactivating a person removes
+the row, so focus falls to the page and nothing is announced.
+
+**Rule: ask first when the person cannot take it back from the same screen.**
+
+| Action | Ask first | Why |
+|---|---|---|
+| Remove module, remove material | yes | stored files are deleted |
+| Remove class banner or background, remove profile photo | yes | the stored file is deleted |
+| Reconcile a cash day | yes | there is no un-reconcile, and it locks the collector's count |
+| Publish results, send fee reminders | yes, replacing the inline versions | students see them; messages cannot be recalled |
+| Submit exam | yes, saying what is unanswered | one submission only |
+| Drop a class | yes | access stops at once; payments are kept and not refunded automatically (doc 19) |
+| Disable a timetable slot, deactivate an institute or subject | no, message only | the reverse button is on the same screen |
+| Account deactivation, role change, voiding attendance, retiring a card, refunds | unchanged | already ask, and collect a reason or password |
+
+**Parts**
+- `ConfirmDialog` on the installed `radix-ui` `AlertDialog`: title names the thing, text says what happens, the
+  button is a verb and a noun. Cancel has the first focus. While saving it cannot be closed. A failure stays
+  inside the dialog, so the action passed to it must reject, not swallow its error.
+- `notify(message)` with one outlet in `AppShell`: a polite live region at the bottom, one message at a time,
+  dismissable, gone after 6 seconds unless hovered or focused. It survives a page refresh and the row unmounting.
+- After a success the control that opened the dialog is usually gone, so focus goes to the page heading without
+  scrolling. Cancel returns it to the control.
+
+**Exam submit edge:** time running out while the dialog is open still sends automatically; the dialog then closes
+and nothing is sent twice.
+
+**Messages:** use `notify` when the row, button or dialog leaves the screen. Keep messages inline when the form
+stays (settings, profile) and for results that are read or copied (scanner, bulk upload, generated codes).
+
+**Approaches:** shared dialog and a small message store (chosen: no new dependency); a toast library (a new
+dependency for one line of text); undo instead of asking (no restore exists for deleted files).
+
 ## Approaches considered
 - Shared parts first, then screen by screen (chosen): each fix lands everywhere and stays consistent.
 - Redesign one screen at a time: visible sooner, but repeats the same work and drifts.
