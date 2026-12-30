@@ -31,6 +31,4 @@
 - [x] 4. Audit log and reports use it.
 - [x] 5. Who owes, attendance report, scanner, class attendance panel, enrol dialog.
 - [x] 6. Exam, video, class and timetable forms; hand-over and classes without a teacher.
-- [ ] 7. Browser check at 390px and 1280px, then docs.
-
-Paused 2026-12-25 after a local commit: finish task 7 (last browser check), then push and open the pull request.
+- [x] 7. Browser check at 390px and 1280px, then docs.
