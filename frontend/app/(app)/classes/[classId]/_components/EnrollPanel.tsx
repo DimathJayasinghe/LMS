@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, CreditCard, Loader2, Monitor, MapPin } from "lucide-react";
+import { ConfirmDialog } from "@/components/custom/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import type { EnrollmentMode } from "@/lib/types";
@@ -39,10 +40,10 @@ export default function EnrollPanel({
 }: EnrollPanelProps) {
   const router = useRouter();
   const [mode, setMode] = useState<EnrollmentMode>("ONLINE");
-  const [busy, setBusy] = useState<null | "enroll" | "pay" | "drop">(null);
+  const [busy, setBusy] = useState<null | "enroll" | "pay">(null);
   const [error, setError] = useState<string | null>(null);
 
-  const run = async (kind: "enroll" | "pay" | "drop", fn: () => Promise<void>) => {
+  const run = async (kind: "enroll" | "pay", fn: () => Promise<void>) => {
     setBusy(kind);
     setError(null);
     try {
@@ -69,13 +70,6 @@ export default function EnrollPanel({
         onCompleted: () => router.refresh(),
         onError: (msg) => setError(msg || "Payment failed. Please try again."),
       });
-    });
-
-  const handleDrop = () =>
-    run("drop", async () => {
-      if (!active) return;
-      await api.del(`/enrollments/${active.id}`);
-      router.refresh();
     });
 
   if (!isStudent) {
@@ -117,16 +111,20 @@ export default function EnrollPanel({
             )}
             Pay this month&apos;s fee
           </Button>
-          <Button
-            onClick={handleDrop}
-            disabled={busy !== null}
-            variant="ghost"
-            size="sm"
-            className="w-full text-muted-foreground"
-          >
-            {busy === "drop" && <Loader2 className="animate-spin" aria-hidden />}
-            Drop this class
-          </Button>
+          <ConfirmDialog
+            trigger={
+              <Button disabled={busy !== null} variant="ghost" size="sm" className="w-full text-muted-foreground">
+                Drop this class
+              </Button>
+            }
+            title="Drop this class?"
+            description="Lessons and recordings for this class close straight away. Payments already made are kept and are not refunded automatically."
+            confirmLabel="Drop class"
+            onConfirm={() => api.del(`/enrollments/${active.id}`)}
+            onDone={() => router.refresh()}
+            fallbackError="Could not drop the class. Please try again."
+            success="Class dropped."
+          />
         </div>
       ) : (
         <div className="mt-4 space-y-3">
