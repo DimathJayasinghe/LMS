@@ -35,6 +35,12 @@ describe("HomeBranchDialog", () => {
     expect(await screen.findByText(/Saved/)).toBeInTheDocument();
   });
 
+  it("opens with the branch box focused, not Cancel", async () => {
+    show();
+    await screen.findByRole("option", { name: "Galle" });
+    expect(screen.getByLabelText("Home branch")).toHaveFocus();
+  });
+
   it("shows the current branch and clears it", async () => {
     const user = userEvent.setup();
     show({ ...desk, homeInstituteId: "a" });

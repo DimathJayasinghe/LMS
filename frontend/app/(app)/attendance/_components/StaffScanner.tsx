@@ -254,7 +254,7 @@ export function StaffScanner({ userId, homeInstituteId, timeZone = "Asia/Colombo
         {/* Session picker */}
         <div className={`grid gap-3 ${mode === "manual" ? "sm:grid-cols-3" : "sm:grid-cols-[1fr_auto] sm:items-end"}`}>
           <label className="space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Institute</span>
+            <span className="block text-xs font-medium text-muted-foreground">Institute</span>
             <select
               value={instituteId}
               onChange={(e) => selectInstitute(e.target.value)}
@@ -281,7 +281,7 @@ export function StaffScanner({ userId, homeInstituteId, timeZone = "Asia/Colombo
               <label htmlFor="scan-session" className="block text-xs font-medium text-muted-foreground">Session</label>
               <Picker id="scan-session" label="Select session" value={sessionId} onValueChange={selectSession} disabled={!classId || branchSessions.length === 0}
                 placeholder={!classId ? "Pick a class first" : branchSessions.length === 0 ? "No sessions here" : "Select a session…"}
-                options={branchSessions.map((s) => ({ value: s.id, label: `${dayFmt.format(new Date(s.date))}${s.today ? " · Today" : ""}${s.title ? ` · ${s.title}` : ""}` }))}
+                options={branchSessions.map((s) => ({ value: s.id, label: `${s.today ? "Today" : dayFmt.format(new Date(s.date))}${s.title ? ` · ${s.title}` : ""}` }))}
                 focusAfterPick={scanInputRef} className={`${inputClass} w-full`} />
             </div>
             </>

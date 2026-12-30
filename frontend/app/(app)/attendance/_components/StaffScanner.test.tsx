@@ -555,7 +555,7 @@ describe("StaffScanner - the desk's branch", () => {
     await user.click(screen.getByRole("button", { name: "Choose class and session" }));
     await pick(user, "Select class", /Physics/);
 
-    await vi.waitFor(() => expect(screen.getByRole("combobox", { name: "Select session" })).toHaveTextContent(/Today · Lecture 1/));
+    await vi.waitFor(() => expect(screen.getByRole("combobox", { name: "Select session" })).toHaveTextContent(/^Today · Lecture 1/));
     await user.click(screen.getByRole("combobox", { name: "Select session" }));
     expect(screen.queryByRole("option", { name: /Galle lecture/ })).not.toBeInTheDocument();
   });

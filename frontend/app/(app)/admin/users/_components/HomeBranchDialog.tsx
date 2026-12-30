@@ -70,7 +70,7 @@ export function HomeBranchDialog({ user, onDone, onClose, onCloseAutoFocus }: { 
                 The scanner and the cash desk start on this branch. They can still pick another one; nothing is blocked.
               </Dialog.Description>
               <label className="block text-sm">Home branch
-                <select value={value} onChange={(e) => setPicked(e.target.value)} disabled={!branches} className={field}>
+                <select value={value} onChange={(e) => setPicked(e.target.value)} disabled={loadFailed} className={field}>
                   <option value="">{branches || loadFailed ? "No home branch" : "Loading branches..."}</option>
                   {branches?.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
                 </select>
