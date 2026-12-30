@@ -68,11 +68,11 @@ enrollmentRoutes.get(
 	EnrollmentController.getEnrollmentById,
 );
 
-// DELETE /api/enrollments/:id — Soft-cancel (owner or staff); history is kept.
+// DELETE /api/enrollments/:id — Soft-cancel (the student, the class teacher or staff); history is kept.
 enrollmentRoutes.delete(
 	'/:id',
 	verifyToken,
-	requireRole(Role.STUDENT, Role.ADMIN, Role.SUPER_ADMIN),
+	requireRole(Role.STUDENT, Role.TEACHER, Role.ADMIN, Role.SUPER_ADMIN),
 	validateParams(enrollmentIdParamSchema),
 	EnrollmentController.cancelEnrollment,
 );

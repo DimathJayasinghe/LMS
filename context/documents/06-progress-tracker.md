@@ -21,7 +21,7 @@
 
 ### 2026-12-30 — Wave 1b Task 14: one archive rule
 
-- [x] An inactive class is **archived**, gone from the student world (D-STRUCTURE-5, F-106); archiving is refused while students are enrolled, under a row lock shared with enrolment. A subject with active classes and a branch in use cannot be deactivated (F-109). The owner and front desk can remove a student from the class's student list. Screens: archived badge, "Show archived", Undo ([design](../../docs/superpowers/specs/2026-12-30-course-archive-rule-design.md))
+- [x] An inactive class is **archived**, gone from the student world (D-STRUCTURE-5, F-106); archiving is refused while students are enrolled, under a row lock shared with enrolment. A subject with active classes and a branch in use cannot be deactivated (F-109). The class teacher, owner and front desk can remove a student from the class's student list. Screens: archived badge, "Show archived", Undo ([design](../../docs/superpowers/specs/2026-12-30-course-archive-rule-design.md))
 - [ ] **Before release:** run `report-archived-with-enrollments` against the real database; those students lose access.
 
 ### 2026-12-30 — Wave 1b Task 13, part 1: scheduling limits and session cancellation

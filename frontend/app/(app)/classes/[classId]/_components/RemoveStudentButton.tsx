@@ -5,7 +5,7 @@ import { ConfirmDialog } from "@/components/custom/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 
-/** Ends one student's enrollment in the class. The owner and the front desk only; the server checks the role. */
+/** Ends one student's enrollment in the class. The server checks the role, and that a teacher teaches this class. */
 export function RemoveStudentButton({ enrollmentId, name }: { enrollmentId: string; name: string }) {
   const router = useRouter();
   return (
@@ -16,7 +16,7 @@ export function RemoveStudentButton({ enrollmentId, name }: { enrollmentId: stri
         </Button>
       }
       title={`Remove ${name} from this class?`}
-      description="They lose access to this class straight away. Payments and attendance are kept, and you can enroll them again."
+      description="They lose access to this class straight away. Payments are not refunded and attendance is kept. They can join again, or the front desk can enroll them."
       confirmLabel="Remove student"
       onConfirm={() => api.del(`/enrollments/${enrollmentId}`)}
       onDone={() => router.refresh()}

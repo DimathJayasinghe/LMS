@@ -121,17 +121,17 @@ describe("ClassRoster with a search", () => {
 });
 
 describe("ClassRoster — removing a student", () => {
-  it("is not offered to a teacher", () => {
-    render(<ClassRoster classId={classId} roster={list([row()])} />);
-    expect(screen.queryByRole("button", { name: /remove/i })).toBeNull();
+  it("is offered for every student on the list", () => {
+    render(<ClassRoster classId={classId} roster={list([row(), row({ enrollmentId: "e2", studentId: "u2", name: "Kamal" })])} />);
+    expect(screen.getAllByRole("button", { name: /^Remove / })).toHaveLength(2);
   });
 
   it("asks first, says what is kept, then ends the enrollment", async () => {
     del.mockResolvedValue({});
-    render(<ClassRoster classId={classId} roster={list([row()])} canRemove />);
+    render(<ClassRoster classId={classId} roster={list([row()])} />);
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Remove Nimal Perera" }));
-    expect(screen.getByRole("alertdialog", { name: "Remove Nimal Perera from this class?" })).toHaveAccessibleDescription(/lose access.*payments and attendance are kept/i);
+    expect(screen.getByRole("alertdialog", { name: "Remove Nimal Perera from this class?" })).toHaveAccessibleDescription(/lose access.*not refunded.*attendance is kept/i);
     expect(del).not.toHaveBeenCalled();
     await userEvent.setup().click(screen.getByRole("button", { name: "Remove student" }));
 

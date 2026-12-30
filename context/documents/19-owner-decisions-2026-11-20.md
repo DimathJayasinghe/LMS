@@ -954,6 +954,8 @@
 
 **Code impact:** Do together with the HYBRID activeKey migration so uniqueness is rewritten once. Enrollment columns, EnrollmentEndReason enum, EnrollmentEvent model with organizationId; enrollment.service requestDrop, endEnrollment, transfer, rejoin; payment unpaid and outstanding use activatedAt; new routes POST /enrollments/:id/drop-request, /end, /transfer; EnrollPanel wording, 'Leaving requests' list, staff move dialog. Size M-L. Tests: actor x action x state, transfer same vs different teacher/fee/share, target already paid, capacity on transfer and rejoin, ended student loses access immediately.
 
+**Owner change (2026-12-30):** the class teacher may also remove a student from their own class (`assertCourseAccess`), from the student list. This overrides "Staff (ADMIN or SUPER_ADMIN)" above for ending an enrollment; Wave 2 T14 must keep it in `endEnrollment`. Transfer stays with the owner and front desk.
+
 ### D-STRUCTURE-5: What 'deactivating a course' means: one archive rule
 
 **Settles:** F-106, F-109
@@ -972,7 +974,7 @@
 
 **Code impact:** access.service, timetable.service, enrollment.service, live-class.service, video.service, payment report queries, class.service (list includeInactive, archive guard), subject and institute guards; one-time report of inactive courses that still have active enrollments; archived badge and toggle. Size M. Vitest: each gate path for student vs owner and own teacher.
 
-**Status (2026-12-30, Wave 1b Task 14, unreleased):** the ARCHIVED state is built: the student-facing filter, the refusal to archive while students are enrolled (the owner and front desk remove them from the class's student list), the subject and branch guards, the "Show archived" list and the report script. Students removed beforehand must be enrolled again after a restore. ENDED (`endedOn`) is Wave 2 T16. The report must be run on the real database before release.
+**Status (2026-12-30, Wave 1b Task 14, unreleased):** the ARCHIVED state is built: the student-facing filter, the refusal to archive while students are enrolled (the class teacher, owner and front desk remove them from the class's student list), the subject and branch guards, the "Show archived" list and the report script. Students removed beforehand must be enrolled again after a restore. ENDED (`endedOn`) is Wave 2 T16. The report must be run on the real database before release.
 
 ### D-STRUCTURE-6: Batch end, year rollover, repeaters and recording retention
 

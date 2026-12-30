@@ -23,8 +23,8 @@ const cell = "@lg:table-cell @lg:px-4 @lg:py-3 @lg:align-middle";
 /** Words a card needs because it has no column headings. */
 const cardLabel = "@lg:hidden";
 
-/** The students of one class for its teacher and the front desk: who, how they joined, this month's fee, recent attendance. */
-export function ClassRoster({ classId, roster, search = "", canRemove = false }: { classId: string; roster: RosterList; search?: string; canRemove?: boolean }) {
+/** The students of one class for its teacher and the front desk: who, how they joined, this month's fee, recent attendance, and removal. */
+export function ClassRoster({ classId, roster, search = "" }: { classId: string; roster: RosterList; search?: string }) {
   const { data, count, page, pageSize } = roster;
   const showFee = data.some((row) => row.feeState !== undefined);
   const sessions = data[0]?.attendedLastN.sessions ?? 0;
@@ -59,7 +59,7 @@ export function ClassRoster({ classId, roster, search = "", canRemove = false }:
                   <th role="columnheader" className={heading}>Enrolled</th>
                   {showFee && <th role="columnheader" className={heading}>This month</th>}
                   <th role="columnheader" className={heading}>{sessions > 0 ? `Last ${sessions} sessions` : "Attendance"}</th>
-                  {canRemove && <th role="columnheader" className={heading}><span className="sr-only">Actions</span></th>}
+                  <th role="columnheader" className={heading}><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody role="rowgroup" className="block divide-y divide-border @lg:table-row-group">
@@ -86,7 +86,7 @@ export function ClassRoster({ classId, roster, search = "", canRemove = false }:
                         )}
                       </td>
                     )}
-                    <td role="cell" className={`${canRemove ? "col-start-1 self-center" : "col-span-2"} row-start-3 tabular-nums text-foreground ${cell}`}>
+                    <td role="cell" className={`col-start-1 row-start-3 self-center tabular-nums text-foreground ${cell}`}>
                       {row.attendedLastN.sessions === 0 ? (
                         <span className="text-muted-foreground">No sessions yet</span>
                       ) : (
@@ -96,11 +96,9 @@ export function ClassRoster({ classId, roster, search = "", canRemove = false }:
                         </>
                       )}
                     </td>
-                    {canRemove && (
-                      <td role="cell" className={`col-start-2 row-start-3 -my-2 -mr-3 self-center justify-self-end @lg:m-0 @lg:text-right ${cell}`}>
-                        <RemoveStudentButton enrollmentId={row.enrollmentId} name={row.name} />
-                      </td>
-                    )}
+                    <td role="cell" className={`col-start-2 row-start-3 -my-2 -mr-3 self-center justify-self-end @lg:m-0 @lg:text-right ${cell}`}>
+                      <RemoveStudentButton enrollmentId={row.enrollmentId} name={row.name} />
+                    </td>
                   </tr>
                 ))}
               </tbody>

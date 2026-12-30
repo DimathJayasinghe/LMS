@@ -165,7 +165,7 @@ export function CourseForm({
           Class is active and visible
         </label>
         <p id="course-active-help" className="text-xs text-muted-foreground">
-          Turn off to archive: students no longer see it, no sessions are created and no fees are taken. Its students must first be removed from the student list (owner or front desk). Nothing is deleted.
+          Turn off to archive: students no longer see it, no sessions are created and no fees are taken. Its students must first be removed from the student list. Nothing is deleted.
         </p>
       </div>
 

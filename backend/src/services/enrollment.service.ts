@@ -13,6 +13,7 @@ import { AppError } from '@/utils/app-error';
 import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
 import { lockActiveFlag } from '@/utils/row-lock';
+import { assertCourseAccess } from '@/services/class.service';
 import type { AuthenticatedUser } from '@/types/auth.types';
 import type {
 	CreateEnrollmentInput,
@@ -285,7 +286,7 @@ export const getEnrollmentById = async (id: string, actor: AuthenticatedUser) =>
 export const cancelEnrollment = async (id: string, actor: AuthenticatedUser) => {
 	const enrollment = await prisma.enrollment.findUnique({
 		where: { id },
-		select: { id: true, userId: true, isActive: true },
+		select: { id: true, userId: true, courseId: true },
 	});
 	if (!enrollment) {
 		throw new AppError('ENROLLMENT_NOT_FOUND', 404, 'Enrollment not found.');
@@ -293,6 +294,8 @@ export const cancelEnrollment = async (id: string, actor: AuthenticatedUser) => 
 	if (actor.role === Role.STUDENT && enrollment.userId !== actor.userId) {
 		throw new AppError('ENROLLMENT_NOT_FOUND', 404, 'Enrollment not found.');
 	}
+	// A teacher removes students from their own classes only.
+	await assertCourseAccess(enrollment.courseId, actor);
 
 	return prisma.enrollment.update({
 		where: { id },
