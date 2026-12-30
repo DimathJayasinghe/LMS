@@ -14,6 +14,11 @@
 | **Next Task** | **Audit Wave 1** (Wave 0 code is complete, base `d152247` on `dev` as of 2026-11-21; its release and staging checks are still pending; [Wave 0 plan](../../docs/superpowers/plans/2026-11-20-wave-0-stop-the-bleeding.md), doc 17 §7) per the Wave 1 ([plan](../../docs/superpowers/plans/2026-11-20-wave-1-working-day-per-role.md) and its second half, [Wave 1b](../../docs/superpowers/plans/2026-11-20-wave-1b-identity-attendance-structure-and-drivers.md): identity safety, attendance authority, course archive rule, local video, PayHere and clock drivers); then ADR 14 M2–M3 as one one-to-two-week stretch in which only hotfixes merge; then Wave 2 (2a one enrollment migration with HYBRID, 2b money core and the single content gate, 2c structure, 2d bank slip, 2e identity and communication, 2f teacher money authority; [plan and master order](../../docs/superpowers/plans/2026-11-20-wave-2-access-coherence-and-delivery-order.md)); ADR 14 M4–M7 wait until a second organization is contracted. The owner still supplies real values listed in doc 19 §5. |
 | **Blockers** | No blocker to local implementation; external provider readiness and production recovery evidence still require verification. |
 
+### 2026-12-30 — Wave 1b Task 7: unused Permission model removed
+
+- [x] The table is dropped by `20261230300000_drop_permission` (F-27, D-IDENTITY-4). It refuses to run if any row exists; on a deploy that stops the backend from starting until the rows are cleared and the migration is marked rolled back (the steps are in the migration file).
+- [ ] **Before release:** run `SELECT count(*) FROM "Permission"` on the real database and expect 0.
+
 ### 2026-12-30 — Wave 1b Task 14: one archive rule
 
 - [x] An inactive class is **archived**, gone from the student world (D-STRUCTURE-5, F-106); archiving is refused while students are enrolled, under a row lock shared with enrolment. A subject with active classes and a branch in use cannot be deactivated (F-109). The owner and front desk can remove a student from the class's student list. Screens: archived badge, "Show archived", Undo ([design](../../docs/superpowers/specs/2026-12-30-course-archive-rule-design.md))

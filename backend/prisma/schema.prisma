@@ -153,7 +153,6 @@ model Organization {
 
   // Back-relations: every other model is tenant-owned.
   users                       User[]
-  permissions                 Permission[]
   refreshTokens               RefreshToken[]
   idempotencyRecords          IdempotencyRecord[]
   subjects                    Subject[]
@@ -226,21 +225,20 @@ model User {
   guardianMobile    String? // stored as +947XXXXXXXX
   guardianConsentAt DateTime?
 
-  permission                        Permission?                  @relation("UserPermission")
-  enrollments                       Enrollment[]
-  taughtCourses                     Course[]                     @relation("CourseTeacher") // courses this TEACHER teaches
-  subjectAssignments                SubjectTeacher[]             @relation("SubjectTeacher")
-  courseProgress                    CourseContentProgress[]
-  studentBarcodes                   StudentBarcode[] // per-institute barcodes
-  retiredBarcodes                   RetiredBarcode[] // scan codes taken out of use (lost card, reassigned)
-  attendance                        Attendance[]
-  attendanceMarked                  Attendance[]                 @relation("AttendanceMarkedBy")
-  attendanceVoided                  Attendance[]                 @relation("AttendanceVoidedBy")
-  cancelledSessions                 ClassSession[]               @relation("SessionCancelledBy")
+  enrollments        Enrollment[]
+  taughtCourses      Course[]                @relation("CourseTeacher") // courses this TEACHER teaches
+  subjectAssignments SubjectTeacher[]        @relation("SubjectTeacher")
+  courseProgress     CourseContentProgress[]
+  studentBarcodes    StudentBarcode[] // per-institute barcodes
+  retiredBarcodes    RetiredBarcode[] // scan codes taken out of use (lost card, reassigned)
+  attendance         Attendance[]
+  attendanceMarked   Attendance[]            @relation("AttendanceMarkedBy")
+  attendanceVoided   Attendance[]            @relation("AttendanceVoidedBy")
+  cancelledSessions  ClassSession[]          @relation("SessionCancelledBy")
 
   /// The desk's default branch (scanner and cash). A default only, never a permission boundary.
-  homeInstituteId String?
-  homeInstitute   Institute? @relation("UserHomeInstitute", fields: [homeInstituteId], references: [id], onDelete: SetNull)
+  homeInstituteId                   String?
+  homeInstitute                     Institute?                   @relation("UserHomeInstitute", fields: [homeInstituteId], references: [id], onDelete: SetNull)
   submissions                       Submission[]
   gradedSubmissions                 Submission[]                 @relation("SubmissionGrader")
   actorAuditLogs                    AuditLog[]                   @relation("AuditActor")
@@ -275,24 +273,6 @@ model User {
   @@index([barcode])
   @@index([role])
   @@index([homeInstituteId])
-  @@index([organizationId])
-}
-
-model Permission {
-  id          String @id @default(uuid())
-  permissions Json // fine-grained overrides on top of role, e.g. { "createExam": true }
-
-  userId String @unique
-  user   User   @relation("UserPermission", fields: [userId], references: [id], onDelete: Restrict)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  // Tenant owner (ADR 14). Nullable with a default until M3 makes it required; services set it explicitly from M2.
-  organizationId String?       @default("00000000-0000-4000-8000-000000000001")
-  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-
-  @@index([userId])
   @@index([organizationId])
 }
 
@@ -1192,7 +1172,7 @@ model Institute {
   // Tenant owner (ADR 14). Nullable with a default until M3 makes it required; services set it explicitly from M2.
   organizationId String?       @default("00000000-0000-4000-8000-000000000001")
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  homeUsers User[] @relation("UserHomeInstitute")
+  homeUsers      User[]        @relation("UserHomeInstitute")
 
   @@index([isActive])
   @@index([organizationId])

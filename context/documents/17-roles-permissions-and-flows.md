@@ -238,7 +238,7 @@ These changed what gets built and could not be settled from code. The product ow
 8. **Money edges (F-61, F-63, F-64).** Chargeback handling, free and half cards, mid-month proration.
 9. **Parents (F-25).** Capture a guardian phone and send absence and fee-due SMS (and, from earlier decisions,
    whether WhatsApp is wanted; decided in D-IDENTITY-2 guardian capture and D-IDENTITY-3 SMS only).
-10. **Roles (F-27, F-31, F-32).** Settled: the per-user `Permission` model is removed (D-IDENTITY-4, Wave 1b Task 7); owner
+10. **Roles (F-27, F-31, F-32).** Settled: the per-user `Permission` model has been removed (D-IDENTITY-4, Wave 1b Task 7); owner
     invariants; who may deactivate staff.
 11. Carried over (settled: D-MONEY-2 per-mode fees, D-ACCESS-4 QR scheme, D-IDENTITY-13 export/restore, D-IDENTITY-3 languages): per-mode fees, the QR value scheme versus random tokens (F-08), a tenant export/restore
     tool, Sinhala and Tamil at launch.

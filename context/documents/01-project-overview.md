@@ -199,4 +199,4 @@ Physical classes are held at **pre-configured physical centers ("institutes")** 
 | **Institute Barcode** | An institute-issued scan code a student registers during setup; unique **per institute**, one per institute per student. Distinct from the LMS QR. |
 | **LMS QR** | The LMS-issued, globally-unique code (`User.barcode`) shown in-app for LMS-native entrance attendance. |
 | **NIC** | Sri Lankan National Identity Card; front + back photos uploaded during account setup and stored privately. There is no approval or verification step (§4.1), and staff currently cannot view them (audit F-30); photos are no longer collected (D-IDENTITY-1); the NIC number is optional and never requested from anyone under 18. |
-| **Permission** | Removed (D-IDENTITY-4): never enforced in code; authorization is role plus resource and target guards. The model is dropped in Wave 1b Task 7. |
+| **Permission** | Removed (D-IDENTITY-4): never enforced in code; authorization is role plus resource and target guards. The model was dropped in Wave 1b Task 7. |

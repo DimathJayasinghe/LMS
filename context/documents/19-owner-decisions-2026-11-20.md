@@ -702,6 +702,8 @@
 
 **Code impact:** Drop model Permission and the back-relations on Organization and User; update the tenant-integrity registry test and migration guard; seed-demo if it references it. Size S.
 
+**Status (2026-12-30, Wave 1b Task 7, unreleased):** done. `20261230300000_drop_permission` drops the table and refuses to run if it holds a row.
+
 ### D-IDENTITY-5: Owner invariants, seed behaviour and step-up confirmation
 
 **Settles:** F-31, F-28, F-119 (backend half)
