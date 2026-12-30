@@ -28,6 +28,7 @@ vi.mock('@/controllers/user.controller', () => ({
   reportLost: vi.fn(),
   generateMissingCodes: vi.fn(),
   changeContact: vi.fn(),
+  setHomeBranch: vi.fn(),
   listInstituteCards: vi.fn(),
   retireInstituteCard: vi.fn(),
 }));
@@ -279,5 +280,24 @@ describe('institute card routes', () => {
 
   it('listing is a plain GET with no idempotency key', () => {
     expect(handlesFor(userRoutes, 'get', '/:id/institute-cards')).not.toContain(checkActorIdempotency);
+  });
+});
+
+describe('PATCH /:id/home-branch', () => {
+  const handles = () => handlesFor(userRoutes, 'patch', '/:id/home-branch');
+  const gate = (role: Role) => {
+    const res = { status: vi.fn().mockReturnValue({ json: vi.fn() }) } as unknown as Response;
+    const next = vi.fn();
+    (handles()[1] as (...args: unknown[]) => void)({ user: { userId: 'u', role } } as Request, res, next);
+    return next;
+  };
+
+  it('lets only the owner through the role guard', () => {
+    expect(gate(Role.SUPER_ADMIN)).toHaveBeenCalled();
+    for (const role of [Role.ADMIN, Role.TEACHER, Role.MARKER, Role.STUDENT]) expect(gate(role)).not.toHaveBeenCalled();
+  });
+
+  it('runs checkActorIdempotency immediately before the controller', () => {
+    expect(handles().indexOf(checkActorIdempotency)).toBe(handles().indexOf(UserController.setHomeBranch) - 1);
   });
 });

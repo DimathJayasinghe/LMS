@@ -46,6 +46,8 @@ export const manualAttendanceSchema = z.object({
   userId: z.string().uuid('Invalid user ID.'),
   classSessionId: z.string().uuid('Invalid class session ID.'),
   status: z.enum(['PRESENT', 'LATE', 'EXCUSED']).optional(),
+  // Where the desk is marking from; checked against the session like a scan. The class page sends none.
+  instituteId: z.string().uuid('Invalid institute ID.').optional(),
 });
 
 export type ManualAttendanceInput = z.infer<typeof manualAttendanceSchema>;

@@ -344,8 +344,13 @@ A `TEACHER` can only mark a live student enrolled in that course.
 **Request body**
 
 ```json
-{ "userId": "uuid", "classSessionId": "uuid", "status": "LATE" }
+{ "userId": "uuid", "classSessionId": "uuid", "status": "LATE", "instituteId": "uuid" }
 ```
+
+`instituteId` is optional: the branch the desk is marking from. When sent it is checked like a scan's (open branch, and
+the branch of the session's timetable slot if it has one). A new row records the sent branch, else the slot's, else none.
+A later staff change only fills in an empty branch, from a sent one, and never moves a recorded one. `EXCUSED` records
+none. Online joins and recording watches record none.
 
 **Success (200):** `{ "status": "success", "data": { "...attendanceRecord" }, "message": "Attendance manually recorded." }`
 
@@ -353,8 +358,9 @@ A `TEACHER` can only mark a live student enrolled in that course.
 
 - 400 validation error (including `status: "PARTIAL"`), `INVALID_ROLE_FOR_ATTENDANCE` (owner and front desk)
 - 403 `FORBIDDEN`, `FORBIDDEN_COURSE`, `TEACHER_MARKING_DISABLED`, `ATTENDANCE_WINDOW_CLOSED`, `ATTENDANCE_DECIDED_BY_HIGHER_ROLE`, `STUDENT_DEACTIVATED`
-- 404 `CLASS_SESSION_NOT_FOUND`, `USER_NOT_FOUND`, `STUDENT_NOT_IN_CLASS` (every bad target, for teachers)
+- 404 `CLASS_SESSION_NOT_FOUND`, `USER_NOT_FOUND`, `INSTITUTE_NOT_FOUND`, `STUDENT_NOT_IN_CLASS` (every bad target, for teachers)
 - 409 `SESSION_CANCELLED` (manual mark on a cancelled session; voiding what was recorded stays possible)
+- 409 `SESSION_INSTITUTE_MISMATCH` (the session's slot is at another branch)
 - 409 `SESSION_NOT_OPEN_YET`
 
 ### POST `/:id/void`

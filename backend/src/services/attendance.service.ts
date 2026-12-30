@@ -7,7 +7,7 @@ import { assertCourseAccess } from '@/services/class.service';
 import { assertStudentContentAccess } from '@/services/access.service';
 import { resolveStudentByCode } from '@/services/scan-code.service';
 import { recordAttendance } from '@/services/attendance-writer.service';
-import { assertSessionNotCancelled, ensureClassSessionExists } from '@/services/attendance-session.service';
+import { assertSessionNotCancelled, ensureClassSessionExists, assertSessionAtBranch } from '@/services/attendance-session.service';
 import { assertScanAllowed, evaluateScan, type ScanContext } from '@/services/scan-context.service';
 import { assertMayOverrideWindow, gateScanWindow, readScanPolicy } from '@/services/scan-window.service';
 import { resolveOpenSessionForStudent, type ScanSession } from '@/services/scan-session-resolver.service';
@@ -96,22 +96,7 @@ export const scanBarcode = async (input: ScanBarcodeInput, actor: AuthenticatedU
   const chosen = input.classSessionId ? await ensureClassSessionExists(input.classSessionId) : null;
   if (chosen) assertSessionNotCancelled(chosen);
 
-  const institute = await prisma.institute.findUnique({
-    where: { id: input.instituteId },
-    select: { id: true, isActive: true, organizationId: true },
-  });
-
-  if (!institute || !institute.isActive) {
-    throw new AppError('INSTITUTE_NOT_FOUND', 404, 'Institute not found or inactive.');
-  }
-
-  if (chosen?.timetableSlot?.instituteId && chosen.timetableSlot.instituteId !== input.instituteId) {
-    throw new AppError(
-      'SESSION_INSTITUTE_MISMATCH',
-      409,
-      'This class session is scheduled at a different institute.',
-    );
-  }
+  const institute = await assertSessionAtBranch(input.instituteId, chosen);
 
   // One resolver for both code kinds: a code held by several students is refused, never guessed.
   const { student } = await resolveStudentByCode(input.barcode);

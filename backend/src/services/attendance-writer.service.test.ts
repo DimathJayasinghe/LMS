@@ -308,3 +308,35 @@ describe('voidAttendanceRow', () => {
   });
 });
 
+
+describe('the branch on a row', () => {
+  const created = () => m.tx.attendance.create.mock.calls[0]![0].data as Record<string, unknown>;
+  const updated = () => m.tx.attendance.update.mock.calls[0]![0].data as Record<string, unknown>;
+  const mark = (over: Partial<RecordAttendanceInput>) => recordAttendance(m.tx as never, scan({ source: AttendanceSource.MANUAL, staff: staff(), ...over }));
+
+  it('a new row takes the branch sent, else the fallback, else none', async () => {
+    await mark({ instituteId: 'inst-b', fallbackInstituteId: 'inst-a' });
+    expect(created().instituteId).toBe('inst-b');
+    m.tx.attendance.create.mockClear();
+    await mark({ fallbackInstituteId: 'inst-a' });
+    expect(created().instituteId).toBe('inst-a');
+    m.tx.attendance.create.mockClear();
+    await mark({});
+    expect(created()).not.toHaveProperty('instituteId');
+  });
+
+  it('a staff edit fills an empty branch from the one sent, never from the fallback', async () => {
+    m.tx.attendance.findUnique.mockResolvedValue(row({ source: AttendanceSource.ZOOM_WEBHOOK, instituteId: null }));
+    await mark({ fallbackInstituteId: 'inst-a' });
+    expect(updated()).not.toHaveProperty('instituteId');
+    m.tx.attendance.update.mockClear();
+    await mark({ instituteId: 'inst-b' });
+    expect(updated().instituteId).toBe('inst-b');
+  });
+
+  it('a staff edit never overwrites the branch already on the row', async () => {
+    m.tx.attendance.findUnique.mockResolvedValue(row({ instituteId: 'inst-a' }));
+    await mark({ instituteId: 'inst-b' });
+    expect(updated()).not.toHaveProperty('instituteId');
+  });
+});

@@ -27,6 +27,7 @@ export interface ClassSessionSummary {
   liveScheduled: boolean;
   hasRecording: boolean;
   courseId: string;
+  instituteId: string | null;
   deletedAt: Date | null;
   cancelledAt: Date | null;
   cancelReason: string | null;
@@ -43,6 +44,8 @@ export const classSessionSelect = {
   durationMinutes: true,
   zoomMeetingId: true,
   courseId: true,
+  // The session's branch is its slot's until Wave 2 puts one on the session itself.
+  timetableSlot: { select: { instituteId: true } },
   deletedAt: true,
   cancelledAt: true,
   cancelReason: true,
@@ -56,10 +59,11 @@ export const classSessionSelect = {
 type ClassSessionRow = Prisma.ClassSessionGetPayload<{ select: typeof classSessionSelect }>;
 
 export const presentSession = (
-  { _count, ...session }: ClassSessionRow,
+  { _count, timetableSlot, ...session }: ClassSessionRow,
   actor: AuthenticatedUser,
 ): ClassSessionSummary => ({
   ...session,
+  instituteId: timetableSlot?.instituteId ?? null,
   liveScheduled: Boolean(session.zoomMeetingId),
   hasRecording: _count.videoRecordings > 0,
   // Operational staff need the provider meeting number for attendance reconciliation.

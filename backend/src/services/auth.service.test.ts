@@ -94,6 +94,13 @@ describe('getMe organization', () => {
     const { getMe } = await import('./auth.service');
     expect(await getMe(activeUser.id)).toMatchObject({ organization });
   });
+
+  it('returns the home branch so the desk can start on it', async () => {
+    userFindUnique.mockResolvedValueOnce({ ...activeUser, organization: null, homeInstituteId: 'inst-a' });
+    const { getMe } = await import('./auth.service');
+    expect(await getMe(activeUser.id)).toMatchObject({ homeInstituteId: 'inst-a' });
+    expect(userFindUnique.mock.calls.at(-1)![0].select.homeInstituteId).toBe(true);
+  });
 });
 
 describe('login — session version', () => {

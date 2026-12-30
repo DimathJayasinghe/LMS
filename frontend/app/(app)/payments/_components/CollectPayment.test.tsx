@@ -117,7 +117,7 @@ async function selectStudentByName(user: ReturnType<typeof userEvent.setup>) {
 describe("CollectPayment — search → select → collect", () => {
   it("cancels a pending search when the query becomes too short", async () => {
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" />);
 
     const input = screen.getByLabelText("Search student");
     await user.type(input, "Ni");
@@ -132,7 +132,7 @@ describe("CollectPayment — search → select → collect", () => {
   it("collects the current outstanding month with the pre-filled amount", async () => {
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
@@ -152,7 +152,7 @@ describe("CollectPayment — search → select → collect", () => {
   it("lets staff edit the pre-filled amount before submitting", async () => {
     post.mockResolvedValueOnce({ data: paymentFixture({ amount: "1000.00" }) });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
@@ -173,7 +173,7 @@ describe("CollectPayment — barcode scan resolution", () => {
   it("captures institute + barcode from a scan and includes them in the submit body", async () => {
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" />);
 
     await user.click(screen.getByLabelText("Turn camera on"));
     await screen.findByText("Nimal Perera");
@@ -203,7 +203,7 @@ describe("CollectPayment — a card reported lost", () => {
       return original(path);
     });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" />);
 
     await user.click(screen.getByLabelText("Turn camera on"));
 
@@ -226,7 +226,7 @@ describe("CollectPayment — the branch the desk collects at", () => {
   it("records the cash against the chosen branch", async () => {
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" institutes={institutes} />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" institutes={institutes} />);
     await user.selectOptions(screen.getByLabelText("Collecting at"), "inst-2");
     await collectWith(user);
     expect(post).toHaveBeenCalledWith("/payments/collect-entrance", expect.objectContaining({ collectedAtInstituteId: "inst-2" }), expect.anything());
@@ -235,7 +235,7 @@ describe("CollectPayment — the branch the desk collects at", () => {
   it("prefers the chosen branch to the student's home branch from a scan", async () => {
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" institutes={institutes} />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" institutes={institutes} />);
     await user.selectOptions(screen.getByLabelText("Collecting at"), "inst-2");
     await user.click(screen.getByLabelText("Turn camera on"));
     await screen.findByText("Nimal Perera");
@@ -244,28 +244,52 @@ describe("CollectPayment — the branch the desk collects at", () => {
     expect(post).toHaveBeenCalledWith("/payments/collect-entrance", expect.objectContaining({ collectedAtInstituteId: "inst-2", collectedViaBarcode: "NUG-001" }), expect.anything());
   });
 
+  it("sends no branch when the clerk picked No branch, even for a scanned institute card", async () => {
+    post.mockResolvedValueOnce({ data: paymentFixture() });
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment userId="desk-1" homeInstituteId="inst-2" timezone="Asia/Colombo" institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Collecting at"), "");
+    await user.click(screen.getByLabelText("Turn camera on"));
+    await screen.findByText("Nimal Perera");
+    await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
+    await user.click(screen.getByRole("button", { name: /Collect/ }));
+    expect(post.mock.calls[0]![1]).not.toHaveProperty("collectedAtInstituteId");
+    expect(post.mock.calls[0]![1]).toHaveProperty("collectedViaBarcode", "NUG-001");
+  });
+
   it("sends no branch when none is chosen and the student was found by search", async () => {
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" institutes={institutes} />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" institutes={institutes} />);
     await collectWith(user);
     expect(post.mock.calls[0]![1]).not.toHaveProperty("collectedAtInstituteId");
   });
 
   it("starts from the branch chosen on this device earlier", async () => {
-    localStorage.setItem("lms.collectionBranch", "inst-1");
+    localStorage.setItem("lms.deskBranch:desk-1", "inst-1");
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" institutes={institutes} />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" institutes={institutes} />);
     expect(await screen.findByLabelText("Collecting at")).toHaveValue("inst-1");
     await collectWith(user);
     expect(post).toHaveBeenCalledWith("/payments/collect-entrance", expect.objectContaining({ collectedAtInstituteId: "inst-1" }), expect.anything());
   });
 
+  it("starts from the clerk's home branch, and keeps No branch once it is picked", async () => {
+    post.mockResolvedValue({ data: paymentFixture() });
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    const first = render(<CollectPayment userId="desk-1" homeInstituteId="inst-2" timezone="Asia/Colombo" institutes={institutes} />);
+    expect(screen.getByLabelText("Collecting at")).toHaveValue("inst-2");
+    await user.selectOptions(screen.getByLabelText("Collecting at"), "");
+    first.unmount();
+    render(<CollectPayment userId="desk-1" homeInstituteId="inst-2" timezone="Asia/Colombo" institutes={institutes} />);
+    expect(screen.getByLabelText("Collecting at")).toHaveValue("");
+  });
+
   it("shows the server's reason when the month was paid by someone else meanwhile", async () => {
     post.mockRejectedValueOnce(new ApiError(409, "This month is already paid. Refresh to see the current record.", "ALREADY_PAID"));
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" institutes={institutes} />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" institutes={institutes} />);
     await collectWith(user);
     expect(await screen.findByText("This month is already paid. Refresh to see the current record.")).toBeInTheDocument();
   });
@@ -275,7 +299,7 @@ describe("CollectPayment — already-paid months are excluded", () => {
   it("does not offer a month that already has a SUCCESS payment", async () => {
     mockGet([paymentFixture({ paymentMonth: "2026-07", method: "ONLINE", payhereId: "pay_1" })]);
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
@@ -304,7 +328,7 @@ describe("CollectPayment — receipt link survives an exhausted outstanding list
     });
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
@@ -330,7 +354,7 @@ describe("CollectPayment — session summary", () => {
       .mockResolvedValueOnce({ data: paymentFixture({ id: "p1" }) })
       .mockResolvedValueOnce({ data: paymentFixture({ id: "p2", paymentMonth: "2026-06" }) });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
@@ -350,7 +374,7 @@ describe("CollectPayment — session summary", () => {
 describe("CollectPayment — lookup and desk enrolment", () => {
   it("searches students through the lookup route", async () => {
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
 
@@ -367,7 +391,7 @@ describe("CollectPayment — lookup and desk enrolment", () => {
     };
     post.mockResolvedValueOnce({ data: enrolled });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.click(await screen.findByRole("button", { name: /enrol in a class/i }));
@@ -383,7 +407,7 @@ describe("CollectPayment — lookup and desk enrolment", () => {
   it("keeps the dialog open with the reason when the enrolment is refused", async () => {
     post.mockRejectedValueOnce(new ApiError(409, "Already enrolled in this class in the other mode. Cancel that enrollment first.", "ALREADY_ENROLLED_OTHER_MODE"));
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" />);
 
     await selectStudentByName(user);
     await user.click(await screen.findByRole("button", { name: /enrol in a class/i }));
@@ -405,7 +429,7 @@ describe("CollectPayment opened for a scanned student", () => {
   });
 
   it("starts with the student, class, this month and fee filled in, without asking again", () => {
-    render(<CollectPayment timezone="Asia/Colombo" initial={initial()} />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" initial={initial()} />);
 
     expect(screen.getByText("Nimal Perera")).toBeInTheDocument();
     expect(screen.getByLabelText("Select enrollment")).toHaveValue("e1");
@@ -416,12 +440,12 @@ describe("CollectPayment opened for a scanned student", () => {
   });
 
   it("does not offer a month that is already paid", () => {
-    render(<CollectPayment timezone="Asia/Colombo" initial={{ ...initial(), history: [paymentFixture()] }} />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" initial={{ ...initial(), history: [paymentFixture()] }} />);
     expect(screen.getByLabelText("Select month to collect")).toHaveValue("2026-06");
   });
 
   it("leaves the class unchosen when none matched", () => {
-    render(<CollectPayment timezone="Asia/Colombo" initial={{ ...initial(), enrollmentId: "" }} />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" initial={{ ...initial(), enrollmentId: "" }} />);
     expect(screen.getByLabelText("Select enrollment")).toHaveValue("");
     expect(screen.queryByRole("button", { name: /^Collect/ })).not.toBeInTheDocument();
   });
@@ -429,11 +453,11 @@ describe("CollectPayment opened for a scanned student", () => {
   it("keeps the receipt link when the page refreshes underneath it", async () => {
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    const view = render(<CollectPayment timezone="Asia/Colombo" initial={initial()} />);
+    const view = render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" initial={initial()} />);
 
     await user.click(screen.getByRole("button", { name: `Collect ${formatCurrency("2500.00")}` }));
     await screen.findByRole("link", { name: /view receipt/i });
-    view.rerender(<CollectPayment timezone="Asia/Colombo" initial={initial()} />);
+    view.rerender(<CollectPayment userId="desk-1" timezone="Asia/Colombo" initial={initial()} />);
 
     expect(screen.getByRole("link", { name: /view receipt/i })).toBeInTheDocument();
   });
@@ -441,7 +465,7 @@ describe("CollectPayment opened for a scanned student", () => {
   it("returns to search on Change and drops the student from the address", async () => {
     window.history.replaceState(null, "", "/payments/collect?student=u1&course=c1");
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
-    render(<CollectPayment timezone="Asia/Colombo" initial={initial()} />);
+    render(<CollectPayment userId="desk-1" timezone="Asia/Colombo" initial={initial()} />);
 
     await user.click(screen.getByRole("button", { name: "Change" }));
 

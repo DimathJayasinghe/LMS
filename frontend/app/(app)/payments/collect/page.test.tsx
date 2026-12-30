@@ -34,13 +34,14 @@ describe("collect payment page", () => {
 
   it("shows the viewer's own cash for today above the collect form, with the branches", async () => {
     vi.setSystemTime(new Date("2026-11-20T18:40:00Z"));
-    answer({ cash: () => Promise.resolve({ data: [{ amount: "2500.00", paymentCount: 1, tally: null }], tallyEnabled: true }), branches: () => Promise.resolve({ data: [{ id: "i1", name: "Kandy" }] }) });
+    answer({ cash: () => Promise.resolve({ data: [{ amount: "2500.00", paymentCount: 1, tally: null }], tallyEnabled: true }), branches: () => Promise.resolve({ data: [{ id: "i1", name: "Kandy", isActive: true }, { id: "i2", name: "Closed", isActive: false }] }) });
     await show();
     expect(get).toHaveBeenCalledWith("/payments/cash?from=2026-11-21&to=2026-11-21&collectorId=clerk", expect.objectContaining({ cookie: "cookie" }));
     expect(screen.getByRole("heading", { level: 1, name: "Collect payment" })).toBeInTheDocument();
     expect(screen.getByText("Your cash today")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Count the day" })).toBeInTheDocument();
     expect(screen.getByLabelText("Collecting at")).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Closed" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Search student")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "All payments" })).toHaveAttribute("href", "/payments");
     vi.useRealTimers();

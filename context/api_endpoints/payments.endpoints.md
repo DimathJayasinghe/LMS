@@ -456,7 +456,7 @@ collecting the same month together cannot both succeed: the loser gets `409 ALRE
   `collectedViaBarcode` optional — present only when the student was identified via
   `GET /users/resolve-barcode` (see `users.endpoints.md`) rather than a name/index search.
 - **Success Response (200 OK):** the `Payment` (same shape as `/override`'s response).
-- **Errors:** `404 ENROLLMENT_NOT_FOUND`, `400 ENROLLMENT_NOT_ACTIVE`, `400 FUTURE_MONTH` (cannot collect after the enrollment organization's current billing month), `409 ALREADY_PAID_ONLINE`, `409 ALREADY_PAID`, `409 PAYMENT_REFUNDED_IMMUTABLE`. `collectedAtInstituteId` should be the branch the desk is sitting at (the screen remembers it per device); the student's home branch from a barcode scan is only a fallback.
+- **Errors:** `404 ENROLLMENT_NOT_FOUND`, `400 ENROLLMENT_NOT_ACTIVE`, `400 FUTURE_MONTH` (cannot collect after the enrollment organization's current billing month), `409 ALREADY_PAID_ONLINE`, `409 ALREADY_PAID`, `409 PAYMENT_REFUNDED_IMMUTABLE`. `collectedAtInstituteId` should be the branch the desk is sitting at (the screen starts on the clerk's home branch and remembers their pick per device); the student's branch from a card scan is only a fallback for a clerk with neither, and picking "No branch" sends none.
 
 ---
 

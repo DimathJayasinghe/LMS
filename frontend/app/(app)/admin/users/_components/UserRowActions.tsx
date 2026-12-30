@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, IdCard, Loader2, MoreHorizontal, Phone, UserCog, UserX, type LucideIcon } from "lucide-react";
+import { CreditCard, IdCard, MapPin, Loader2, MoreHorizontal, Phone, UserCog, UserX, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { accountActions } from "@/lib/account-actions";
@@ -10,11 +10,12 @@ import { canResetPassword } from "@/lib/password-reset";
 import type { Role, UserListRow } from "@/lib/types";
 import { AccountChangeDialog } from "./AccountChangeDialog";
 import { ChangeContactDialog } from "./ChangeContactDialog";
+import { HomeBranchDialog } from "./HomeBranchDialog";
 import { InstituteCardsDialog } from "./InstituteCardsDialog";
 import { ReportLostDialog } from "./ReportLostDialog";
 import { ResetPasswordDialog } from "./ResetPasswordDialog";
 
-type MenuDialog = "lost" | "contact" | "cards" | "role" | "deactivate";
+type MenuDialog = "lost" | "contact" | "cards" | "branch" | "role" | "deactivate";
 
 interface Item {
   dialog: MenuDialog;
@@ -50,6 +51,10 @@ export function UserRowActions({ user, viewer, busy, onActivate }: Props) {
     items.push({ dialog: "contact", text: "Change mobile", name: `Change mobile numbers for ${user.name}`, icon: Phone });
   }
   if (student) items.push({ dialog: "cards", text: "Institute cards", name: `Institute cards for ${user.name}`, icon: IdCard });
+  // Only desk work has a branch to start on; the owner sets it, on their own account too.
+  if (viewer.role === "SUPER_ADMIN" && active && (user.role === "ADMIN" || user.role === "SUPER_ADMIN")) {
+    items.push({ dialog: "branch", text: "Set home branch", name: `Set home branch for ${user.name}`, icon: MapPin });
+  }
   if (canChangeRole) items.push({ dialog: "role", text: "Change role", name: `Change role for ${user.name}`, icon: UserCog });
 
   const shared = {
@@ -99,6 +104,7 @@ export function UserRowActions({ user, viewer, busy, onActivate }: Props) {
       {dialog === "lost" && <ReportLostDialog user={user} onDone={() => router.refresh()} {...shared} />}
       {dialog === "contact" && <ChangeContactDialog user={user} onDone={() => router.refresh()} {...shared} />}
       {dialog === "cards" && <InstituteCardsDialog user={user} {...shared} />}
+      {dialog === "branch" && <HomeBranchDialog user={user} onDone={() => router.refresh()} {...shared} />}
       {(dialog === "role" || dialog === "deactivate") && <AccountChangeDialog kind={dialog} user={user} {...shared} />}
     </div>
   );

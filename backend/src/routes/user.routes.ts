@@ -18,6 +18,7 @@ import {
     retireInstituteCardSchema,
     instituteCardParamSchema,
     changeContactSchema,
+    homeBranchSchema,
     resolveBarcodeQuerySchema,
     studentBarcodeIdParamSchema,
     studentLookupQuerySchema,
@@ -251,6 +252,17 @@ userRoutes.patch(
     validateBody(changeContactSchema),
     checkActorIdempotency,
     UserController.changeContact,
+);
+
+// PATCH /api/users/:id/home-branch — The branch a desk account starts on; a default, never a restriction (Super Admin)
+userRoutes.patch(
+    '/:id/home-branch',
+    verifyToken,
+    requireRole(Role.SUPER_ADMIN),
+    validateParams(userIdParamSchema),
+    validateBody(homeBranchSchema),
+    checkActorIdempotency,
+    UserController.setHomeBranch,
 );
 
 // GET /api/users/:id/institute-cards — A student's institute cards, for the front desk to retire a lost one (Admin + Super Admin)

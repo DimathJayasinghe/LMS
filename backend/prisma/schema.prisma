@@ -237,6 +237,10 @@ model User {
   attendanceMarked                  Attendance[]                 @relation("AttendanceMarkedBy")
   attendanceVoided                  Attendance[]                 @relation("AttendanceVoidedBy")
   cancelledSessions                 ClassSession[]               @relation("SessionCancelledBy")
+
+  /// The desk's default branch (scanner and cash). A default only, never a permission boundary.
+  homeInstituteId String?
+  homeInstitute   Institute? @relation("UserHomeInstitute", fields: [homeInstituteId], references: [id], onDelete: SetNull)
   submissions                       Submission[]
   gradedSubmissions                 Submission[]                 @relation("SubmissionGrader")
   actorAuditLogs                    AuditLog[]                   @relation("AuditActor")
@@ -270,6 +274,7 @@ model User {
   @@index([nic])
   @@index([barcode])
   @@index([role])
+  @@index([homeInstituteId])
   @@index([organizationId])
 }
 
@@ -1187,6 +1192,7 @@ model Institute {
   // Tenant owner (ADR 14). Nullable with a default until M3 makes it required; services set it explicitly from M2.
   organizationId String?       @default("00000000-0000-4000-8000-000000000001")
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  homeUsers User[] @relation("UserHomeInstitute")
 
   @@index([isActive])
   @@index([organizationId])

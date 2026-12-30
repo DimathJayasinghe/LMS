@@ -27,7 +27,7 @@ Enum: `SUPER_ADMIN`, `TEACHER`, `ADMIN`, `MARKER`, `STUDENT`.
 - `MARKER` — grades assigned exams.
 - `STUDENT` — enrolled learner; content gated on active enrollment (+ paid month for video).
 
-> **Reading older tables below**: where a row says `ADMIN` it now means **`SUPER_ADMIN`**, and `STAFF` now means **`ADMIN`**. Course-content routes (courses, sessions, exams, videos) now also allow the owning **`TEACHER`**; front-desk `ADMIN` may also edit sessions (timetable).
+> **Reading older tables below**: where a row says `ADMIN` it now means **`SUPER_ADMIN`**, and `STAFF` now means **`ADMIN`**. Course-content routes (courses, sessions, exams, videos) now also allow the owning **`TEACHER`**; front-desk `ADMIN` reads the timetable and may only cancel or restore a session.
 
 ## What changed (2026-07-09)
 
@@ -128,11 +128,14 @@ Enum: `SUPER_ADMIN`, `TEACHER`, `ADMIN`, `MARKER`, `STUDENT`.
 	"liveScheduled": true,
 	"hasRecording": false,
 	"courseId": "uuid",
+	"instituteId": "uuid",
 	"deletedAt": null,
 	"createdAt": "2026-05-13T06:00:00.000Z",
 	"updatedAt": "2026-05-13T06:00:00.000Z"
 }
 ```
+
+`instituteId` is the branch of the session's timetable slot, or `null` when it has no slot or the slot names no branch.
 
 `hasRecording` is `true` when the session has at least one `READY` recording. Every role that may read sessions sees it, including front desk, who cannot open recordings; it carries no count or identifier.
 
