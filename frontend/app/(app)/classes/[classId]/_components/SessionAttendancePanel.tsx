@@ -94,20 +94,22 @@ export function SessionAttendancePanel({ classId, sessions, roster, search = "",
     .filter((r) => !listed.has(r.userId) && matchesStudent(search, r.user?.name ?? "Student", r.user?.indexNumber))
     .map((r) => ({ userId: r.userId, name: r.user?.name ?? "Student", indexNumber: r.user?.indexNumber }));
   const pages = Math.max(1, Math.ceil(roster.count / roster.pageSize));
-  const rowProps = { records: byStudent, busy: busyId !== null, onMark: (id: string, status: Mark) => void mark(id, status), onVoided: () => void reload() };
+  const cancelled = Boolean(newestFirst.find((s) => s.id === sessionId)?.cancelledAt);
+  const rowProps = { records: byStudent, busy: busyId !== null, canMark: !cancelled, onMark: (id: string, status: Mark) => void mark(id, status), onVoided: () => void reload() };
 
   return (
     <section aria-label="Attendance">
       <div className="text-sm">
         <label htmlFor="attendance-session">Session</label>
         <Picker id="attendance-session" label="Session" value={sessionId} onValueChange={pick} placeholder="Choose a session"
-          options={newestFirst.map((s) => ({ value: s.id, label: `${dayFmt.format(new Date(s.date))} · ${s.title ?? "Class session"}` }))}
+          options={newestFirst.map((s) => ({ value: s.id, label: `${dayFmt.format(new Date(s.date))} · ${s.title ?? "Class session"}${s.cancelledAt ? " · Cancelled" : ""}` }))}
           className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm" />
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       {sessionId && records === null && !error && <p className="mt-3 text-sm text-muted-foreground">Loading attendance…</p>}
       {records !== null && (
         <div id="attendance-list" className="mt-3 scroll-mt-20">
+          {cancelled && <p className="mb-2 text-sm text-muted-foreground">This class was cancelled, so attendance cannot be marked.</p>}
           {people.length > 0 ? (
             <AttendanceRows people={people} {...rowProps} />
           ) : (

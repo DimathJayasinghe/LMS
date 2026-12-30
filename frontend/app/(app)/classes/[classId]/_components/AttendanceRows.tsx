@@ -24,12 +24,14 @@ interface Props {
   people: AttendancePerson[];
   records: Map<string, AttendanceRecord>;
   busy: boolean;
+  /** False for a cancelled session: what was recorded can still be voided. */
+  canMark?: boolean;
   onMark: (userId: string, status: Mark) => void;
   onVoided: () => void;
 }
 
 /** One person a line: their state for the session and what it can be changed to. */
-export function AttendanceRows({ people, records, busy, onMark, onVoided }: Props) {
+export function AttendanceRows({ people, records, busy, canMark = true, onMark, onVoided }: Props) {
   return (
     <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
       {people.map((person) => {
@@ -44,7 +46,7 @@ export function AttendanceRows({ people, records, busy, onMark, onVoided }: Prop
               <Badge variant="outline" className="font-normal">
                 {record ? `${STATUS_LABEL[record.status ?? "PRESENT"]} · ${attendanceSourceLabel(record.source)}` : "Not marked"}
               </Badge>
-              {MARKS.filter((m) => m.status !== record?.status).map((m) => (
+              {canMark && MARKS.filter((m) => m.status !== record?.status).map((m) => (
                 <Button key={m.status} type="button" size="sm" variant="outline" disabled={busy} aria-label={`Mark ${person.name} ${m.label}`} onClick={() => onMark(person.userId, m.status)}>
                   {m.label}
                 </Button>

@@ -1,3 +1,4 @@
+import { cancelRole } from "@/lib/sessions";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { Pencil } from "lucide-react";
@@ -64,7 +65,7 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ cl
             </section>
           )}
           {!modules.gated && <CourseModules classId={classId} initialModules={modules.modules} canManage={isStaff} />}
-          <SessionsPreview classId={classId} sessions={sessions} isStaff={isStaff} />
+          <SessionsPreview classId={classId} sessions={sessions} isStaff={isStaff} cancelAs={cancelRole(user.role)} />
           {students?.roster && <StudentLinks classId={classId} count={students.roster.count} />}
           {students?.failed && <EmptyNote alert>The student list could not be loaded. Reload the page to try again.</EmptyNote>}
           <RecordingsPreview classId={classId} recordings={recordings} canUpload={isStaff && sessions.data.length > 0} />

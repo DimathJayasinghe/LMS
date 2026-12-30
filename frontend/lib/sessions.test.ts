@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitSessions } from "./sessions";
+import { splitSessions, cancelRole, hasEnded } from "./sessions";
 import type { ClassSession } from "./types";
 
 const now = Date.parse("2026-12-10T12:00:00.000Z");
@@ -23,5 +23,19 @@ describe("splitSessions", () => {
     );
     expect(ids(upcoming)).toEqual(["over-time", "running"]);
     expect(ids(past)).toEqual(["done"]);
+  });
+});
+
+describe("cancelRole and hasEnded", () => {
+  const at = Date.parse("2026-12-12T10:00:00.000Z");
+  const s = { date: "2026-12-12T10:00:00.000Z", durationMinutes: 60 };
+
+  it("ends at start plus length, with no overrun", () => {
+    expect(hasEnded(s, at + 60 * 60_000)).toBe(false);
+    expect(hasEnded(s, at + 60 * 60_000 + 1)).toBe(true);
+  });
+
+  it.each([["SUPER_ADMIN", "owner"], ["ADMIN", "staff"], ["TEACHER", "staff"], ["STUDENT", undefined], ["MARKER", undefined]] as const)("%s cancels as %s", (role, as) => {
+    expect(cancelRole(role)).toBe(as);
   });
 });

@@ -511,3 +511,18 @@ describe("StaffScanner - the remembered branch", () => {
     expect(screen.getByLabelText("Select institute")).toHaveValue("");
   });
 });
+
+describe("StaffScanner and cancelled classes", () => {
+  it("does not offer one to scan into", async () => {
+    const off = { ...sessions[0]!, id: "s2", title: "Called off", cancelledAt: "2026-12-01T00:00:00.000Z" };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path.startsWith("/classes/c1/sessions") ? { data: [...sessions, off], count: 2 } : { data: [], count: 0 }));
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await pickSession(user);
+
+    await user.click(screen.getByRole("combobox", { name: "Select session" }));
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(screen.queryByRole("option", { name: /Called off/ })).not.toBeInTheDocument();
+  });
+});

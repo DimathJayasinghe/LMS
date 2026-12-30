@@ -32,6 +32,16 @@ export default async function LiveClassPage({
     throw e;
   }
 
+  if (session.cancelledAt) {
+    return (
+      <div className="mx-auto max-w-5xl">
+        <BackLink href={`/classes/${classId}`}>Back to class</BackLink>
+        <h1 className="mb-4 text-xl font-bold tracking-tight text-foreground">{session.title ?? "Live class"}</h1>
+        <p className="rounded-2xl border border-border bg-muted/30 px-4 py-3 text-sm text-foreground">This class was cancelled.</p>
+      </div>
+    );
+  }
+
   // Nothing to join yet — send back to the class page, where the schedule/join
   // CTA lives, rather than duplicating that UI here.
   if (session.classType !== "ONLINE" || !session.liveScheduled) {

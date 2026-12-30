@@ -198,6 +198,9 @@ export interface ClassSession {
   hasRecording: boolean;
   courseId: string;
   deletedAt?: string | null;
+  /** Set while the session is cancelled. The reason is only sent to staff. */
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -260,6 +263,8 @@ export interface UpcomingTimetableSession {
   classType: ClassType;
   courseId: string;
   liveScheduled: boolean;
+  cancelledAt: string | null;
+  cancelReason: string | null;
   course: { name: string; year: number };
 }
 
@@ -981,6 +986,7 @@ export interface ConsoleAttendanceSession {
   instituteName: string | null;
   scanned: number;
   enrolled: number;
+  cancelled: boolean;
 }
 
 /** GET /console/attendance-today. */
