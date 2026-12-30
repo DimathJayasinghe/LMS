@@ -40,7 +40,9 @@ Unprefixed classes are the mobile design; prefixed utilities are progressive enh
 - Dashboard shell: sidebar collapses to a hamburger/**drawer** under `lg` (the drawer **slides** in/out —
   `transition-transform`, `motion-reduce:transition-none` — never pops). Consider a bottom nav on mobile.
 - Use fluid layout (flex/grid, `max-w-*`, `gap-*`), relative units, and `object-cover` images. **No horizontal
-  page scroll** at any width — wide tables scroll inside their own `overflow-x-auto` container.
+  page scroll** at any width — wide tables scroll inside their own `overflow-x-auto` container. Give that
+  container `relative` too: an `sr-only` label is absolutely positioned, so without it the label escapes the
+  scroll box and widens the whole page on phones.
 - Tap targets ≥ 44×44px on touch. Don't rely on hover for essential info on mobile.
   `app/globals.css` enforces the height for every button, select and text input under `pointer: coarse`, so do not
   add per-screen padding for it. Links styled as buttons still need their own height.
