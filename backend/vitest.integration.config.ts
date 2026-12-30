@@ -6,6 +6,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.itest.ts'],
+    setupFiles: ['./vitest.integration.setup.ts'],
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
     fileParallelism: false,
   },
   resolve: {

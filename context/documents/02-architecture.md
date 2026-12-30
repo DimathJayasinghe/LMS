@@ -207,7 +207,7 @@ These rules **must never be violated**. Every code review checks against this li
 - Webhook signatures are verified before processing (Zoom HMAC + timestamp; PayHere hash).
 - External services are configured with retry policies; Admin "Sync" buttons exist as manual reconciliation fallbacks.
 
-### 5.9 Tenant Scoping (M2a: requests, jobs and the Prisma client are scoped; raw SQL and constraints are not yet)
+### 5.9 Tenant Scoping (M2: requests, jobs, the Prisma client and raw SQL are scoped; constraints are not yet)
 
 Decided 2026-11-19; implementation order is the M1–M8 plan in [14-multi-tenancy-readiness.md](./14-multi-tenancy-readiness.md).
 Once its foundation steps land, every review also checks:
@@ -217,7 +217,7 @@ Once its foundation steps land, every review also checks:
 - Provider credentials, R2 keys, Redis keys, SSE channels and job payloads are organization-scoped; webhooks identify the organization before verifying signatures.
 - A table-driven tenant-isolation test covers every new route.
 
-M1 (2026-11-19) added the `Organization` table, the default row and a nullable `organizationId` on every model, with a registry test and a CI tenant integrity check. M2a (2026-12-30) set the organization per request (`tenant.middleware`), job and token, and made the exported `prisma` a scoped client (design: `docs/superpowers/specs/2026-12-30-tenant-context-and-constraints-design.md`). Raw SQL filters (M2b) and `NOT NULL` with per-organization uniques (M3) are still to come, so the system must keep exactly one organization, and new code should not add anything that would block these steps (for example new global uniques on user-visible values until M3; until M5 hand-built storage and cache keys; until M4 new provider-credential reads from env; M4–M7 wait for a second organization).
+M1 (2026-11-19) added the `Organization` table, the default row and a nullable `organizationId` on every model, with a registry test and a CI tenant integrity check. M2a (2026-12-30) set the organization per request (`tenant.middleware`), job and token, and made the exported `prisma` a scoped client (design: `docs/superpowers/specs/2026-12-30-tenant-context-and-constraints-design.md`). M2b added bound filters to every raw statement (a test fails on a new unfiltered one) and route-level tests that send every mounted route as a second organization; `NOT NULL` with per-organization uniques (M3) is still to come, so the system must keep exactly one organization, and new code should not add anything that would block these steps (for example new global uniques on user-visible values until M3; until M5 hand-built storage and cache keys; until M4 new provider-credential reads from env; M4–M7 wait for a second organization).
 
 ---
 

@@ -48,15 +48,16 @@ export const resolveStudentByCode = async (rawCode: string): Promise<ResolvedSca
     throw new AppError('LEGACY_CODE_NOT_ACCEPTED', 409, 'This older card is no longer accepted. Ask for ID and issue a new card.');
   }
 
+  const organizationId = currentOrganizationId();
   const matches = await prisma.$queryRaw<(ScanStudent & { kind: 'USER' | 'CARD'; instituteId: string | null })[]>`
     SELECT 'USER' AS "kind", NULL::text AS "instituteId",
       u."id", u."name", u."indexNumber", u."role"::text AS "role", u."deletedAt"
-    FROM "User" u WHERE upper(u."barcode") = upper(${code})
+    FROM "User" u WHERE u."organizationId" = ${organizationId} AND upper(u."barcode") = upper(${code})
     UNION ALL
     SELECT 'CARD' AS "kind", b."instituteId"::text AS "instituteId",
       u."id", u."name", u."indexNumber", u."role"::text AS "role", u."deletedAt"
     FROM "StudentBarcode" b JOIN "User" u ON u."id" = b."userId"
-    WHERE upper(b."barcode") = upper(${code})
+    WHERE b."organizationId" = ${organizationId} AND upper(b."barcode") = upper(${code})
   `;
 
   const holders = new Map<string, ScanStudent>();
@@ -120,13 +121,14 @@ export const assertScanCodeFree = async (
   }
 
   const exceptUserId = options.exceptUserId ?? '';
+  const organizationId = currentOrganizationId();
   // A retired code is never issued again, not even to the student who held it.
   if (await tx.retiredBarcode.findFirst({ where: { organizationId: currentOrganizationId(), barcode: code.toUpperCase() }, select: { id: true } })) {
     throw unavailable();
   }
   const [heldAsCard, heldAsInstituteCard] = await Promise.all([
-    tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "User" WHERE upper("barcode") = upper(${code}) AND (${exceptUserId} = '' OR "id"::text <> ${exceptUserId})`,
-    tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "StudentBarcode" WHERE upper("barcode") = upper(${code}) AND (${exceptUserId} = '' OR "userId"::text <> ${exceptUserId})`,
+    tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "User" WHERE "organizationId" = ${organizationId} AND upper("barcode") = upper(${code}) AND (${exceptUserId} = '' OR "id"::text <> ${exceptUserId})`,
+    tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "StudentBarcode" WHERE "organizationId" = ${organizationId} AND upper("barcode") = upper(${code}) AND (${exceptUserId} = '' OR "userId"::text <> ${exceptUserId})`,
   ]);
 
   if (heldAsCard.length || heldAsInstituteCard.length) {

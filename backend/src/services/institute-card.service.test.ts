@@ -66,8 +66,8 @@ describe('retireInstituteCard', () => {
     }));
     // The card row is removed by the same exact-value delete a card reissue uses, so the retired code cannot live on through it.
     const [strings, ...values] = m.tx.$executeRaw.mock.calls[0]!;
-    expect((strings as string[]).join('?')).toMatch(/DELETE FROM "StudentBarcode" WHERE "userId" = \? AND upper\("barcode"\) = \?/);
-    expect(values).toEqual(['s1', 'NUG-4821']);
+    expect((strings as string[]).join('?')).toMatch(/DELETE FROM "StudentBarcode" WHERE "organizationId" = \? AND "userId" = \? AND upper\("barcode"\) = \?/);
+    expect(values).toEqual(['org-1', 's1', 'NUG-4821']);
   });
 
   it('looks the card up by id AND student, so a card id of another student is not found', async () => {

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Prisma, Role } from '@prisma/client';
 
-const { getNow, adjustmentCreate, paymentAggregate, paymentCount, paymentFindUnique, paymentUpdate, paymentCreate, enrollmentFindUnique, dispatch, getCurrentPaymentMonth, transaction, userFindUnique, paymentGroupBy, queryRaw, paymentFindMany } = vi.hoisted(() => ({
+const { instituteFindUnique, getNow, adjustmentCreate, paymentAggregate, paymentCount, paymentFindUnique, paymentUpdate, paymentCreate, enrollmentFindUnique, dispatch, getCurrentPaymentMonth, transaction, userFindUnique, paymentGroupBy, queryRaw, paymentFindMany } = vi.hoisted(() => ({
+	instituteFindUnique: vi.fn(),
 	paymentFindMany: vi.fn(),
 	getNow: vi.fn(),
 	adjustmentCreate: vi.fn(),
@@ -39,6 +40,7 @@ vi.mock('@/config/database', () => ({
 			create: paymentCreate,
 		},
 		enrollment: { findUnique: enrollmentFindUnique },
+		institute: { findUnique: instituteFindUnique },
 	},
 }));
 
@@ -196,6 +198,13 @@ describe('collectEntrancePayment', () => {
 		paymentMonth: '2026-07',
 		enrollment: { userId: 'u1', course: { name: 'Physics' } },
 	};
+
+	it('takes no cash at a branch this organization does not have', async () => {
+		enrollmentFindUnique.mockResolvedValueOnce(activeEnrollment);
+		instituteFindUnique.mockResolvedValueOnce(null);
+		await expect(collectEntrancePayment('admin-1', { enrollmentId: 'e1', paymentMonth: '2026-07', collectedAtInstituteId: 'elsewhere' })).rejects.toMatchObject({ code: 'INSTITUTE_NOT_FOUND', statusCode: 404 });
+		expect(paymentCreate).not.toHaveBeenCalled();
+	});
 
 	it('takes no cash for an archived course', async () => {
 		enrollmentFindUnique.mockResolvedValueOnce({ ...activeEnrollment, course: { ...activeEnrollment.course, isActive: false } });
@@ -365,6 +374,7 @@ describe('collectEntrancePayment', () => {
 	});
 
 	it('persists collectedAtInstituteId/collectedViaBarcode when passed', async () => {
+		instituteFindUnique.mockResolvedValueOnce({ id: 'inst-1' });
 		enrollmentFindUnique.mockResolvedValueOnce(activeEnrollment);
 		paymentFindUnique.mockResolvedValueOnce(null);
 		paymentCreate.mockResolvedValueOnce(created);

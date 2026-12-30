@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Role } from '@prisma/client';
+import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import { AppError } from '@/utils/app-error';
 
 const {
@@ -209,8 +210,8 @@ describe('assignBarcode — privileged-target guard and code uniqueness', () => 
 		queryRaw.mockResolvedValueOnce([{ id: 'card-1' }]);
 		await expect(assignBarcode('target-id', { barcode: 'nug-4821' }, Role.ADMIN)).rejects.toMatchObject({ code: 'CODE_UNAVAILABLE', statusCode: 409 });
 		const [strings, ...values] = queryRaw.mock.calls[0]!;
-		expect((strings as string[]).join('?')).toMatch(/FROM "StudentBarcode" WHERE "userId" = \? AND upper\("barcode"\) = upper\(\?\)/);
-		expect(values).toEqual(['target-id', 'nug-4821']);
+		expect((strings as string[]).join('?')).toMatch(/FROM "StudentBarcode" WHERE "organizationId" = \? AND "userId" = \? AND upper\("barcode"\) = upper\(\?\)/);
+		expect(values).toEqual([DEFAULT_ORGANIZATION_ID, 'target-id', 'nug-4821']);
 		expect(retireScanCode).not.toHaveBeenCalled();
 		expect(update).not.toHaveBeenCalled();
 	});

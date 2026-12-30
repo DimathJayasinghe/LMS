@@ -33,6 +33,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -75,6 +84,7 @@ jobs:
       - name: Tenant isolation on a real database
         env:
           TEST_DATABASE_URL: postgresql://ci_user:ci_password@localhost:5432/lms_ci
+          TEST_REDIS_URL: redis://localhost:6379
         run: npm run test:integration
 
       - name: Verify immutable marker-group membership events

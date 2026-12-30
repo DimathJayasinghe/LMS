@@ -8,19 +8,21 @@ import { lockActiveFlag, type LockableParent } from '@/utils/row-lock';
 
 type Write<T> = (tx: Prisma.TransactionClient) => Promise<T>;
 
-const INACTIVE = {
-  subject: ['SUBJECT_INACTIVE', 'This subject is inactive. Activate it first.'],
-  institute: ['INSTITUTE_INACTIVE', 'This branch is inactive. Choose an active branch.'],
+const REFUSAL = {
+  subject: { inactive: ['SUBJECT_INACTIVE', 'This subject is inactive. Activate it first.'], missing: ['SUBJECT_NOT_FOUND', 'Subject not found.'] },
+  institute: { inactive: ['INSTITUTE_INACTIVE', 'This branch is inactive. Choose an active branch.'], missing: ['INSTITUTE_NOT_FOUND', 'Branch not found.'] },
 } as const;
 
-export const assertParentOpen = async (tx: Prisma.TransactionClient, parent: keyof typeof INACTIVE, id: string): Promise<void> => {
-  if ((await lockActiveFlag(tx, parent, id, 'SHARE')) !== false) return;
-  const [code, message] = INACTIVE[parent];
-  throw new AppError(code, 409, message);
+export const assertParentOpen = async (tx: Prisma.TransactionClient, parent: keyof typeof REFUSAL, id: string): Promise<void> => {
+  const active = await lockActiveFlag(tx, parent, id, 'SHARE');
+  if (active) return;
+  // No row means a parent that is not there, or belongs to another organization: never something to write under.
+  const [code, message] = REFUSAL[parent][active === null ? 'missing' : 'inactive'];
+  throw new AppError(code, active === null ? 404 : 409, message);
 };
 
 /** Writes something under a parent that must be active. With no parent to check, the write runs on its own. */
-export const writeUnder = <T>(parent: keyof typeof INACTIVE, id: string | null, write: Write<T>): Promise<T> => {
+export const writeUnder = <T>(parent: keyof typeof REFUSAL, id: string | null, write: Write<T>): Promise<T> => {
   if (id === null) return write(prisma);
   return prisma.$transaction(async (tx) => {
     await assertParentOpen(tx, parent, id);

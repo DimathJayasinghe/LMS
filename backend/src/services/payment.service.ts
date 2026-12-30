@@ -3,6 +3,7 @@ import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { env } from '@/config/env';
 import { logger } from '@/config/logger';
+import { currentOrganizationId } from '@/utils/tenant-context';
 import { AppError } from '@/utils/app-error';
 import { hasPrismaCode } from '@/utils/prisma-error';
 import * as NotificationService from '@/services/notification.service';
@@ -543,7 +544,7 @@ export const getFinancialReport = async (
 			FROM "Payment" p
 			JOIN "Enrollment" e ON e.id = p."enrollmentId"
 			JOIN "Course" c ON c.id = e."courseId"
-			WHERE p.status = 'SUCCESS' AND p."paymentMonth" = ${month}
+			WHERE p."organizationId" = ${currentOrganizationId()} AND p.status = 'SUCCESS' AND p."paymentMonth" = ${month}
 			${sqlScope}
 			GROUP BY c.id, c.name, c.year
 			ORDER BY total DESC, c.name, c.id
@@ -554,7 +555,7 @@ export const getFinancialReport = async (
 			JOIN "Enrollment" e ON e.id = p."enrollmentId"
 			JOIN "Course" c ON c.id = e."courseId"
 			JOIN "User" u ON u.id = c."teacherId"
-			WHERE p.status = 'SUCCESS' AND p."paymentMonth" = ${month}
+			WHERE p."organizationId" = ${currentOrganizationId()} AND p.status = 'SUCCESS' AND p."paymentMonth" = ${month}
 			${sqlScope}
 			GROUP BY u.id, u.name
 			ORDER BY total DESC, u.name, u.id
@@ -728,6 +729,11 @@ export const collectEntrancePayment = async (
 	const now = await getNow(enrollment.organizationId ?? undefined);
 	if (input.paymentMonth > getCurrentPaymentMonth(now, enrollment.organization.timezone)) {
 		throw new AppError('FUTURE_MONTH', 400, 'Cannot collect a payment for a future month.');
+	}
+
+	// An id from the client is read through the scoped client before it is stored: the foreign key alone accepts any organization's branch.
+	if (input.collectedAtInstituteId && !(await prisma.institute.findUnique({ where: { id: input.collectedAtInstituteId }, select: { id: true } }))) {
+		throw new AppError('INSTITUTE_NOT_FOUND', 404, 'Branch not found.');
 	}
 
 	const resolvedAmount = input.amount ?? Number(enrollment.course.monthlyFee);

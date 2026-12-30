@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Role } from '@prisma/client';
+import { DEFAULT_ORGANIZATION_ID as ORG } from '@/utils/constants';
 import type { Prisma } from '@prisma/client';
 
 const { lockSpy, queryRaw, retiredFind, legacySetting } = vi.hoisted(() => ({
@@ -87,7 +88,9 @@ describe('resolveStudentByCode', () => {
 		const sql = strings.join('?');
 		expect(sql.match(/upper\((?:\w+\.)?"barcode"\)\s*=\s*upper\(\?\)/gi)).toHaveLength(2);
 		expect(sql).toMatch(/UNION ALL/i);
-		expect(values).toEqual([code, code]);
+		// Each arm of the union is limited to the organization on its own.
+		expect(sql.match(/(?:u|b)\."organizationId" = \?/g)).toHaveLength(2);
+		expect(values).toEqual([ORG, code, ORG, code]);
 	});
 
 	it('returns a user holder with normalized input and no institute', async () => {
@@ -236,8 +239,8 @@ describe('assertScanCodeFree', () => {
 		const calls = vi.mocked(tx.$queryRaw).mock.calls;
 		expect(calls).toHaveLength(2);
 		for (const [strings, ...values] of calls) {
-			expect((strings as TemplateStringsArray).join('?')).toMatch(/upper\("barcode"\)\s*=\s*upper\(\?\)/i);
-			expect(values).toEqual([code, 'u1', 'u1']);
+			expect((strings as TemplateStringsArray).join('?')).toMatch(/"organizationId" = \? AND upper\("barcode"\)\s*=\s*upper\(\?\)/i);
+			expect(values).toEqual([ORG, code, 'u1', 'u1']);
 		}
 	});
 
@@ -278,7 +281,7 @@ describe('assertScanCodeFree', () => {
 		const { tx } = makeTx();
 		await assertScanCodeFree(tx, 'NUG-001', {});
 		for (const [, ...values] of vi.mocked(tx.$queryRaw).mock.calls) {
-			expect(values).toEqual(['NUG-001', '', '']);
+			expect(values).toEqual([ORG, 'NUG-001', '', '']);
 		}
 	});
 

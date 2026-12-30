@@ -14,10 +14,17 @@
 | **Next Task** | **Audit Wave 1** (Wave 0 code is complete, base `d152247` on `dev` as of 2026-11-21; its release and staging checks are still pending; [Wave 0 plan](../../docs/superpowers/plans/2026-11-20-wave-0-stop-the-bleeding.md), doc 17 §7) per the Wave 1 ([plan](../../docs/superpowers/plans/2026-11-20-wave-1-working-day-per-role.md) and its second half, [Wave 1b](../../docs/superpowers/plans/2026-11-20-wave-1b-identity-attendance-structure-and-drivers.md): identity safety, attendance authority, course archive rule, local video, PayHere and clock drivers); then ADR 14 M2–M3 as one one-to-two-week stretch in which only hotfixes merge; then Wave 2 (2a one enrollment migration with HYBRID, 2b money core and the single content gate, 2c structure, 2d bank slip, 2e identity and communication, 2f teacher money authority; [plan and master order](../../docs/superpowers/plans/2026-11-20-wave-2-access-coherence-and-delivery-order.md)); ADR 14 M4–M7 wait until a second organization is contracted. The owner still supplies real values listed in doc 19 §5. |
 | **Blockers** | No blocker to local implementation; external provider readiness and production recovery evidence still require verification. |
 
+### 2026-12-30 — M2b: raw SQL and every route checked against a second organization
+
+- [x] Every raw statement filters by organization; a test fails on a new one that does not, and lint bans the `Unsafe` variants. A missing or foreign subject or branch now refuses a write under it (404).
+- [x] Every mounted route is sent as a second organization with the first one's ids, then with its own ids and one foreign id at a time (Postgres and Redis in CI). This found one place that stored an id from the client without loading it first; fixed (`collect-entrance` now answers `404 INSTITUTE_NOT_FOUND` for an unknown branch).
+- [x] Live stack with the local object store: material and avatar upload and confirm.
+- [ ] Not covered: in the database tests, upload confirmations stop at the missing object store, Zoom calls at the missing account and finishing a PDF submission at the missing file. The spreadsheet upload and the signed payment notice are sent whole, not one id at a time.
+
 ### 2026-12-30 — M2a: every database call runs for one organization
 
-- [x] Requests, tokens, the worker and SMS jobs carry an organization; the exported Prisma client limits every model operation to it, refuses writes through a relation and fails with none set. Hard-coded default organization removed from services. Proven with two organizations on a real database in CI; On one organization the read routes a five-role sweep could reach answer as on `dev`; write routes run with no tenant refusal or server error, except six not exercised (the four local mock upload and payment routes, `/payments/initiate`, Zoom reconciliation).
-- [ ] M2b: organization filter in raw SQL, route-level isolation tests (needs Redis in CI).
+- [x] Requests, tokens, the worker and SMS jobs carry an organization; the exported Prisma client limits every model operation to it, refuses writes through a relation and fails with none set. Hard-coded default organization removed from services. Proven with two organizations on a real database in CI; On one organization the read routes a five-role sweep could reach answer as on `dev`; write routes run with no tenant refusal or server error, except six not exercised (the four local mock upload and payment routes, `/payments/initiate`, Zoom reconciliation). Correction: that run's route list missed nested routers, and the material confirm, edit and delete routes did not run; M2b's route tests cover every mounted route.
+- [x] M2b: organization filter in raw SQL, route-level isolation tests (see above).
 - [ ] M3: `NOT NULL`, per-organization uniques. **Irreversible**: backup and owner's yes before it runs on real data.
 - [ ] **Before release:** run `check-tenant-integrity` on the real database first.
 

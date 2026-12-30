@@ -182,7 +182,17 @@ the driver on (section 4). Same-origin only, like the video driver: use the comp
 
 ### Database tests
 
-`npm run test:integration` (backend) checks tenant isolation on a real Postgres. It needs `TEST_DATABASE_URL` pointing at a **migrated, throwaway** database: it writes rows and does not remove them. CI runs it after the migrations.
+`npm run test:integration` (backend) checks tenant isolation on a real Postgres and Redis. It needs `TEST_DATABASE_URL` pointing at a **migrated, throwaway** database (it writes rows, does not remove them, and deletes the notification settings) and `TEST_REDIS_URL` pointing at a throwaway Redis. CI runs it after the migrations. For example:
+
+```bash
+docker run -d --rm --name lms-it-pg -p 127.0.0.1:55439:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=it postgres:16-alpine
+docker run -d --rm --name lms-it-redis -p 127.0.0.1:56379:6379 redis:7-alpine
+cd backend
+DATABASE_URL=postgresql://postgres@127.0.0.1:55439/it npx prisma migrate deploy
+TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55439/it TEST_REDIS_URL=redis://127.0.0.1:56379 npm run test:integration
+```
+
+What it covers (`backend/src/tenancy/`): every model; every raw SQL statement; and every route the API mounts, sent as a second organization with the first one's ids, then again with the second's own ids and one foreign id at a time. A new route fails the run until it has a case in `tenancy/cases/`. A read must show its own organization something (or say why not in `blank`), and must answer the same whether or not a second organization has rows, which is what catches a leak into counts and totals. The database is emptied before each route test.
 
 ## 3. What local drivers do not give you
 

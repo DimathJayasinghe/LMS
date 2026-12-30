@@ -36,7 +36,7 @@ export const retireScanCode = async (tx: Prisma.TransactionClient, holder: CodeH
   });
   // A student's own institute card with the same value would keep the retired code alive (a live holder wins over a retired code).
   // Exact, case-insensitive match on the value: no wildcard matching, and only this student's rows.
-  await tx.$executeRaw`DELETE FROM "StudentBarcode" WHERE "userId" = ${holder.id} AND upper("barcode") = ${barcode}`;
+  await tx.$executeRaw`DELETE FROM "StudentBarcode" WHERE "organizationId" = ${organizationId} AND "userId" = ${holder.id} AND upper("barcode") = ${barcode}`;
 };
 
 /** The next request with an old access token fails (`tokenVersion`), and every refresh token is deleted. */
