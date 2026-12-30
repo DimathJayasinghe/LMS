@@ -22,7 +22,7 @@
 - [x] 1. Message store and outlet, mounted in `AppShell`
 - [x] 2. `ConfirmDialog` and heading focus
 - [x] 3. Module, material, banner, background and photo removal
-- [ ] 4. Reconcile, publish results, send reminders
+- [x] 4. Reconcile, publish results, send reminders
 - [ ] 5. Drop class and exam submit
 - [ ] 6. Messages for slot, institute, subject, activate, deactivate and role change; slot buttons say "Disable"
 - [ ] 7. UX principles doc, full checks, browser walk at 1280px and 390px with a forced failure

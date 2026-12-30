@@ -101,7 +101,7 @@ describe("reminders", () => {
     const user = setup();
     await user.click(screen.getByRole("checkbox", { name: "Select Nimal Perera" }));
     await user.click(screen.getByRole("button", { name: "Remind selected (1)" }));
-    expect(screen.getByText(/Send 1 fee reminder for 2026-11\?/)).toBeInTheDocument();
+    expect(screen.getByText(/Send 1 fee reminder for November 2026\?/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(post).not.toHaveBeenCalled();
   });

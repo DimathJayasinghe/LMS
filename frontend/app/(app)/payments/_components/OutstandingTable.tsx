@@ -1,19 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Loader2, MessageSquareText } from "lucide-react";
+import { Download, MessageSquareText } from "lucide-react";
+import { ConfirmDialog } from "@/components/custom/ConfirmDialog";
 import { DateFilter } from "@/components/custom/DateFilter";
 import { filterControlClass } from "@/components/custom/filter-control";
 import { Button } from "@/components/ui/button";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { API_URL } from "@/lib/env";
 import { reminderSummary, selectableIds } from "@/lib/outstanding";
+import { monthLabel } from "@/lib/reports";
 import { formatCurrency } from "@/lib/utils";
 import type { ApiSuccess, OutstandingRow, ReminderResult } from "@/lib/types";
 import { Pager } from "@/components/custom/Pager";
 import { Picker } from "@/components/custom/Picker";
 import { classChoices } from "@/lib/picker";
+
+type ReminderBody = { month: string } & ({ enrollmentIds: string[] } | { courseId: string });
 
 interface Props {
   rows: OutstandingRow[];
@@ -26,20 +30,13 @@ interface Props {
   canExport: boolean;
 }
 
-interface Pending {
-  label: string;
-  body: { month: string; courseId?: string; enrollmentIds?: string[] };
-}
-
 const dayLabel = (iso: string): string =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 export function OutstandingTable({ rows, total, page, pageSize, month, courseId, courses, canExport }: Props) {
   const router = useRouter();
   const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [pending, setPending] = useState<Pending | null>(null);
-  const [sending, setSending] = useState(false);
-  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [summary, setSummary] = useState<string | null>(null);
 
   const selectable = selectableIds(rows);
   // Ticks from an earlier list (another month or course) drop out by themselves.
@@ -61,25 +58,32 @@ export function OutstandingTable({ rows, total, page, pageSize, month, courseId,
     return next;
   });
 
-  const send = async (): Promise<void> => {
-    if (!pending) return;
-    setSending(true);
-    setMessage(null);
-    try {
-      // A fresh key per click: the server remembers refusals under a key, so a retry after a fix must not reuse one.
-      const res = await api.post<ApiSuccess<ReminderResult>>("/payments/outstanding/reminders", pending.body, {
-        headers: { "Idempotency-Key": crypto.randomUUID() },
-      });
-      setMessage({ tone: "ok", text: reminderSummary(res.data) });
-      setTicked(new Set());
-      router.refresh();
-    } catch (e) {
-      setMessage({ tone: "error", text: e instanceof ApiError ? e.message : "Could not send reminders. Try again." });
-    } finally {
-      setSending(false);
-      setPending(null);
-    }
+  // A fresh key per click: the server remembers refusals under a key, so a retry after a fix must not reuse one.
+  const send = (body: ReminderBody) => () => {
+    setSummary(null);
+    return api.post<ApiSuccess<ReminderResult>>("/payments/outstanding/reminders", body, {
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    });
   };
+
+  const sent = (res: ApiSuccess<ReminderResult>) => {
+    setSummary(reminderSummary(res.data));
+    setTicked(new Set());
+    router.refresh();
+  };
+
+  const confirmReminders = (trigger: ReactElement, label: string, body: ReminderBody) => (
+    <ConfirmDialog
+      trigger={trigger}
+      title={`Send ${label} for ${monthLabel(month)}?`}
+      description="Students in the grace days and those already reminded this month are skipped. A sent message cannot be recalled."
+      confirmLabel="Send reminders"
+      destructive={false}
+      onConfirm={send(body)}
+      onDone={sent}
+      fallbackError="Could not send reminders. Try again."
+    />
+  );
 
   return (
     <div className="space-y-4">
@@ -105,33 +109,24 @@ export function OutstandingTable({ rows, total, page, pageSize, month, courseId,
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={chosen.length === 0 || sending} onClick={() => setPending({ label: `${chosen.length} fee reminder${chosen.length === 1 ? "" : "s"}`, body: { month, enrollmentIds: chosen } })}>
-          <MessageSquareText className="size-4" aria-hidden />
-          Remind selected ({chosen.length})
-        </Button>
-        {courseId && (
-          <Button type="button" size="sm" variant="outline" disabled={sending || total === 0} onClick={() => setPending({ label: "a fee reminder to everyone owing in this course", body: { month, courseId } })}>
+        {confirmReminders(
+          <Button type="button" size="sm" disabled={chosen.length === 0}>
+            <MessageSquareText className="size-4" aria-hidden />
+            Remind selected ({chosen.length})
+          </Button>,
+          `${chosen.length} fee reminder${chosen.length === 1 ? "" : "s"}`,
+          { month, enrollmentIds: chosen },
+        )}
+        {courseId && confirmReminders(
+          <Button type="button" size="sm" variant="outline" disabled={total === 0}>
             Remind everyone in this course
-          </Button>
+          </Button>,
+          "a fee reminder to everyone owing in this course",
+          { month, courseId },
         )}
       </div>
 
-      {pending && (
-        <div role="alertdialog" aria-label="Confirm reminders" className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/40 p-3 text-sm">
-          <span>Send {pending.label} for {month}? Students in the grace days and those already reminded this month are skipped.</span>
-          <Button type="button" size="sm" disabled={sending} onClick={() => void send()}>
-            {sending && <Loader2 className="size-4 animate-spin" aria-hidden />}
-            Send reminders
-          </Button>
-          <Button type="button" size="sm" variant="outline" disabled={sending} onClick={() => setPending(null)}>Cancel</Button>
-        </div>
-      )}
-
-      {message && (
-        <p role={message.tone === "error" ? "alert" : "status"} className={`text-sm ${message.tone === "error" ? "text-destructive" : "text-foreground"}`}>
-          {message.text}
-        </p>
-      )}
+      {summary && <p role="status" className="text-sm text-foreground">{summary}</p>}
 
       {rows.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-10 text-center text-sm text-muted-foreground">
