@@ -54,6 +54,8 @@ export interface User {
   profileImage?: string | null;
   /** Profile complete: somebody can be reached on a mobile and, for a minor, a guardian has consented. Incomplete students cannot enrol, join, watch or sit exams. */
   setupCompleted?: boolean;
+  /** The branch a desk account starts on; a default only. */
+  homeInstituteId?: string | null;
   /** Cooldown anchors for self email/password changes (see profile.endpoints.md). */
   emailChangedAt?: string | null;
   passwordChangedAt?: string | null;
@@ -197,6 +199,8 @@ export interface ClassSession {
   /** True when at least one READY recording exists (all roles; students and the teacher can open it). */
   hasRecording: boolean;
   courseId: string;
+  /** The branch of its timetable slot, when it has one. */
+  instituteId?: string | null;
   deletedAt?: string | null;
   /** Set while the session is cancelled. The reason is only sent to staff. */
   cancelledAt?: string | null;

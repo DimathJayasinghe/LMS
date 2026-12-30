@@ -42,7 +42,13 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             )
           }
         />
-        <StaffScanner classes={classes} institutes={institutes} />
+        <StaffScanner
+          userId={user.id}
+          homeInstituteId={user.homeInstituteId}
+          timeZone={user.organization?.timezone ?? "Asia/Colombo"}
+          classes={classes}
+          institutes={institutes}
+        />
       </div>
     );
   }

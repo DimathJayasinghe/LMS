@@ -10,7 +10,8 @@ import { QrCamera } from "@/components/custom/QrCamera";
 import { api, ApiError } from "@/lib/api";
 import { currentPaymentMonth } from "@/lib/payhere";
 import { useStudentLookup } from "@/lib/student-lookup";
-import { CollectionBranch, useRememberedBranch } from "./CollectionBranch";
+import { useDeskBranch } from "@/lib/desk-branch";
+import { CollectionBranch } from "./CollectionBranch";
 import { StaffEnrollDialog } from "@/components/custom/StaffEnrollDialog";
 import type { Preselected } from "../_lib/load-preselected";
 import { formatCurrency } from "@/lib/utils";
@@ -39,15 +40,18 @@ function monthsFrom(startMonth: string, endMonth: string): string[] {
 }
 
 interface Props {
+  /** Whose desk this is: the branch pick is kept per user. */
+  userId: string;
+  homeInstituteId?: string | null;
   timezone: string;
   institutes?: { id: string; name: string }[];
   /** Read once: a later refresh must not throw away what the clerk has done since. */
   initial?: Preselected | null;
 }
 
-export function CollectPayment({ timezone, institutes = [], initial }: Props) {
+export function CollectPayment({ userId, homeInstituteId, timezone, institutes = [], initial }: Props) {
   const router = useRouter();
-  const [branchId, setBranchId] = useRememberedBranch(institutes);
+  const [branchId, setBranchId] = useDeskBranch(userId, homeInstituteId, institutes, true);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [cameraOn, setCameraOn] = useState(false);

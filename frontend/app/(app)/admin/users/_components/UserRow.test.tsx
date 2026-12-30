@@ -57,3 +57,26 @@ describe("UserRow", () => {
     expect(heading()).toHaveFocus();
   });
 });
+
+describe("UserRow - home branch", () => {
+  const person = (over: Partial<UserListRow>) => ({ ...nimal, id: "p", name: "Pat", ...over }) as UserListRow;
+  const offered = async (user: UserListRow, as = viewer as { id: string; role: "SUPER_ADMIN" | "ADMIN" }) => {
+    const { unmount } = render(<table><tbody><UserRow user={user} viewer={as} /></tbody></table>);
+    const more = screen.queryByRole("button", { name: "More actions for Pat" });
+    if (more) await userEvent.setup().click(more);
+    const found = screen.queryByRole("menuitem", { name: "Set home branch for Pat" }) !== null;
+    unmount();
+    return found;
+  };
+
+  it("is offered to the owner for desk and owner accounts, their own included", async () => {
+    expect(await offered(person({ role: "ADMIN" }))).toBe(true);
+    expect(await offered(person({ role: "SUPER_ADMIN", id: viewer.id }))).toBe(true);
+  });
+
+  it("is not offered for other roles, deactivated accounts or to the front desk", async () => {
+    expect(await offered(person({ role: "TEACHER" }))).toBe(false);
+    expect(await offered(person({ role: "ADMIN", deletedAt: "2026-01-01" }))).toBe(false);
+    expect(await offered(person({ role: "ADMIN" }), { id: "desk-9", role: "ADMIN" })).toBe(false);
+  });
+});

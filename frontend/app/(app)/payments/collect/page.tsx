@@ -52,9 +52,11 @@ export default async function CollectPaymentPage({ searchParams }: Props) {
         )}
         {/* No key: "Change" drops the ids from the address, and a new key on the next refresh would wipe the form. */}
         <CollectPayment
+          userId={viewer.id}
+          homeInstituteId={viewer.homeInstituteId}
           initial={initial}
           timezone={timezone}
-          institutes={(institutes ?? []).map((i: Institute) => ({ id: i.id, name: i.name }))}
+          institutes={(institutes ?? []).filter((i) => i.isActive).map((i: Institute) => ({ id: i.id, name: i.name }))}
         />
       </div>
     </div>

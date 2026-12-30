@@ -1,35 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-
-const KEY = "lms.collectionBranch";
-
-/** The branch this desk is collecting at, kept on this device so it is not chosen again for every student. */
-export function useRememberedBranch(institutes: { id: string }[]): [string, (id: string) => void] {
-  const [branchId, setBranchId] = useState("");
-
-  // Read after mount: the server render has no storage, so reading earlier would not match it.
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is only readable in the browser
-      if (saved && institutes.some((i) => i.id === saved)) setBranchId(saved);
-    } catch {
-      // Storage can be blocked; the choice then lasts for this page only.
-    }
-  }, [institutes]);
-
-  const choose = (id: string): void => {
-    setBranchId(id);
-    try {
-      if (id) localStorage.setItem(KEY, id);
-      else localStorage.removeItem(KEY);
-    } catch {
-      // See above.
-    }
-  };
-  return [branchId, choose];
-}
+import { useId } from "react";
 
 interface Props {
   institutes: { id: string; name: string }[];

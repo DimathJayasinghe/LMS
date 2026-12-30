@@ -5,7 +5,8 @@ import { Camera, CameraOff, Check, Loader2, ScanLine, Search, UserPlus, X } from
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { QrCamera } from "@/components/custom/QrCamera";
-import { rememberInstituteId, useLastInstituteId } from "@/lib/last-institute";
+import { useDeskBranch } from "@/lib/desk-branch";
+import { sessionsForBranch } from "@/lib/scanner-sessions";
 import { useStudentLookup } from "@/lib/student-lookup";
 import { ScanResultCard } from "./ScanResultCard";
 import { ScanRosterPanel, type RecentScan } from "./ScanRosterPanel";
@@ -30,17 +31,17 @@ import { Picker } from "@/components/custom/Picker";
 import { classChoices } from "@/lib/picker";
 
 interface Props {
+  /** Whose desk this is: the branch pick is kept per user. */
+  userId: string;
+  homeInstituteId?: string | null;
+  /** The organization's, which decides what "today" means. */
+  timeZone?: string;
   classes: Course[];
   institutes: Institute[];
 }
 
 const inputClass =
   "rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
-
-const dayFmt = new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeZone: "Asia/Colombo" });
-
-const isToday = (iso: string): boolean =>
-  new Date(iso).toDateString() === new Date().toDateString();
 
 type Mode = "auto" | "manual";
 type Tone = "ok" | "warn" | "error";
@@ -52,11 +53,8 @@ type Pending =
 
 const RECENT_LIMIT = 20;
 
-export function StaffScanner({ classes, institutes }: Props) {
-  const savedInstituteId = useLastInstituteId();
-  const [pickedInstituteId, setPickedInstituteId] = useState<string | null>(null);
-  // The branch picked on screen, else the one this desk scanned at last (if it is still on the list).
-  const instituteId = pickedInstituteId ?? (institutes.some((i) => i.id === savedInstituteId) ? savedInstituteId : "");
+export function StaffScanner({ userId, homeInstituteId, timeZone = "Asia/Colombo", classes, institutes }: Props) {
+  const [instituteId, rememberBranch] = useDeskBranch(userId, homeInstituteId, institutes, false);
   const [classId, setClassId] = useState("");
   const [sessions, setSessions] = useState<ClassSession[]>([]);
   const [sessionId, setSessionId] = useState("");
@@ -79,8 +77,8 @@ export function StaffScanner({ classes, institutes }: Props) {
   const lastDecoded = useRef<{ value: string; at: number }>({ value: "", at: 0 });
 
   const selectInstitute = (id: string): void => {
-    rememberInstituteId(id);
-    setPickedInstituteId(id);
+    if (!id) return; // the placeholder is not a branch
+    rememberBranch(id);
     setPending(null);
     setClassId("");
     setSessionId("");
@@ -106,14 +104,14 @@ export function StaffScanner({ classes, institutes }: Props) {
       .get<ApiList<ClassSession>>(`/classes/${classId}/sessions`)
       .then((r) => {
         if (!active) return;
-        const sorted = r.data.filter((s) => !s.cancelledAt).sort((a, b) => +new Date(b.date) - +new Date(a.date));
-        setSessions(sorted);
+        setSessions(r.data);
+        setSessionId(sessionsForBranch(r.data, instituteId, timeZone).defaultId);
       })
       .catch(() => active && setSessions([]));
     return () => {
       active = false;
     };
-  }, [classId]);
+  }, [classId, instituteId, timeZone]);
 
   // Seed the roster when a session is chosen.
   useEffect(() => {
@@ -127,6 +125,9 @@ export function StaffScanner({ classes, institutes }: Props) {
       active = false;
     };
   }, [sessionId]);
+
+  const branchSessions = sessionsForBranch(sessions, instituteId, timeZone).list;
+  const dayFmt = new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeZone });
 
   // The desk's slim student search (name, index or phone): no contact details come back, only enough to pick the right child.
   const manualResults = useStudentLookup(manualTerm);
@@ -227,6 +228,7 @@ export function StaffScanner({ classes, institutes }: Props) {
       const res = await api.post<ApiSuccess<AttendanceRecord>>("/attendance/manual", {
         userId: u.id,
         classSessionId: sessionId,
+        ...(instituteId ? { instituteId } : {}),
       });
       addToRoster(res.data);
       setScanContext(null);
@@ -277,9 +279,9 @@ export function StaffScanner({ classes, institutes }: Props) {
             </div>
             <div className="space-y-1.5">
               <label htmlFor="scan-session" className="block text-xs font-medium text-muted-foreground">Session</label>
-              <Picker id="scan-session" label="Select session" value={sessionId} onValueChange={selectSession} disabled={!classId || sessions.length === 0}
-                placeholder={!classId ? "Pick a class first" : sessions.length === 0 ? "No sessions" : "Select a session…"}
-                options={sessions.map((s) => ({ value: s.id, label: `${dayFmt.format(new Date(s.date))}${isToday(s.date) ? " · Today" : ""}${s.title ? ` · ${s.title}` : ""}` }))}
+              <Picker id="scan-session" label="Select session" value={sessionId} onValueChange={selectSession} disabled={!classId || branchSessions.length === 0}
+                placeholder={!classId ? "Pick a class first" : branchSessions.length === 0 ? "No sessions here" : "Select a session…"}
+                options={branchSessions.map((s) => ({ value: s.id, label: `${dayFmt.format(new Date(s.date))}${s.today ? " · Today" : ""}${s.title ? ` · ${s.title}` : ""}` }))}
                 focusAfterPick={scanInputRef} className={`${inputClass} w-full`} />
             </div>
             </>

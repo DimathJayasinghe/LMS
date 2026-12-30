@@ -81,7 +81,7 @@ describe("UsersTable — the actions each viewer is offered", () => {
     render(<UsersTable {...baseProps} users={[nimal, owner]} />);
     expect(await menuOf("Nimal")).not.toContain("Change role for Nimal");
     expect(await menuOf("Nimal")).toContain("Deactivate Nimal");
-    expect(await menuOf("Owner")).toEqual(["Deactivate Owner"]);
+    expect(await menuOf("Owner")).toEqual(["Set home branch for Owner", "Deactivate Owner"]);
   });
 
   it("offers the front desk a deactivate on a student only, and nothing at all on staff", async () => {
