@@ -35,7 +35,7 @@ describe('markVideoAttendance — enrollment gate', () => {
     enrollmentFindFirst.mockResolvedValue({ id: 'enr-1' });
     await expect(markVideoAttendance(STUDENT, 'sess-1')).resolves.toMatchObject({ id: 'att-1' });
     expect(enrollmentFindFirst).toHaveBeenCalledWith({
-      where: { userId: 'stu-1', courseId: 'course-1', isActive: true },
+      where: { userId: 'stu-1', courseId: 'course-1', isActive: true, course: { isActive: true } },
       select: { id: true },
     });
     // Same source as a live join until the VIDEO source is switched on (Wave 2), credited to the student, in the course organization.

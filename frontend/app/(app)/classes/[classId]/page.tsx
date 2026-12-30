@@ -81,6 +81,7 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ cl
               monthlyFee={course.monthlyFee}
               active={active}
               isStudent={user.role === "STUDENT"}
+              archived={!course.isActive}
             />
           )}
         </aside>

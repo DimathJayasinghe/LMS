@@ -24,6 +24,7 @@ interface EnrollPanelProps {
   active: ActiveEnrollment | null;
   /** Enroll/pay is student-only; staff see a passive note instead. */
   isStudent: boolean;
+  archived?: boolean;
 }
 
 const MODES: { value: EnrollmentMode; label: string; icon: typeof Monitor }[] = [
@@ -37,6 +38,7 @@ export default function EnrollPanel({
   monthlyFee,
   active,
   isStudent,
+  archived = false,
 }: EnrollPanelProps) {
   const router = useRouter();
   const [mode, setMode] = useState<EnrollmentMode>("ONLINE");
@@ -80,7 +82,7 @@ export default function EnrollPanel({
           <span className="text-xs font-normal text-muted-foreground"> / month</span>
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
-          Enrollment and payment are available to students.
+          {archived ? "This class is archived: students cannot see it, join it or pay for it." : "Enrollment and payment are available to students."}
         </p>
       </div>
     );

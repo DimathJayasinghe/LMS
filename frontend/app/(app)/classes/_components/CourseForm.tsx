@@ -2,12 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { AlertCircle, Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import type { AcademicStaff, ApiSuccess, Course, Role, Subject } from "@/lib/types";
 import { CourseAssets } from "./CourseAssets";
 import { Picker } from "@/components/custom/Picker";
+import { notify, notifyFailure } from "@/lib/notices";
 
 const field =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
@@ -39,6 +41,7 @@ export function CourseForm({
   const [isActive, setIsActive] = useState(course?.isActive ?? true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [studentsBlock, setStudentsBlock] = useState(false);
 
   const allowedTeachers = useMemo(() => {
     const allowed = new Set(allowedTeacherIdsBySubject[subjectId] ?? []);
@@ -73,6 +76,7 @@ export function CourseForm({
 
     setSaving(true);
     setError(null);
+    setStudentsBlock(false);
     try {
       const result = isEditing
         ? await api.patch<ApiSuccess<Course>>(`/classes/${course!.id}`, body, {
@@ -83,9 +87,23 @@ export function CourseForm({
           });
       router.push(`/classes/${result.data.id}`);
       router.refresh();
+      if (course?.isActive && !isActive) {
+        notify("Class archived.", { label: "Undo", run: () => void restore(course.id) });
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not save the class. Try again.");
+      setStudentsBlock(e instanceof ApiError && e.code === "COURSE_HAS_ACTIVE_ENROLLMENTS");
       setSaving(false);
+    }
+  };
+
+  const restore = async (id: string): Promise<void> => {
+    try {
+      await api.patch(`/classes/${id}`, { isActive: true }, { headers: { "Idempotency-Key": crypto.randomUUID() } });
+      router.refresh();
+      notify("Class restored.");
+    } catch (e) {
+      notifyFailure(e instanceof ApiError ? e.message : "Could not restore the class. Open Edit class to try again.");
     }
   };
 
@@ -141,12 +159,20 @@ export function CourseForm({
         </p>
       )}
 
-      <label className="flex items-center gap-2 text-sm text-foreground">
-        <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="size-4" />
-        Class is active and visible
-      </label>
+      <div className="space-y-1">
+        <label className="flex items-center gap-2 text-sm text-foreground pointer-coarse:min-h-11">
+          <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} aria-describedby="course-active-help" className="size-4" />
+          Class is active and visible
+        </label>
+        <p id="course-active-help" className="text-xs text-muted-foreground">
+          Turn off to archive: students no longer see it, no sessions are created and no fees are taken. Its students must first be removed from the student list (owner or front desk). Nothing is deleted.
+        </p>
+      </div>
 
       {error && <p className="flex items-center gap-2 text-sm text-destructive" role="alert"><AlertCircle className="size-4" aria-hidden />{error}</p>}
+      {error && studentsBlock && course && (
+        <Link href={`/classes/${course.id}/students`} className="inline-flex text-sm font-medium underline underline-offset-4 pointer-coarse:min-h-11 pointer-coarse:items-center">Open student list</Link>
+      )}
 
       <Button onClick={submit} disabled={saving || subjects.length === 0} size="lg">
         {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />}

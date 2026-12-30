@@ -624,6 +624,7 @@ export interface CashList extends ApiList<CashRow> {
 
 /** One student in GET /classes/:id/roster: no contact details, amounts or ID numbers by design. */
 export interface RosterRow {
+  enrollmentId: string;
   studentId: string;
   name: string;
   indexNumber: number;

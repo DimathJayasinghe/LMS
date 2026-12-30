@@ -970,6 +970,8 @@
 
 **Code impact:** access.service, timetable.service, enrollment.service, live-class.service, video.service, payment report queries, class.service (list includeInactive, archive guard), subject and institute guards; one-time report of inactive courses that still have active enrollments; archived badge and toggle. Size M. Vitest: each gate path for student vs owner and own teacher.
 
+**Status (2026-12-30, Wave 1b Task 14, unreleased):** the ARCHIVED state is built: the student-facing filter, the refusal to archive while students are enrolled (the owner and front desk remove them from the class's student list), the subject and branch guards, the "Show archived" list and the report script. Students removed beforehand must be enrolled again after a restore. ENDED (`endedOn`) is Wave 2 T16. The report must be run on the real database before release.
+
 ### D-STRUCTURE-6: Batch end, year rollover, repeaters and recording retention
 
 **Settles:** F-97, F-93

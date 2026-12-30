@@ -30,7 +30,7 @@ describe('evaluateScan — enrollment state', () => {
     const { context } = await evaluateScan(input);
     expect(context.enrollmentState).toBe('ENROLLED');
     expect(m.covered).toHaveBeenCalledWith({ userId: 'stu-1', courseId: 'course-1', enrollmentId: 'e-phys', now: NOW });
-    expect(m.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'stu-1', courseId: 'course-1', isActive: true } }));
+    expect(m.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'stu-1', courseId: 'course-1', isActive: true, course: { isActive: true } } }));
   });
 
   it('is MODE_MISMATCH for an online-only enrollment, checking fees on that enrollment', async () => {

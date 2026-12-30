@@ -27,7 +27,7 @@ beforeEach(() => {
   db.enrollment.findFirst.mockResolvedValue({
     id: 'e1',
     user: { name: 'Demo Student', email: 'student@example.test', phone: '0770000005', address: '12 Main St', city: 'Colombo' },
-    course: { name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
+    course: { isActive: true, name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
   });
   db.payment.findUnique.mockResolvedValue(null);
   db.payment.upsert.mockResolvedValue(payment);
@@ -49,7 +49,7 @@ describe('the payment record the API returns (to the front desk, the owner and t
     db.enrollment.findFirst.mockResolvedValue({
       id: 'e1',
       user: { name: 'Demo Student', email: 'student@example.test', phone: null, guardianMobile: '+94719876543', address: null, city: null },
-      course: { name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
+      course: { isActive: true, name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
     });
     const result = await initiatePayherePayment('u1', { enrollmentId: 'e1', paymentMonth: '2026-12' });
     expect(result.payload).toMatchObject({ phone: '+94719876543' });
@@ -59,7 +59,7 @@ describe('the payment record the API returns (to the front desk, the owner and t
     db.enrollment.findFirst.mockResolvedValue({
       id: 'e1',
       user: { name: 'Demo Student', email: 'student@example.test', phone: null, guardianMobile: null, address: null, city: null },
-      course: { name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
+      course: { isActive: true, name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
     });
     await expect(initiatePayherePayment('u1', { enrollmentId: 'e1', paymentMonth: '2026-12' })).rejects.toMatchObject({ code: 'PHONE_REQUIRED' });
   });

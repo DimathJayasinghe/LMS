@@ -115,6 +115,8 @@ Body:
 ```
 - `courseId` — required. `dayOfWeek` (0–6) + `startTime` ("HH:mm") required.
 - `instituteId`, `title`, `durationMinutes` (default 60), `classType`, `isActive` — optional.
+- A slot cannot be created at, moved to or switched back on at an inactive branch: `409 INSTITUTE_INACTIVE`. No sessions
+  are generated or previewed for an archived class.
 - Slots must finish on the same local calendar day. An active slot returns `409
   TIMETABLE_CONFLICT` if it overlaps the same course, teacher, or non-null institute.
 - A recurring slot never accepts or returns a Zoom link. Each generated online or in-hall + live-stream occurrence

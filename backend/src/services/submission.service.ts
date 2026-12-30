@@ -307,7 +307,7 @@ export const startSubmission = async (
     const lockedNow = new Date();
     if (lockedNow < locked.startTime) throw new AppError('EXAM_NOT_STARTED', 400, 'This exam has not started yet.');
     if (lockedNow > locked.endTime) throw new AppError('EXAM_ENDED', 400, 'This exam has ended. Submissions are no longer accepted.');
-    const enrolled = await tx.enrollment.findFirst({ where: { userId, courseId: locked.courseId, isActive: true }, select: { id: true } });
+    const enrolled = await tx.enrollment.findFirst({ where: { userId, courseId: locked.courseId, isActive: true, course: { isActive: true } }, select: { id: true } });
     if (!enrolled) throw new AppError('NOT_ENROLLED', 403, 'You are not enrolled in this course.');
     if (locked.paperRevisionId) {
       assertOnlineSittingAudience(await resolveStudentExamAudience(tx, input.examId, userId), input.audienceId);
@@ -528,7 +528,8 @@ export const listMySubmissions = async (
   examId?: string,
 ): Promise<MySubmissionItem[]> => {
   const submissions = await prisma.submission.findMany({
-    where: { userId, ...(examId ? { examId } : {}) },
+    // Results of an archived class are gone with the class; they return when it is restored.
+    where: { userId, ...(examId ? { examId } : {}), exam: { course: { isActive: true } } },
     select: {
       ...submissionDetailSelect,
       exam: { select: { id: true, title: true, type: true, totalMarks: true, isPublished: true } },

@@ -64,7 +64,7 @@ describe('initiating a payment with PAYHERE_DRIVER=mock', () => {
     db.enrollment.findFirst.mockResolvedValue({
       id: ENROLLMENT_ID,
       user: { name: 'Demo Student', email: 'student@example.test', phone: '0770000005', address: null, city: null },
-      course: { name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
+      course: { isActive: true, name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
     });
     db.payment.upsert.mockResolvedValue(pending());
   });
@@ -82,6 +82,12 @@ describe('initiating a payment with PAYHERE_DRIVER=mock', () => {
     const fields = { merchant_id: payload.merchant_id, order_id: payload.order_id, amount: payload.amount, currency: payload.currency, hash: payload.hash };
     expect(isMockCheckoutHashValid(fields)).toBe(true);
     expect(isMockCheckoutHashValid({ ...fields, amount: '1.00' })).toBe(false);
+  });
+
+  it('takes no money for an archived course', async () => {
+    db.enrollment.findFirst.mockResolvedValue({ id: ENROLLMENT_ID, user: { phone: '0770000005' }, course: { isActive: false, monthlyFee: new Prisma.Decimal('1500.00') } });
+    await expect(initiatePayherePayment(USER_ID, { enrollmentId: ENROLLMENT_ID, paymentMonth: '2026-12' })).rejects.toMatchObject({ code: 'COURSE_ARCHIVED', statusCode: 409 });
+    expect(db.payment.upsert).not.toHaveBeenCalled();
   });
 
   it('still refuses a payment that is already paid', async () => {
@@ -172,7 +178,7 @@ describe('the real provider path is unchanged', () => {
     db.enrollment.findFirst.mockResolvedValue({
       id: ENROLLMENT_ID,
       user: { name: 'Demo Student', email: 'student@example.test', phone: '0770000005', address: null, city: null },
-      course: { name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
+      course: { isActive: true, name: 'A/L Physics', year: 2026, monthlyFee: new Prisma.Decimal('1500.00') },
     });
     db.payment.findUnique.mockResolvedValue(null);
     db.payment.upsert.mockResolvedValue(pending());

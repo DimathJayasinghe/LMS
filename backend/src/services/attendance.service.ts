@@ -332,6 +332,8 @@ export const getStudentAttendance = async (
       deletedAt: null,
       // A teacher sees only rows from the courses they teach.
       ...(actor.role === Role.TEACHER ? { course: { teacherId: actor.userId } } : {}),
+      // A student no longer sees an archived class; staff keep the history.
+      ...(actor.role === Role.STUDENT ? { course: { isActive: true } } : {}),
     },
   };
 

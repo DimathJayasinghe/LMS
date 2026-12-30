@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import ClassCard from "./_components/ClassCard";
+import { ArchivedToggle } from "./_components/ArchivedToggle";
 import { api } from "@/lib/api-server";
 import type {
   ApiList,
@@ -18,11 +19,16 @@ import type {
 export default async function ClassesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string }>;
+  searchParams: Promise<{ search?: string; archived?: string }>;
 }) {
   const cookie = (await cookies()).toString();
-  const { search } = await searchParams;
-  const query = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+  const { search, archived } = await searchParams;
+  const showArchived = archived === "1";
+  const params = new URLSearchParams();
+  if (search?.trim()) params.set("search", search.trim());
+  // The API honours this for the owner and, for their own classes, the teacher; it is ignored for everyone else.
+  if (showArchived) params.set("includeInactive", "true");
+  const query = params.size > 0 ? `?${params}` : "";
 
   const [me, classList, subjectList] = await Promise.all([
     requireUser(cookie),
@@ -87,22 +93,26 @@ export default async function ClassesPage({
         action={isTeacherStaff ? <Button asChild><Link href="/classes/new">New class</Link></Button> : undefined}
       />
 
-      <form method="GET" className="mb-6 flex max-w-md items-center gap-2">
-        <div className="relative flex-1">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            name="search"
-            type="search"
-            defaultValue={search ?? ""}
-            placeholder="Search classes…"
-            className="pl-9"
-            aria-label="Search classes"
-          />
-        </div>
-      </form>
+      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <form method="GET" className="flex w-full max-w-md items-center gap-2">
+          {showArchived && <input type="hidden" name="archived" value="1" />}
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              name="search"
+              type="search"
+              defaultValue={search ?? ""}
+              placeholder="Search classes…"
+              className="pl-9"
+              aria-label="Search classes"
+            />
+          </div>
+        </form>
+      {isTeacherStaff && <ArchivedToggle checked={showArchived} />}
+      </div>
 
       {user.role === "STUDENT" && (
         <section className="mb-8" aria-labelledby="current-classes-title">

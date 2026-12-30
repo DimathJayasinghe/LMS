@@ -49,7 +49,7 @@ export default async function ExamsPage({
   const [me, examList, courseList] = await Promise.all([
     requireUser(cookie),
     guard401(api.get<ApiList<Exam>>(`/exams${query}`, { cookie })),
-    guard401(api.get<ApiList<Course>>("/classes", { cookie })),
+    guard401(api.get<ApiList<Course>>("/classes?includeInactive=true", { cookie })),
   ]);
   const user = me;
   const exams = examList.data;

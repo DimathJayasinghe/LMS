@@ -46,3 +46,13 @@ describe("EnrollPanel: dropping a class", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 });
+
+describe("EnrollPanel: staff", () => {
+  const staff = (archived?: boolean) => render(<EnrollPanel courseId="c1" timezone="Asia/Colombo" monthlyFee="2500.00" active={null} isStudent={false} archived={archived} />);
+
+  it("says an archived class takes nobody and no money", () => {
+    staff(true);
+    expect(screen.getByText(/archived: students cannot see it, join it or pay for it/i)).toBeInTheDocument();
+    expect(screen.queryByText(/available to students/i)).toBeNull();
+  });
+});

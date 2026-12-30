@@ -53,7 +53,7 @@ describe('listExams for a student', () => {
     await listExams(all, student);
     const { where } = m.findMany.mock.calls[0]![0];
     expect(where.OR).toEqual([{ paperRevisionId: null }, { participants: { some: { userId: 'student-1' } } }]);
-    expect(where.course).toEqual({ enrollments: { some: { userId: 'student-1', isActive: true } } });
+    expect(where.course).toEqual({ isActive: true, enrollments: { some: { userId: 'student-1', isActive: true } } });
   });
 
   it('reads only the asking student own participant row', async () => {

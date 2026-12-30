@@ -73,3 +73,26 @@ describe("Notices", () => {
     expect(screen.queryByText("Second.")).toBeNull();
   });
 });
+
+describe("Notices with an action", () => {
+  it("offers it, runs it once and leaves", () => {
+    const run = vi.fn();
+    render(<Notices />);
+    act(() => notify("Class archived.", { label: "Undo", run }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Class archived.")).toBeNull();
+  });
+
+  it("stays ten seconds, long enough to take it back", () => {
+    render(<Notices />);
+    act(() => notify("Class archived.", { label: "Undo", run: vi.fn() }));
+
+    wait(9999);
+    expect(screen.getByText("Class archived.")).toBeInTheDocument();
+    wait(1);
+    expect(screen.queryByText("Class archived.")).toBeNull();
+  });
+});

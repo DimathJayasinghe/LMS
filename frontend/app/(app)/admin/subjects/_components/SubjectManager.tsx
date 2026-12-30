@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Fragment } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Pencil, Plus, Search, Users, X } from "lucide-react";
@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { api, ApiError } from "@/lib/api";
 import type { Subject } from "@/lib/types";
 import { notify } from "@/lib/notices";
+import { RowError } from "@/components/custom/RowError";
 
 interface Props {
   subjects: Subject[];
@@ -245,114 +246,114 @@ export function SubjectManager({ subjects, search }: Props) {
               {visible.map((s) => {
                 const editing = editingId === s.id;
                 return (
-                  <tr key={s.id} className="bg-card align-top">
-                    <td className="px-4 py-3">
-                      {editing ? (
-                        <div className="space-y-2">
-                          <input
-                            autoFocus
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            aria-label="Subject name"
-                            className={`${inputClass} w-full`}
-                          />
-                          <input
-                            value={description}
-                            onChange={(e) => setDescription(e.target.value)}
-                            placeholder="Description (optional)"
-                            aria-label="Subject description"
-                            className={`${inputClass} w-full`}
-                          />
-                        </div>
-                      ) : (
-                        <>
-                          <p className="font-medium text-foreground">{s.name}</p>
-                          {s.description && (
-                            <p className="text-xs text-muted-foreground">{s.description}</p>
-                          )}
-                        </>
-                      )}
-                      {error?.scope === s.id && (
-                        <p className="mt-1 text-xs text-destructive">{error.msg}</p>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-3">
-                      <Badge
-                        variant="outline"
-                        className={
-                          s.isActive
-                            ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
-                            : "border-border text-muted-foreground"
-                        }
-                      >
-                        {s.isActive ? "Active" : "Inactive"}
-                      </Badge>
-                    </td>
-
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1">
+                  <Fragment key={s.id}>
+                    <tr className={`bg-card align-top ${error?.scope === s.id ? "border-b-0!" : ""}`}>
+                      <td className="px-4 py-3">
                         {editing ? (
-                          <>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="size-8"
-                              disabled={busy || !nameValid}
-                              onClick={() => void submitEdit(s.id)}
-                              aria-label="Save"
-                            >
-                              {busy ? (
-                                <Loader2 className="size-4 animate-spin" aria-hidden />
-                              ) : (
-                                <Check className="size-4" aria-hidden />
-                              )}
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="size-8"
-                              disabled={busy}
-                              onClick={closeForms}
-                              aria-label="Cancel"
-                            >
-                              <X className="size-4" aria-hidden />
-                            </Button>
-                          </>
+                          <div className="space-y-2">
+                            <input
+                              autoFocus
+                              value={name}
+                              onChange={(e) => setName(e.target.value)}
+                              aria-label="Subject name"
+                              className={`${inputClass} w-full`}
+                            />
+                            <input
+                              value={description}
+                              onChange={(e) => setDescription(e.target.value)}
+                              placeholder="Description (optional)"
+                              aria-label="Subject description"
+                              className={`${inputClass} w-full`}
+                            />
+                          </div>
                         ) : (
                           <>
-                            <Button asChild size="icon" variant="ghost" className="size-8">
-                              <Link href={`/admin/subjects/${s.id}/teachers`} aria-label={`Assign teachers to ${s.name}`}>
-                                <Users className="size-4" aria-hidden />
-                              </Link>
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="size-8"
-                              onClick={() => openEdit(s)}
-                              aria-label={`Edit ${s.name}`}
-                            >
-                              <Pencil className="size-4" aria-hidden />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={busy}
-                              onClick={() =>
-                                mutate(s.id, () =>
-                                  api.patch(`/subjects/${s.id}`, { isActive: !s.isActive }),
-                                  `${s.name} ${s.isActive ? "deactivated" : "activated"}.`,
-                                )
-                              }
-                            >
-                              {s.isActive ? "Deactivate" : "Activate"}
-                            </Button>
+                            <p className="font-medium text-foreground">{s.name}</p>
+                            {s.description && (
+                              <p className="text-xs text-muted-foreground">{s.description}</p>
+                            )}
                           </>
                         )}
-                      </div>
-                    </td>
-                  </tr>
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <Badge
+                          variant="outline"
+                          className={
+                            s.isActive
+                              ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                              : "border-border text-muted-foreground"
+                          }
+                        >
+                          {s.isActive ? "Active" : "Inactive"}
+                        </Badge>
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          {editing ? (
+                            <>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="size-8"
+                                disabled={busy || !nameValid}
+                                onClick={() => void submitEdit(s.id)}
+                                aria-label="Save"
+                              >
+                                {busy ? (
+                                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                                ) : (
+                                  <Check className="size-4" aria-hidden />
+                                )}
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="size-8"
+                                disabled={busy}
+                                onClick={closeForms}
+                                aria-label="Cancel"
+                              >
+                                <X className="size-4" aria-hidden />
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <Button asChild size="icon" variant="ghost" className="size-8">
+                                <Link href={`/admin/subjects/${s.id}/teachers`} aria-label={`Assign teachers to ${s.name}`}>
+                                  <Users className="size-4" aria-hidden />
+                                </Link>
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="size-8"
+                                onClick={() => openEdit(s)}
+                                aria-label={`Edit ${s.name}`}
+                              >
+                                <Pencil className="size-4" aria-hidden />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() =>
+                                  mutate(s.id, () =>
+                                    api.patch(`/subjects/${s.id}`, { isActive: !s.isActive }),
+                                    `${s.name} ${s.isActive ? "deactivated" : "activated"}.`,
+                                  )
+                                }
+                              >
+                                {s.isActive ? "Deactivate" : "Activate"}
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                    {error?.scope === s.id && <RowError columns={3} message={error.msg} />}
+                  </Fragment>
                 );
               })}
             </tbody>

@@ -45,7 +45,7 @@ describe("ReportsPage role scoping", () => {
   it("shows a teacher only aggregate reporting for their accessible classes", async () => {
     get.mockImplementation((path: string) => {
       if (path === "/auth/me") return Promise.resolve({ data: user("TEACHER") });
-      if (path === "/classes") return Promise.resolve({ data: [{ id: "course-1", name: "Physics", year: 2026, teacherId: "teacher-1" }], count: 1 });
+      if (path === "/classes?includeInactive=true") return Promise.resolve({ data: [{ id: "course-1", name: "Physics", year: 2026, teacherId: "teacher-1" }], count: 1 });
       if (path === "/payments/reports?month=2026-08&courseId=course-1") return Promise.resolve({ data: report });
       throw new Error(`Unexpected API path: ${path}`);
     });
@@ -61,7 +61,7 @@ describe("ReportsPage role scoping", () => {
   it("lets a super admin filter global aggregates and inspect the teacher breakdown", async () => {
     get.mockImplementation((path: string) => {
       if (path === "/auth/me") return Promise.resolve({ data: user("SUPER_ADMIN") });
-      if (path === "/classes") return Promise.resolve({ data: [{ id: "course-1", name: "Physics", year: 2026, teacherId: "teacher-1" }], count: 1 });
+      if (path === "/classes?includeInactive=true") return Promise.resolve({ data: [{ id: "course-1", name: "Physics", year: 2026, teacherId: "teacher-1" }], count: 1 });
       if (path === "/users/academic-staff?role=TEACHER") return Promise.resolve({ data: [{ id: "teacher-1", name: "Ms Perera", role: "TEACHER" }], count: 1 });
       if (path === "/payments/reports?month=2026-08&teacherId=teacher-1&courseId=course-1") return Promise.resolve({ data: report });
       throw new Error(`Unexpected API path: ${path}`);

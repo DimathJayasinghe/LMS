@@ -256,6 +256,7 @@ export const initiatePayherePayment = async (
 ): Promise<PayhereCheckoutResult> => {
 	const config = getPayhereConfig();
 	const enrollment = await getEnrollmentForStudent(input.enrollmentId, userId);
+	assertCourseTakesPayments(enrollment.course);
 
 	ensurePayhereReady(enrollment.user);
 
@@ -697,6 +698,11 @@ export const overridePayment = async (
 	return updated;
 };
 
+/** No new money for an archived course. A PayHere notification for a payment already started still settles. */
+const assertCourseTakesPayments = (course: { isActive: boolean }): void => {
+	if (!course.isActive) throw new AppError('COURSE_ARCHIVED', 409, 'This class is archived, so no payment can be taken for it.');
+};
+
 const alreadyPaid = (): AppError =>
 	new AppError('ALREADY_PAID', 409, 'This month is already paid. Refresh to see the current record.');
 
@@ -716,6 +722,7 @@ export const collectEntrancePayment = async (
 	if (!enrollment.isActive) {
 		throw new AppError('ENROLLMENT_NOT_ACTIVE', 400, 'This enrollment is not active.');
 	}
+	assertCourseTakesPayments(enrollment.course);
 
 	if (!enrollment.organization) throw new AppError('ORGANIZATION_NOT_FOUND', 404, 'Organization not found.');
 	const now = await getNow(enrollment.organizationId ?? undefined);

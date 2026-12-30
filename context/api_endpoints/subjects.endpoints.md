@@ -77,4 +77,5 @@ Body:
 
 ### PATCH `/api/subjects/:id`
 
-Body: any subset of `{ name, description, isActive }`. `200` → updated Subject. Name clash → `409`.
+Body: any subset of `{ name, description, isActive }`. `200` → updated Subject. Name clash → `409`. Deactivating a subject that
+still has active classes → `409 SUBJECT_HAS_ACTIVE_COURSES` (count in the message): archive or move them first.

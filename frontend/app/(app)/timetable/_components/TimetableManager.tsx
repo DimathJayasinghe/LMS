@@ -169,7 +169,7 @@ export function TimetableManager({
         <label className="text-sm md:col-span-2">Institute (physical location)
           <select name="instituteId" className={field} defaultValue="">
             <option value="">No institute</option>
-            {institutes.map((institute) => <option key={institute.id} value={institute.id}>{institute.name}</option>)}
+            {institutes.filter((institute) => institute.isActive).map((institute) => <option key={institute.id} value={institute.id}>{institute.name}</option>)}
           </select>
         </label>
         <div className="flex items-end"><Button className="w-full" disabled={busy !== null || courses.length === 0}>
@@ -213,7 +213,9 @@ export function TimetableManager({
                 <div className="flex items-end"><Button size="sm" variant="outline" className="w-full" disabled={busy !== null}>Save</Button></div>
                 <label className="text-xs md:col-start-2 md:col-span-5">Institute<select name="instituteId" defaultValue={slot.instituteId ?? ""} className={field}>
                   <option value="">No institute</option>
-                  {institutes.map((institute) => <option key={institute.id} value={institute.id}>{institute.name}</option>)}
+                  {institutes.filter((institute) => institute.isActive || institute.id === slot.instituteId).map((institute) => (
+                    <option key={institute.id} value={institute.id}>{institute.name}{institute.isActive ? "" : " (inactive)"}</option>
+                  ))}
                 </select></label>
               </form>
             ))}

@@ -90,14 +90,14 @@ describe('listRoster — which students and what is read about them', () => {
     await listRoster('c1', teacher, 1);
     const { select } = m.enrollmentFindMany.mock.calls[0]![0];
     expect(select.user).toEqual({ select: { id: true, name: true, indexNumber: true } });
-    expect(Object.keys(select).sort()).toEqual(['classType', 'createdAt', 'payments', 'user']);
+    expect(Object.keys(select).sort()).toEqual(['classType', 'createdAt', 'id', 'payments', 'user']);
   });
 
   it('returns exactly the allowed keys per row and nothing else', async () => {
     m.attendanceGroupBy.mockResolvedValue([{ userId: 'u1', _count: { _all: 2 } }]);
     m.enrollmentFindMany.mockResolvedValue([row(1, { payments: [{ id: 'p1' }] })]);
     const { data } = await listRoster('c1', teacher, 1);
-    expect(Object.keys(data[0]!).sort()).toEqual(['attendedLastN', 'classType', 'enrolledAt', 'feeState', 'indexNumber', 'name', 'studentId']);
+    expect(Object.keys(data[0]!).sort()).toEqual(['attendedLastN', 'classType', 'enrolledAt', 'enrollmentId', 'feeState', 'indexNumber', 'name', 'studentId']);
     expect(data[0]).toEqual({
       studentId: 'u1', name: 'Student 1', indexNumber: 1001, classType: 'PHYSICAL',
       enrolledAt: new Date('2026-02-05T05:00:00Z'), feeState: 'PAID', attendedLastN: { attended: 2, sessions: 3 },
@@ -144,7 +144,7 @@ describe('listRoster — fee state', () => {
     m.enrollmentFindMany.mockResolvedValue([row(1)]);
     const { data } = await listRoster('c1', teacher, 1);
     expect(data[0]).not.toHaveProperty('feeState');
-    expect(Object.keys(m.enrollmentFindMany.mock.calls[0]![0].select).sort()).toEqual(['classType', 'createdAt', 'user']);
+    expect(Object.keys(m.enrollmentFindMany.mock.calls[0]![0].select).sort()).toEqual(['classType', 'createdAt', 'id', 'user']);
   });
 });
 

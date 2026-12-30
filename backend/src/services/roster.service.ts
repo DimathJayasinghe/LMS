@@ -16,6 +16,7 @@ import { studentSearchFilter } from '@/utils/student-search';
  * shape on purpose; adding a field here is a privacy decision, not a convenience.
  */
 export interface RosterRow {
+  enrollmentId: string;
   studentId: string;
   name: string;
   indexNumber: number;
@@ -66,6 +67,7 @@ export const listRoster = async (courseId: string, actor: AuthenticatedUser, pag
     prisma.enrollment.findMany({
       where, orderBy: [{ user: { name: 'asc' } }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize,
       select: {
+        id: true,
         classType: true,
         createdAt: true,
         user: { select: { id: true, name: true, indexNumber: true } },
@@ -80,6 +82,7 @@ export const listRoster = async (courseId: string, actor: AuthenticatedUser, pag
 
   const { held, attended } = await attendanceByStudent(courseId, enrollments.map((e) => e.user.id), window, now);
   const data = enrollments.map((enrollment): RosterRow => ({
+    enrollmentId: enrollment.id,
     studentId: enrollment.user.id,
     name: enrollment.user.name,
     indexNumber: enrollment.user.indexNumber,

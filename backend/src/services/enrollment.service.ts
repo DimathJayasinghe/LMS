@@ -12,6 +12,7 @@ import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
+import { lockActiveFlag } from '@/utils/row-lock';
 import type { AuthenticatedUser } from '@/types/auth.types';
 import type {
 	CreateEnrollmentInput,
@@ -90,6 +91,10 @@ export const createEnrollment = async (
 
 	return prisma.$transaction(async (tx) => {
 		await withAdvisoryLock(tx, 'enrollment', course.organizationId ?? DEFAULT_ORGANIZATION_ID, `${userId}:${course.id}`);
+		// Archiving locks this row to count enrollments, so one cannot be added behind that count.
+		if (!(await lockActiveFlag(tx, 'course', course.id, 'SHARE'))) {
+			throw new AppError('CLASS_NOT_FOUND', 404, 'Class not found.');
+		}
 
 		const existing = await tx.enrollment.findUnique({
 			where: {
@@ -144,6 +149,8 @@ export const listMyEnrollments = async (
 ) => {
 	const where: Prisma.EnrollmentWhereInput = {
 		userId: actor.userId,
+		// Payment history is served by the payments API, so leaving an archived course out here hides nothing paid.
+		course: { isActive: true },
 		...(query.courseId ? { courseId: query.courseId } : {}),
 		...(query.classType ? { classType: query.classType } : {}),
 		...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
@@ -266,8 +273,8 @@ export const getEnrollmentById = async (id: string, actor: AuthenticatedUser) =>
 		throw new AppError('ENROLLMENT_NOT_FOUND', 404, 'Enrollment not found.');
 	}
 
-	// A student may only see their own enrollments.
-	if (actor.role === Role.STUDENT && enrollment.userId !== actor.userId) {
+	// A student may only see their own enrollments, and nothing of an archived course.
+	if (actor.role === Role.STUDENT && (enrollment.userId !== actor.userId || !enrollment.course.isActive)) {
 		throw new AppError('ENROLLMENT_NOT_FOUND', 404, 'Enrollment not found.');
 	}
 

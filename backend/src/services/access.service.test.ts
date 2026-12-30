@@ -129,7 +129,7 @@ describe('assertStudentContentAccess', () => {
 			statusCode: 403,
 		});
 		expect(enrollmentFindFirst).toHaveBeenCalledWith({
-			where: { userId: student.userId, courseId: 'course-1', isActive: true },
+			where: { userId: student.userId, courseId: 'course-1', isActive: true, course: { isActive: true } },
 			select: { id: true },
 		});
 	});

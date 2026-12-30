@@ -211,6 +211,7 @@ metadata fields are required together (`FILE_METADATA_REQUIRED`, 400), before a 
 ## GET `/api/submissions/mine`
 
 **List My Submissions** — A student reads their **own** submissions across exams (or one exam via `?examId=`). This is how the student UI shows "already submitted" and, once published, the result.
+Submissions for exams of an archived class are left out; they return when the class is restored.
 
 ### Auth
 - Requires: `access_token` cookie

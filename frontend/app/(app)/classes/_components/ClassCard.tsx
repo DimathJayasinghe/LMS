@@ -46,6 +46,9 @@ export default function ClassCard({
         {!course.bannerUrl && (
           <BookOpen className="size-8 text-muted-foreground" aria-hidden />
         )}
+        {!course.isActive && (
+          <Badge className="absolute left-2 top-2" variant="secondary">Archived</Badge>
+        )}
         {enrolled && (
           <Badge className="absolute right-2 top-2 gap-1" variant="default">
             <BadgeCheck className="size-3" aria-hidden />

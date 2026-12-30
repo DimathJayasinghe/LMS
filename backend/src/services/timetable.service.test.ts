@@ -146,7 +146,7 @@ describe('session preview, generation, and upcoming access', () => {
 		expect(result.createCount).toBe(1);
 		expect(result.rows[0]?.status).toBe('CREATE');
 		expect(classSessionCreate).not.toHaveBeenCalled();
-		expect(timetableSlotFindMany.mock.calls[0]![0].where.course).toEqual({ teacherId: 'teacher-1' });
+		expect(timetableSlotFindMany.mock.calls[0]![0].where.course).toEqual({ isActive: true, teacherId: 'teacher-1' });
 	});
 
 	it('generates sessions without copying a reusable Zoom URL', async () => {

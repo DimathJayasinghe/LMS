@@ -36,7 +36,7 @@ const report = (size: number): FinancialReport => ({
 const serve = (role: User["role"], size: number) =>
   get.mockImplementation((path: string) => {
     if (path === "/auth/me") return Promise.resolve({ data: { id: role === "TEACHER" ? TEACHER_ID : "owner-1", name: "Viewer", role } });
-    if (path === "/classes") return Promise.resolve({ data: [{ id: "course-1", name: "Class 1", year: null, teacherId: TEACHER_ID }], count: 1 });
+    if (path === "/classes?includeInactive=true") return Promise.resolve({ data: [{ id: "course-1", name: "Class 1", year: null, teacherId: TEACHER_ID }], count: 1 });
     if (path.startsWith("/users/academic-staff")) return Promise.resolve({ data: [{ id: TEACHER_ID, name: "Teacher 1", role: "TEACHER" }], count: 1 });
     if (path.startsWith("/payments/reports")) return Promise.resolve({ data: report(size) });
     throw new Error(`Unexpected API path: ${path}`);
