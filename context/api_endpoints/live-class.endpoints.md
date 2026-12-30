@@ -86,6 +86,7 @@ Requires an `Idempotency-Key` UUID so a client retry cannot create two provider 
 | Code | Status | Cause |
 |---|---|---|
 | `CLASS_SESSION_NOT_FOUND` | 404 | Session doesn't exist or is deleted |
+| `SESSION_CANCELLED` | 409 | The session is cancelled; it cannot be scheduled or joined |
 | `FORBIDDEN_COURSE` | 403 | Teacher doesn't own this course |
 | `SESSION_NOT_ONLINE` | 400 | Session's `classType` is `PHYSICAL` |
 | `ALREADY_SCHEDULED` | 409 | `zoomMeetingId` already set |
@@ -125,6 +126,7 @@ traceability, so a spoofable client-supplied name would defeat it.
 | Code | Status | Cause |
 |---|---|---|
 | `CLASS_SESSION_NOT_FOUND` | 404 | Session doesn't exist or is deleted |
+| `SESSION_CANCELLED` | 409 | The session is cancelled; it cannot be scheduled or joined |
 | `LIVE_CLASS_NOT_SCHEDULED` | 404 | `POST /schedule` hasn't been called yet |
 | `TOKEN_RATE_LIMITED` | 429 | Same user requested a token for this session within the throttle window |
 | `NOT_ENROLLED` | 403 | Student not enrolled (participant path) |

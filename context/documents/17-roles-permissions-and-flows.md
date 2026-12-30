@@ -77,7 +77,8 @@ Enforcement has three layers, and the gaps are always between them:
 |---|---|---|---|---|---|
 | Create class (course) | ✔ | ✔ own | – | – | – |
 | Subjects, institutes (branches) | ✔ write | read | read | read | read |
-| Timetable slots, generate sessions | ✔ | ✔ own course | ✔ | – | read |
+| Timetable slots, sessions, generate | ✔ | ✔ own course | read (D-STRUCTURE-2) | – | read |
+| Cancel or restore one session | ✔ | ✔ own course | ✔ until it ends | – | – |
 | Schedule Zoom, host live class | ✔ | ✔ own | – | – | join (paid) |
 | Upload recording, materials | ✔ | ✔ own | – | – | – |
 | Play recording | ✔ | ✔ own | – (refused, F-04 fixed) | – (refused, F-04 fixed) | ✔ if enrolled + current month paid |

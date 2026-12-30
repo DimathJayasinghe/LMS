@@ -19,11 +19,11 @@ before login).
 
 ## Roles
 
-- **Slot writes** (`POST/PATCH/DELETE /slots`) — `SUPER_ADMIN`, the course's `TEACHER`, or `ADMIN` (front-desk scheduler). A TEACHER may only touch slots for **their own** courses (`403 FORBIDDEN_COURSE` otherwise).
+- **Slot writes** (`POST/PATCH/DELETE /slots`) — `SUPER_ADMIN` or the course's `TEACHER`. A TEACHER may only touch slots for **their own** courses (`403 FORBIDDEN_COURSE` otherwise). The front desk (`ADMIN`) reads the timetable and can only [cancel or restore one session](./classes.endpoints.md#post-classidsessionssessionidcancel-and-restore).
 - **Reads** (`GET /slots`, `/sessions`) — `SUPER_ADMIN`/`ADMIN` see all, an owning
   `TEACHER` sees only owned courses, and a `STUDENT` sees active enrolled courses
   matching their online/physical cohort. `MARKER` receives `403`.
-- **Preview/generate** — `SUPER_ADMIN`, `ADMIN`, and `TEACHER`; teacher operations are
+- **Preview/generate** — `SUPER_ADMIN` and `TEACHER`; teacher operations are
   server-scoped to owned courses. Slot create/update/disable and generation require
   `Idempotency-Key`; preview is read-only and does not.
 - **Public read** (`GET /public/upcoming`) — no auth. Select list is
@@ -66,14 +66,14 @@ before login).
 | Method | Path | Roles | Description |
 | ------ | ---- | ----- | ----------- |
 | GET | `/api/timetable/public/upcoming` | None (public) | Combined upcoming sessions, marketing-safe fields only |
-| POST | `/api/timetable/slots` | SUPER_ADMIN, TEACHER(own), ADMIN | Create a weekly slot |
+| POST | `/api/timetable/slots` | SUPER_ADMIN, TEACHER(own) | Create a weekly slot |
 | GET | `/api/timetable/slots` | Any | List slots (the timetable) |
 | GET | `/api/timetable/slots/:id` | Any | Get a slot |
-| GET | `/api/timetable/sessions` | SUPER_ADMIN, TEACHER(own), ADMIN, STUDENT(enrolled cohort) | Dated upcoming sessions with `liveScheduled`, never meeting credentials |
-| PATCH | `/api/timetable/slots/:id` | SUPER_ADMIN, TEACHER(own), ADMIN | Update a slot |
-| DELETE | `/api/timetable/slots/:id` | SUPER_ADMIN, TEACHER(own), ADMIN | Soft-disable a slot |
-| POST | `/api/timetable/generate/preview` | SUPER_ADMIN, TEACHER(own), ADMIN | Preview `CREATE`/`EXISTS` occurrences |
-| POST | `/api/timetable/generate` | SUPER_ADMIN, TEACHER(own), ADMIN | Materialize sessions for a date range |
+| GET | `/api/timetable/sessions` | SUPER_ADMIN, TEACHER(own), ADMIN, STUDENT(enrolled cohort) | Dated upcoming sessions with `liveScheduled` and `cancelledAt` (`cancelReason` for staff only), never meeting credentials. The public list leaves cancelled sessions out |
+| PATCH | `/api/timetable/slots/:id` | SUPER_ADMIN, TEACHER(own) | Update a slot |
+| DELETE | `/api/timetable/slots/:id` | SUPER_ADMIN, TEACHER(own) | Soft-disable a slot |
+| POST | `/api/timetable/generate/preview` | SUPER_ADMIN, TEACHER(own) | Preview `CREATE`/`EXISTS` occurrences |
+| POST | `/api/timetable/generate` | SUPER_ADMIN, TEACHER(own) | Materialize sessions for a date range |
 
 ### GET `/api/timetable/public/upcoming`
 
