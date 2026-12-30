@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AttendanceReport } from "./AttendanceReport";
 import type { Course } from "@/lib/types";
+import { pick } from "@/test-utils/pick";
 
 const { get, replace } = vi.hoisted(() => ({ get: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
@@ -25,9 +26,9 @@ describe("AttendanceReport", () => {
     answer(1);
     const user = userEvent.setup();
     render(<AttendanceReport classes={classes} />);
-    await user.selectOptions(screen.getByLabelText("Report class"), "c1");
+    await pick(user, "Report class", /Physics/);
     expect(replace).toHaveBeenLastCalledWith("/attendance/reports?class=c1", { scroll: false });
-    await user.selectOptions(screen.getByLabelText("Report session"), "s1");
+    await pick(user, "Report session", /Waves/);
     expect(replace).toHaveBeenLastCalledWith("/attendance/reports?class=c1&session=s1", { scroll: false });
   });
 
@@ -45,7 +46,7 @@ describe("AttendanceReport", () => {
     answer(1);
     const user = userEvent.setup();
     const { rerender } = render(<AttendanceReport classes={classes} initialClassId="c1" />);
-    await user.selectOptions(await screen.findByLabelText("Report session"), "s1");
+    await pick(user, "Report session", /Waves/);
     await screen.findByRole("heading", { name: "Check-ins" });
     const calls = get.mock.calls.length;
 
@@ -74,7 +75,7 @@ describe("AttendanceReport", () => {
   it("ignores a class or session in the address that is not one of the viewer's", async () => {
     answer(1);
     render(<AttendanceReport classes={classes} initialClassId="zz" initialSessionId="s1" />);
-    expect(screen.getByLabelText("Report class")).toHaveValue("");
+    expect(screen.getByLabelText("Report class")).toHaveTextContent("Select a class…");
     expect(get).not.toHaveBeenCalled();
   });
 

@@ -38,6 +38,9 @@ beforeEach(() => {
   get.mockReset();
 });
 
+/** What the report's filter form would send under one name. */
+const filterSent = (name: string) => new FormData(screen.getByRole("button", { name: "Apply filters" }).closest("form")!).get(name);
+
 describe("ReportsPage role scoping", () => {
   it("shows a teacher only aggregate reporting for their accessible classes", async () => {
     get.mockImplementation((path: string) => {
@@ -51,7 +54,7 @@ describe("ReportsPage role scoping", () => {
 
     expect(screen.getByText(/for your classes/i)).toBeInTheDocument();
     expect(screen.queryByLabelText("Teacher")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Class")).toHaveValue("course-1");
+    expect(filterSent("courseId")).toBe("course-1");
     expect(get.mock.calls.map(([path]) => String(path)).every((path) => !path.includes("teacher-2"))).toBe(true);
   });
 
@@ -66,7 +69,7 @@ describe("ReportsPage role scoping", () => {
 
     render(await ReportsPage({ searchParams: Promise.resolve({ month: "2026-08", teacherId: "teacher-1", courseId: "course-1" }) }));
 
-    expect(screen.getByLabelText("Teacher")).toHaveValue("teacher-1");
+    expect(filterSent("teacherId")).toBe("teacher-1");
     expect(screen.getByRole("heading", { name: "By teacher" })).toBeInTheDocument();
     expect(screen.getAllByText("Ms Perera").length).toBeGreaterThan(0);
   });

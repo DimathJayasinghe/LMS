@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import type { AcademicStaff, ApiSuccess, Course, Role, Subject } from "@/lib/types";
 import { CourseAssets } from "./CourseAssets";
+import { Picker } from "@/components/custom/Picker";
 
 const field =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
@@ -97,26 +98,17 @@ export function CourseForm({
         </div>
         <div className="space-y-1.5">
           <label htmlFor="course-subject" className="text-sm font-medium">Subject</label>
-          <select
-            id="course-subject"
-            value={subjectId}
-            onChange={(e) => selectSubject(e.target.value)}
-            disabled={isEditing && !isSuperAdmin}
-            className={field}
-          >
-            {subjects.length === 0 && <option value="">No assigned subjects</option>}
-            {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-          </select>
+          <Picker id="course-subject" label="Subject" value={subjectId} onValueChange={selectSubject} disabled={isEditing && !isSuperAdmin}
+            placeholder={subjects.length === 0 ? "No assigned subjects" : "Choose a subject"}
+            options={subjects.map((subject) => ({ value: subject.id, label: subject.name }))} className={field} />
         </div>
       </div>
 
       {isSuperAdmin && (
         <div className="space-y-1.5">
           <label htmlFor="course-teacher" className="text-sm font-medium">Assigned teacher</label>
-          <select id="course-teacher" value={teacherId} onChange={(e) => setTeacherId(e.target.value)} className={field}>
-            <option value="">Choose an assigned teacher…</option>
-            {allowedTeachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}
-          </select>
+          <Picker id="course-teacher" label="Assigned teacher" value={teacherId} onValueChange={setTeacherId}
+            placeholder="Choose an assigned teacher…" options={allowedTeachers.map((teacher) => ({ value: teacher.id, label: teacher.name }))} className={field} />
           {subjectId && allowedTeachers.length === 0 && (
             <p className="text-xs text-amber-600 dark:text-amber-400">
               No teachers are assigned to this subject. Manage its teacher assignments first.

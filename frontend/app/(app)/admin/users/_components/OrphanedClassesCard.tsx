@@ -8,6 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { dayName, readHandoverBlock } from "@/lib/handover";
 import { roleLabel } from "@/lib/roles";
 import type { AcademicStaff, OrphanedClassGroup } from "@/lib/types";
+import { Picker } from "@/components/custom/Picker";
 
 /**
  * Classes still running after their teacher left: deactivated before a leaving teacher had to hand over, or moved to
@@ -53,15 +54,14 @@ export function OrphanedClassesCard({ groups, teachers }: { groups: OrphanedClas
               )}
             </div>
             <div className="flex items-center gap-2">
-              <select
-                aria-label={`New teacher for the classes of ${teacher.name}`}
+              <Picker
+                label={`New teacher for the classes of ${teacher.name}`}
                 value={receivers[teacher.id] ?? ""}
-                onChange={(event) => setReceivers({ ...receivers, [teacher.id]: event.target.value })}
-                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-              >
-                <option value="" disabled>Select a teacher</option>
-                {teachers.filter((candidate) => candidate.id !== teacher.id).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
-              </select>
+                onValueChange={(next) => setReceivers({ ...receivers, [teacher.id]: next })}
+                placeholder="Select a teacher"
+                options={teachers.filter((candidate) => candidate.id !== teacher.id).map((candidate) => ({ value: candidate.id, label: candidate.name }))}
+                className="h-9 w-56 max-w-full rounded-md border border-input bg-background px-3 text-sm"
+              />
               <Button size="sm" disabled={!receivers[teacher.id] || busyId === teacher.id} onClick={() => handOver(teacher.id)} aria-label={`Hand over the classes of ${teacher.name}`}>
                 {busyId === teacher.id ? <Loader2 className="size-4 animate-spin" aria-hidden /> : "Hand over"}
               </Button>

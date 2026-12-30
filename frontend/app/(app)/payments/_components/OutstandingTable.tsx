@@ -12,6 +12,8 @@ import { reminderSummary, selectableIds } from "@/lib/outstanding";
 import { formatCurrency } from "@/lib/utils";
 import type { ApiSuccess, OutstandingRow, ReminderResult } from "@/lib/types";
 import { Pager } from "@/components/custom/Pager";
+import { Picker } from "@/components/custom/Picker";
+import { classChoices } from "@/lib/picker";
 
 interface Props {
   rows: OutstandingRow[];
@@ -86,15 +88,11 @@ export function OutstandingTable({ rows, total, page, pageSize, month, courseId,
           Month
           <DateFilter type="month" value={month} onApply={(next) => next && router.push(href({ month: next }))} label="Month" className="min-w-0" />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-muted-foreground">
-          Course
-          <select value={courseId ?? ""} onChange={(e) => router.push(href({ courseId: e.target.value || undefined }))} className={`min-w-0 ${filterControlClass}`}>
-            <option value="">All courses</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}{c.year ? ` · ${c.year}` : ""}</option>
-            ))}
-          </select>
-        </label>
+        <div className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground">
+          <label htmlFor="owing-course">Course</label>
+          <Picker id="owing-course" label="Course" value={courseId ?? ""} onValueChange={(next) => router.push(href({ courseId: next || undefined }))}
+            placeholder="All courses" noneLabel="All courses" options={classChoices(courses)} className={`w-full ${filterControlClass}`} />
+        </div>
         {canExport && (
           <a
             href={`${API_URL}/payments/outstanding/export?${exportQuery}`}

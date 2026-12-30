@@ -8,6 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { matchesStudent } from "@/lib/search";
 import type { ApiList, AttendanceRecord, ClassSession, RosterList } from "@/lib/types";
 import { AttendanceRows, type Mark } from "./AttendanceRows";
+import { Picker } from "@/components/custom/Picker";
 
 const dayFmt = new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Colombo" });
 
@@ -97,15 +98,12 @@ export function SessionAttendancePanel({ classId, sessions, roster, search = "",
 
   return (
     <section aria-label="Attendance">
-      <label className="block text-sm">
-        Session
-        <select value={sessionId} onChange={(e) => pick(e.target.value)} className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-          <option value="">Choose a session</option>
-          {newestFirst.map((s) => (
-            <option key={s.id} value={s.id}>{`${dayFmt.format(new Date(s.date))} · ${s.title ?? "Class session"}`}</option>
-          ))}
-        </select>
-      </label>
+      <div className="text-sm">
+        <label htmlFor="attendance-session">Session</label>
+        <Picker id="attendance-session" label="Session" value={sessionId} onValueChange={pick} placeholder="Choose a session"
+          options={newestFirst.map((s) => ({ value: s.id, label: `${dayFmt.format(new Date(s.date))} · ${s.title ?? "Class session"}` }))}
+          className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm" />
+      </div>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       {sessionId && records === null && !error && <p className="mt-3 text-sm text-muted-foreground">Loading attendance…</p>}
       {records !== null && (

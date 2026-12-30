@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { StaffScanner } from "./StaffScanner";
 import { ApiError } from "@/lib/api";
 import type { AttendanceRecord, ClassSession, Course, Institute, ScanContext, StudentLookupRow } from "@/lib/types";
+import { pick } from "@/test-utils/pick";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
@@ -104,9 +105,8 @@ beforeEach(() => {
 async function pickSession(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Choose class and session" }));
   await user.selectOptions(screen.getByLabelText("Select institute"), institutes[0]!.id);
-  await user.selectOptions(screen.getByLabelText("Select class"), "c1");
-  await screen.findByRole("option", { name: /Lecture 1/ });
-  await user.selectOptions(screen.getByLabelText("Select session"), "s1");
+  await pick(user, "Select class", /Physics/);
+  await pick(user, "Select session", /Lecture 1/);
 }
 
 describe("StaffScanner — session gating", () => {
@@ -231,15 +231,26 @@ describe("StaffScanner — wedge scan", () => {
     expect(screen.queryByText(/2026-11 fee is not paid/)).not.toBeInTheDocument();
   });
 
+  it("puts the cursor in the code box once a session is chosen, ready to scan", async () => {
+    const user = userEvent.setup();
+    render(<StaffScanner classes={classes} institutes={institutes} />);
+    await pickSession(user);
+    await vi.waitFor(() => expect(screen.getByLabelText("Scan code")).toHaveFocus());
+  });
+
   it("drops the card when another session is picked", async () => {
     post.mockResolvedValue(scanned("a1", "u1", "Nimal", 42, { paidThisMonth: false, covered: "UNPAID", warnings: ["FEE_UNPAID"] }));
+    const fallback = get.getMockImplementation()!;
+    get.mockImplementation((path: string) => path.startsWith("/classes/c1/sessions")
+      ? Promise.resolve({ data: [...sessions, { ...sessions[0]!, id: "s2", title: "Lecture 2" }], count: 2 })
+      : fallback(path));
     const user = userEvent.setup();
     render(<StaffScanner classes={classes} institutes={institutes} />);
     await pickSession(user);
     await user.type(screen.getByLabelText("Scan code"), "LMS-042{Enter}");
     await screen.findByText(/2026-11 fee is not paid/);
 
-    await user.selectOptions(screen.getByLabelText("Select session"), "");
+    await pick(user, "Select session", /Lecture 2/);
 
     expect(screen.queryByText(/2026-11 fee is not paid/)).not.toBeInTheDocument();
   });

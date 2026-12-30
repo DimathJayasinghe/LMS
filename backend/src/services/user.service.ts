@@ -14,6 +14,9 @@ import type {
 	CreateStudentBarcodeInput,
 } from '@/schemas/user.schema';
 
+/** The list feeds searchable dropdowns, so it must be complete: a missing name reads as "no such teacher". */
+const MAX_STAFF_CHOICES = 1000;
+
 export const listAcademicStaff = async (
 	query: AcademicStaffQuery,
 	actorRole: Role,
@@ -26,7 +29,7 @@ export const listAcademicStaff = async (
 		where: { role: query.role, deletedAt: null },
 		select: { id: true, name: true, role: true },
 		orderBy: { name: 'asc' },
-		take: 100,
+		take: MAX_STAFF_CHOICES,
 	});
 };
 

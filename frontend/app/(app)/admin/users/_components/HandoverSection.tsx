@@ -1,6 +1,7 @@
 import { dayName, type HandoverBlock, type HandoverCourse } from "@/lib/handover";
 import { plural } from "@/lib/console-format";
 import type { AcademicStaff } from "@/lib/types";
+import { Picker } from "@/components/custom/Picker";
 
 const field = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
@@ -58,12 +59,11 @@ export function HandoverSection({ block, courses, teachers, receiverId, onReceiv
           </ul>
         </div>
       )}
-      <label className="block">New teacher for all of these classes
-        <select value={receiverId} onChange={(event) => onReceiver(event.target.value)} required className={field}>
-          <option value="" disabled>Select a teacher</option>
-          {receivers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}
-        </select>
-      </label>
+      <div>
+        <label htmlFor="handover-receiver" className="block">New teacher for all of these classes</label>
+        <Picker id="handover-receiver" label="New teacher for all of these classes" value={receiverId} onValueChange={onReceiver} required
+          placeholder="Select a teacher" options={receivers.map((teacher) => ({ value: teacher.id, label: teacher.name }))} className={field} />
+      </div>
       <p className="text-xs text-muted-foreground">Their sessions, exams and marking move with the classes, and the old teacher loses access straight away.</p>
     </div>
   );

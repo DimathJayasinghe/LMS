@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { DateFilter } from "@/components/custom/DateFilter";
 import { filterControlClass } from "@/components/custom/filter-control";
+import { Picker } from "@/components/custom/Picker";
 import { SearchBox, useAddressTerm } from "@/components/custom/SearchBox";
 import { cn } from "@/lib/utils";
-import { AUDIT_ACTIONS, actionLabel } from "./audit-actions";
+import { actionChoices } from "./audit-actions";
 
 interface Props {
   action: string;
@@ -38,19 +39,15 @@ export function AuditFilters({ action, from, to, search }: Props) {
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3">
       <SearchBox term={term} onTermChange={setTerm} onSubmit={(next) => go({ search: next })} applied={search} label="Search the audit log" placeholder="Search who or what…" />
-      <select
+      <Picker
+        label="Filter by action"
+        placeholder="All actions"
+        noneLabel="All actions"
         value={action}
-        onChange={(e) => go({ action: e.target.value })}
-        aria-label="Filter by action"
-        className={cn(filterControlClass, "w-full sm:w-auto")}
-      >
-        <option value="">All actions</option>
-        {AUDIT_ACTIONS.map((a) => (
-          <option key={a} value={a}>
-            {actionLabel(a)}
-          </option>
-        ))}
-      </select>
+        onValueChange={(next) => go({ action: next })}
+        options={actionChoices(action)}
+        className={cn(filterControlClass, "w-full sm:w-64")}
+      />
 
       <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
         <label className={labelClass}>

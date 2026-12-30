@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
 import type { Course, Institute } from "@/lib/types";
 import { TimetableManager } from "./TimetableManager";
+import { pick } from "@/test-utils/pick";
 
 const mocks = vi.hoisted(() => ({
   post: vi.fn(),
@@ -30,7 +31,7 @@ describe("TimetableManager", () => {
   it("requires an explicit mode and sends simulcast as null", async () => {
     const user = userEvent.setup();
     render(<TimetableManager courses={courses} institutes={institutes} slots={[]} />);
-    await user.selectOptions(screen.getByLabelText("Class"), "course-1");
+    await pick(user, "Class", /Physics/);
     await user.type(screen.getByLabelText("Start time"), "10:00");
     await user.click(screen.getByRole("button", { name: /add slot/i }));
     expect(mocks.post).not.toHaveBeenCalled();
@@ -39,11 +40,32 @@ describe("TimetableManager", () => {
     expect(mocks.post).toHaveBeenCalledWith("/timetable/slots", expect.objectContaining({ classType: null }), expect.anything());
   });
 
+  it("adds no slot without a class, and says which choice is missing", async () => {
+    const user = userEvent.setup();
+    render(<TimetableManager courses={courses} institutes={institutes} slots={[]} />);
+    await user.type(screen.getByLabelText("Start time"), "10:00");
+    await user.selectOptions(screen.getByLabelText("Mode"), "ONLINE");
+    await user.click(screen.getByRole("button", { name: /add slot/i }));
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose an option to continue.");
+    await vi.waitFor(() => expect(screen.getByRole("combobox", { name: "Class" })).toHaveFocus());
+  });
+
+  it("empties the class choice once the slot is added", async () => {
+    const user = userEvent.setup();
+    render(<TimetableManager courses={courses} institutes={institutes} slots={[]} />);
+    await pick(user, "Class", /Physics/);
+    await user.type(screen.getByLabelText("Start time"), "10:00");
+    await user.selectOptions(screen.getByLabelText("Mode"), "ONLINE");
+    await user.click(screen.getByRole("button", { name: /add slot/i }));
+    await vi.waitFor(() => expect(screen.getByRole("combobox", { name: "Class" })).toHaveTextContent("Select a class"));
+  });
+
   it("creates a recurring slot with an idempotency key", async () => {
     const user = userEvent.setup();
     render(<TimetableManager courses={courses} institutes={institutes} slots={[]} />);
 
-    await user.selectOptions(screen.getByLabelText("Class"), "course-1");
+    await pick(user, "Class", /Physics/);
     await user.type(screen.getByLabelText("Optional title"), "Monday revision");
     await user.type(screen.getByLabelText("Start time"), "10:00");
     await user.selectOptions(screen.getByLabelText("Mode"), "ONLINE");
@@ -69,7 +91,7 @@ describe("TimetableManager", () => {
     const user = userEvent.setup();
     render(<TimetableManager courses={courses} institutes={institutes} slots={[]} />);
 
-    await user.selectOptions(screen.getByLabelText("Class"), "course-1");
+    await pick(user, "Class", /Physics/);
     await user.type(screen.getByLabelText("Start time"), "10:00");
     await user.selectOptions(screen.getByLabelText("Mode"), "ONLINE");
     await user.click(screen.getByRole("button", { name: /add slot/i }));

@@ -66,6 +66,9 @@ Unprefixed classes are the mobile design; prefixed utilities are progressive enh
   sits above the title of every sub-page and names where it goes, `NoMatches` answers a search with no result,
   `PageHeader` holds the title and the main action, `ViewAll` leads from a preview to the whole list, `EmptyNote` stands
   where a list would be. Do not write another; extend the shared one.
+- A dropdown that lists records (classes, sessions, teachers, subjects, audit actions) is a `Picker`, which can be
+  searched. A fixed set of choices (mode, day, status, role, reason) and short lists (branches, months) stay a native
+  `<select>`. Give it a `label`, and tie any visible text to it with `<label htmlFor>`; do not wrap it in a `<label>`.
 - Give small feedback (press, hover fade, saved message) with motion that respects `prefers-reduced-motion`.
 - **Popovers / dropdowns must fit the viewport on mobile.** A fixed-width (`w-80`) anchored popover can run
   off a 375px screen — make it a viewport-inset panel on mobile and only anchor on `sm+`, e.g.

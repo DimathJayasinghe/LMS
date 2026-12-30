@@ -1,3 +1,4 @@
+import { Picker } from "@/components/custom/Picker";
 import { courseLabel } from "@/lib/reports";
 import type { AcademicStaff, Course } from "@/lib/types";
 import type { ReportFilters as Filters } from "../_lib/report-data";
@@ -27,21 +28,19 @@ export function ReportFilters({ filters, month, owner, teachers, courses }: Prop
         <input type="month" name="month" defaultValue={filters.month ?? month} max={currentMonth()} className={field} />
       </label>
       {owner && (
-        <label className="text-sm text-foreground">
-          <span className="mb-1 block font-medium">Teacher</span>
-          <select name="teacherId" defaultValue={filters.teacherId ?? ""} className={field}>
-            <option value="">All teachers</option>
-            {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}
-          </select>
-        </label>
+        <div className="text-sm text-foreground">
+          <label htmlFor="report-teacher" className="mb-1 block font-medium">Teacher</label>
+          <Picker id="report-teacher" label="Teacher" name="teacherId" defaultValue={filters.teacherId ?? ""}
+            placeholder="All teachers" noneLabel="All teachers" className={field}
+            options={teachers.map((teacher) => ({ value: teacher.id, label: teacher.name }))} />
+        </div>
       )}
-      <label className="text-sm text-foreground">
-        <span className="mb-1 block font-medium">Class</span>
-        <select name="courseId" defaultValue={filters.courseId ?? ""} className={field}>
-          <option value="">All classes</option>
-          {courses.map((course) => <option key={course.id} value={course.id}>{courseLabel(course.name, course.year)}</option>)}
-        </select>
-      </label>
+      <div className="text-sm text-foreground">
+        <label htmlFor="report-class" className="mb-1 block font-medium">Class</label>
+        <Picker id="report-class" label="Class" name="courseId" defaultValue={filters.courseId ?? ""}
+          placeholder="All classes" noneLabel="All classes" className={field}
+          options={courses.map((course) => ({ value: course.id, label: courseLabel(course.name, course.year) }))} />
+      </div>
       <div className="flex items-end gap-2">
         <button type="submit" className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground pointer-coarse:h-11">Apply filters</button>
         <a href="/admin/reports" className="inline-flex h-10 items-center rounded-lg border border-border px-4 text-sm text-foreground pointer-coarse:h-11">Reset</a>

@@ -12,6 +12,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import { ApiError } from "@/lib/api";
+import { pick } from "@/test-utils/pick";
 
 const student = { id: "s1", name: "Nimal", role: "STUDENT" } as User;
 const teacher = { id: "t1", name: "Kamal", role: "TEACHER" } as User;
@@ -94,12 +95,12 @@ describe("hand-over", () => {
 
     expect(await screen.findByText("Physics 2026")).toBeInTheDocument();
     expect(screen.getByText(/2 sessions coming up · 1 exam waiting for results/)).toBeInTheDocument();
-    const receiver = screen.getByLabelText("New teacher for all of these classes");
-    expect(within(receiver).queryByRole("option", { name: "Kamal" })).toBeNull(); // not the person leaving
     const send = screen.getByRole("button", { name: "Hand over and deactivate" });
     expect(send).toBeDisabled();
 
-    await ui.selectOptions(receiver, "t2");
+    await ui.click(screen.getByRole("combobox", { name: "New teacher for all of these classes" }));
+    expect(screen.queryByRole("option", { name: "Kamal" })).toBeNull(); // not the person leaving
+    await ui.click(screen.getByRole("option", { name: "Saman" }));
     await ui.click(send);
 
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
@@ -115,7 +116,7 @@ describe("hand-over", () => {
     const ui = await open("deactivate", teacher);
     await ui.type(screen.getByLabelText("Your password"), "owner-pass");
     await ui.click(screen.getByRole("button", { name: "Deactivate" }));
-    await ui.selectOptions(await screen.findByLabelText("New teacher for all of these classes"), "t2");
+    await pick(ui, "New teacher for all of these classes", "Saman");
     await ui.click(screen.getByRole("button", { name: "Hand over and deactivate" }));
 
     expect(await screen.findByText(/Physics, Monday 16:00, overlaps Maths at 16:30/)).toBeInTheDocument();

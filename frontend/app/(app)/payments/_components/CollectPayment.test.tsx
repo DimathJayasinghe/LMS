@@ -6,6 +6,7 @@ import { CollectPayment } from "./CollectPayment";
 import { formatCurrency } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
 import type { Enrollment, Payment, ResolvedBarcodeStudent, User } from "@/lib/types";
+import { pick } from "@/test-utils/pick";
 
 const { get, post, push, refresh } = vi.hoisted(() => ({
   get: vi.fn(),
@@ -370,8 +371,7 @@ describe("CollectPayment — lookup and desk enrolment", () => {
 
     await selectStudentByName(user);
     await user.click(await screen.findByRole("button", { name: /enrol in a class/i }));
-    await screen.findByRole("option", { name: /Chemistry/ });
-    await user.selectOptions(screen.getByLabelText("Class"), "c2");
+    await pick(user, "Class", /Chemistry/);
     await user.click(screen.getByRole("button", { name: /enrol student/i }));
 
     expect(post).toHaveBeenCalledWith("/enrollments", { userId: "u1", courseId: "c2", classType: "PHYSICAL" });
@@ -387,8 +387,7 @@ describe("CollectPayment — lookup and desk enrolment", () => {
 
     await selectStudentByName(user);
     await user.click(await screen.findByRole("button", { name: /enrol in a class/i }));
-    await screen.findByRole("option", { name: /Chemistry/ });
-    await user.selectOptions(screen.getByLabelText("Class"), "c2");
+    await pick(user, "Class", /Chemistry/);
     await user.click(screen.getByRole("button", { name: /enrol student/i }));
 
     expect(await screen.findByText("Already enrolled in this class in the other mode. Cancel that enrollment first.")).toBeInTheDocument();

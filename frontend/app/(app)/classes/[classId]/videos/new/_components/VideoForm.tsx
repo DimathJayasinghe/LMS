@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { resolveUploadEndpoint } from "@/lib/upload-endpoint";
 import type { ApiSuccess, ClassSession, InitiateUploadResult } from "@/lib/types";
+import { Picker } from "@/components/custom/Picker";
 
 const field =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
@@ -89,17 +90,8 @@ export function VideoForm({ classId, sessions }: { classId: string; sessions: Cl
     <div className="space-y-5">
       <div className="space-y-1.5">
         <label htmlFor="session" className="text-sm font-medium text-foreground">Session</label>
-        <select
-          id="session"
-          value={classSessionId}
-          onChange={(e) => setSessionId(e.target.value)}
-          disabled={disabled}
-          className={field}
-        >
-          {sessions.map((s) => (
-            <option key={s.id} value={s.id}>{sessionLabel(s)}</option>
-          ))}
-        </select>
+        <Picker id="session" label="Session" value={classSessionId} onValueChange={setSessionId} disabled={disabled}
+          placeholder="Choose a session" options={sessions.map((s) => ({ value: s.id, label: sessionLabel(s) }))} className={field} />
       </div>
 
       <div className="space-y-1.5">
