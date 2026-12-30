@@ -17,6 +17,7 @@
 ### 2026-12-30 — Wave 1b Task 7: unused Permission model removed
 
 - [x] The table is dropped by `20261230300000_drop_permission` (F-27, D-IDENTITY-4). It refuses to run if any row exists; on a deploy that stops the backend from starting until the rows are cleared and the migration is marked rolled back (the steps are in the migration file).
+- [ ] **Before release:** run `SELECT count(*) FROM "Permission"` on the real database and expect 0.
 
 ### 2026-12-30 — Wave 1b Task 14: one archive rule
 
