@@ -104,7 +104,7 @@ describe('listClassSessions — TEACHER course-ownership scoping', () => {
 
 		const { _count, ...publicFields } = sessionRow;
 		void _count;
-		expect(result).toEqual([{ ...publicFields, liveScheduled: false, hasRecording: false }]);
+		expect(result).toEqual([{ ...publicFields, instituteId: null, liveScheduled: false, hasRecording: false }]);
 		expect(assertCourseAccess).toHaveBeenCalledWith('course-1', superAdmin);
 	});
 
@@ -347,4 +347,18 @@ it('lists classes that start together in one order', async () => {
 	classSessionFindMany.mockResolvedValue([]);
 	await listClassSessions('course-1', {}, superAdmin);
 	expect(classSessionFindMany.mock.calls[0]![0].orderBy).toEqual([{ date: 'asc' }, { id: 'asc' }]);
+});
+
+describe('the branch of a session', () => {
+	it.each([
+		[{ instituteId: 'inst-a' }, 'inst-a'],
+		[{ instituteId: null }, null],
+		[null, null],
+	])('answers the slot branch of %o as instituteId, without the slot itself', async (timetableSlot, expected) => {
+		classSessionFindMany.mockResolvedValue([{ ...sessionRow, timetableSlot }]);
+		const [session] = await listClassSessions('course-1', {}, superAdmin);
+		expect(session!.instituteId).toBe(expected);
+		expect(session).not.toHaveProperty('timetableSlot');
+		expect(classSessionFindMany.mock.calls.at(-1)![0].select.timetableSlot).toEqual({ select: { instituteId: true } });
+	});
 });

@@ -183,3 +183,11 @@ describe('the owner list row and the owner answer to a change carry no identity 
     }
   });
 });
+
+describe('home branch', () => {
+  it('is read for the owner list and full record, never for the desk', () => {
+    expect(ownerListSelect.homeInstituteId).toBe(true);
+    expect(ownerUserSelect.homeInstituteId).toBe(true);
+    expect(deskUserSelect(true)).not.toHaveProperty('homeInstituteId');
+  });
+});

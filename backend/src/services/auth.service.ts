@@ -38,6 +38,8 @@ interface SafeUser {
   /** Present on `/auth/me` — the caller's own account fields. */
   barcode?: string | null;
   setupCompleted?: boolean;
+  /** The branch this desk account starts on; a default only. */
+  homeInstituteId?: string | null;
   /** Self-only — credential-change cooldown anchors (see profile.endpoints.md). */
   emailChangedAt?: Date | null;
   passwordChangedAt?: Date | null;
@@ -333,6 +335,7 @@ export const getMe = async (userId: string): Promise<SafeUser> => {
       profileImage: true,
       barcode: true,
       setupCompleted: true,
+      homeInstituteId: true,
       emailChangedAt: true,
       passwordChangedAt: true,
       mustChangePassword: true,
@@ -351,6 +354,7 @@ export const getMe = async (userId: string): Promise<SafeUser> => {
     organization: user.organization,
     barcode: user.barcode,
     setupCompleted: user.setupCompleted,
+    homeInstituteId: user.homeInstituteId,
     emailChangedAt: user.emailChangedAt,
     passwordChangedAt: user.passwordChangedAt,
   };

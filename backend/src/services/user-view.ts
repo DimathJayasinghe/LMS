@@ -36,6 +36,7 @@ export interface OwnerUserView extends SafeUser {
 	guardianName: string | null;
 	guardianMobile: string | null;
 	guardianConsentAt: Date | null;
+	homeInstituteId: string | null;
 	isMinor: boolean | null;
 }
 
@@ -48,6 +49,7 @@ export type OwnerListUserView = Pick<SafeUser, 'id' | 'indexNumber' | 'email' | 
 	profileImage: string | null;
 	guardianName: string | null;
 	guardianMobile: string | null;
+	homeInstituteId: string | null;
 	isMinor: boolean | null;
 };
 
@@ -60,6 +62,7 @@ export const ownerUserSelect = {
 	guardianName: true,
 	guardianMobile: true,
 	guardianConsentAt: true,
+	homeInstituteId: true,
 } satisfies Prisma.UserSelect;
 
 export type OwnerRow = SafeUser & Omit<OwnerUserView, keyof SafeUser | 'isMinor'>;
@@ -84,6 +87,7 @@ export const ownerListSelect = {
 	guardianName: true,
 	guardianMobile: true,
 	dateOfBirth: true,
+	homeInstituteId: true,
 } satisfies Prisma.UserSelect;
 
 export type OwnerListRow = Pick<OwnerRow, keyof typeof ownerListSelect>;
@@ -101,6 +105,7 @@ export const toOwnerListView = (row: OwnerListRow, { minorAgeYears, today }: Pic
 	profileImage: row.profileImage,
 	guardianName: row.guardianName,
 	guardianMobile: row.guardianMobile,
+	homeInstituteId: row.homeInstituteId,
 	isMinor: row.dateOfBirth ? isMinorOn(row.dateOfBirth.toISOString().slice(0, 10), today, minorAgeYears) : null,
 });
 

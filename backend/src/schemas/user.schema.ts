@@ -85,6 +85,13 @@ export const assignBarcodeSchema = z.object({
 
 export type AssignBarcodeInput = z.infer<typeof assignBarcodeSchema>;
 
+// ─── Home branch ────────────────────────────────────────────
+export const homeBranchSchema = z.object({
+	instituteId: z.string().uuid().nullable(),
+});
+
+export type HomeBranchInput = z.infer<typeof homeBranchSchema>;
+
 // ─── Institute cards ────────────────────────────────────────
 export const createStudentBarcodeSchema = z.object({
 	instituteId: z.string().uuid(),

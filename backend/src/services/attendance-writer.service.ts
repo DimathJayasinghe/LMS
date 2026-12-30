@@ -46,6 +46,8 @@ export interface RecordAttendanceInput {
    */
   staff?: { markedById: string; status: AttendanceStatus; guard?: (row: ExistingDecision) => void };
   instituteId?: string;
+  /** Used only when this write creates the row and no branch was sent. */
+  fallbackInstituteId?: string;
   /** The enrollment and fee state at the first scan; kept on later writes. */
   snapshot?: { enrollmentStateAtScan: EnrollmentScanState; paidAtScan: boolean };
 }
@@ -79,7 +81,7 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
   const existing = await tx.attendance.findUnique({
     where: key,
     select: {
-      id: true, source: true, markedById: true, voidedAt: true, status: true, lastSeenAt: true,
+      id: true, source: true, markedById: true, voidedAt: true, status: true, lastSeenAt: true, instituteId: true,
       markedBy: { select: { role: true } }, voidedBy: { select: { role: true } },
     },
   });
@@ -97,6 +99,7 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
 
   if (!existing) {
     const status = input.staff?.status ?? input.status ?? AttendanceStatus.PRESENT;
+    const instituteId = input.instituteId ?? input.fallbackInstituteId;
     const created = await tx.attendance.create({
       data: {
         userId: input.userId,
@@ -107,7 +110,7 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
         markedById: input.staff?.markedById ?? null,
         scannedAt: input.scannedAt ?? input.at,
         lastSeenAt: input.at,
-        ...(input.instituteId ? { instituteId: input.instituteId } : {}),
+        ...(instituteId ? { instituteId } : {}),
         ...(input.snapshot ?? {}),
       },
       select: { id: true },
@@ -128,6 +131,8 @@ export const recordAttendance = async (tx: Prisma.TransactionClient, input: Reco
         status: input.staff.status,
         markedById: input.staff.markedById,
         lastSeenAt,
+        // A staff edit may fill in where it happened, never move what was recorded.
+        ...(input.instituteId && !existing.instituteId ? { instituteId: input.instituteId } : {}),
         ...(reinstating ? { voidedAt: null, voidedById: null, voidReason: null } : {}),
       },
     });

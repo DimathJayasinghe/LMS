@@ -36,3 +36,15 @@ export const assertSessionNotCancelled = (session: { cancelledAt: Date | null })
     throw new AppError('SESSION_CANCELLED', 409, 'This class was cancelled. Restore it first.');
   }
 };
+
+/** A branch is checked the same way at the door and for a mark by hand: it must be open, and a session with a slot must be at it. */
+export const assertSessionAtBranch = async (instituteId: string, session: AttendanceSession | null): Promise<{ organizationId: string | null }> => {
+  const institute = await prisma.institute.findUnique({ where: { id: instituteId }, select: { id: true, isActive: true, organizationId: true } });
+  if (!institute || !institute.isActive) {
+    throw new AppError('INSTITUTE_NOT_FOUND', 404, 'Institute not found or inactive.');
+  }
+  if (session?.timetableSlot?.instituteId && session.timetableSlot.instituteId !== instituteId) {
+    throw new AppError('SESSION_INSTITUTE_MISMATCH', 409, 'This class session is scheduled at a different institute.');
+  }
+  return institute;
+};

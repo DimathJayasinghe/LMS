@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   getNow: vi.fn(),
   record: vi.fn(),
   voidRow: vi.fn(),
+  instituteFind: vi.fn(),
   settings: {} as Record<string, unknown>,
 }));
 
@@ -19,6 +20,7 @@ vi.mock('@/config/database', () => ({
   prisma: {
     classSession: { findUnique: m.classSessionFind },
     user: { findFirst: m.userFindFirst, findUnique: m.userFindUnique },
+    institute: { findUnique: m.instituteFind },
     attendance: { findUnique: m.attendanceFind },
     $transaction: async (run: (tx: unknown) => Promise<unknown>) => run({ attendance: { findUniqueOrThrow: m.readBack } }),
   },
@@ -76,6 +78,7 @@ beforeEach(() => {
   m.getNow.mockReset().mockResolvedValue(hoursAfter(1));
   m.record.mockReset().mockResolvedValue({ id: ATT_ID, outcome: 'CREATED' });
   m.voidRow.mockReset().mockResolvedValue({ id: ATT_ID, outcome: 'VOIDED' });
+  m.instituteFind.mockReset().mockResolvedValue({ id: 'inst-b', isActive: true, organizationId: 'org-1' });
 });
 
 describe('markManualAttendance: who may mark', () => {
@@ -335,5 +338,51 @@ describe('markManualAttendance on a cancelled session', () => {
     m.classSessionFind.mockResolvedValue({ ...session, cancelledAt: START });
     await expect(markManualAttendance(input, actor, ctx)).rejects.toMatchObject({ code: 'SESSION_CANCELLED', statusCode: 409 });
     expect(m.record).not.toHaveBeenCalled();
+  });
+});
+
+describe('markManualAttendance: the branch', () => {
+  const atA = { ...session, timetableSlot: { instituteId: 'inst-a' } };
+  const written = () => m.record.mock.calls[0]![1] as { instituteId?: string; fallbackInstituteId?: string };
+
+  it('refuses a branch that is unknown or inactive, writing nothing', async () => {
+    m.instituteFind.mockResolvedValue({ id: 'inst-a', isActive: false });
+    await expect(markManualAttendance({ ...input, instituteId: 'inst-a' }, DESK, ctx)).rejects.toMatchObject({ code: 'INSTITUTE_NOT_FOUND', statusCode: 404 });
+    m.instituteFind.mockResolvedValue(null);
+    await expect(markManualAttendance({ ...input, instituteId: 'inst-z' }, DESK, ctx)).rejects.toMatchObject({ code: 'INSTITUTE_NOT_FOUND' });
+    expect(m.record).not.toHaveBeenCalled();
+  });
+
+  it('refuses a session whose slot is at another branch, as the scan does', async () => {
+    m.classSessionFind.mockResolvedValue(atA);
+    await expect(markManualAttendance({ ...input, instituteId: 'inst-b' }, DESK, ctx)).rejects.toMatchObject({ code: 'SESSION_INSTITUTE_MISMATCH', statusCode: 409 });
+    expect(m.record).not.toHaveBeenCalled();
+  });
+
+  it('checks a teacher for the course before it says anything about the branch', async () => {
+    m.classSessionFind.mockResolvedValue(atA);
+    m.assertCourseAccess.mockRejectedValue(Object.assign(new Error('x'), { code: 'FORBIDDEN_COURSE', statusCode: 403 }));
+    await expect(markManualAttendance({ ...input, instituteId: 'inst-b' }, TEACHER, ctx)).rejects.toMatchObject({ code: 'FORBIDDEN_COURSE' });
+    expect(m.instituteFind).not.toHaveBeenCalled();
+  });
+
+  it('records the branch that was sent', async () => {
+    await markManualAttendance({ ...input, instituteId: 'inst-b' }, DESK, ctx);
+    expect(written().instituteId).toBe('inst-b');
+  });
+
+  it('offers the slot branch only for a new row when none was sent', async () => {
+    m.classSessionFind.mockResolvedValue(atA);
+    await markManualAttendance(input, DESK, ctx);
+    expect(written().instituteId).toBeUndefined();
+    expect(written().fallbackInstituteId).toBe('inst-a');
+    expect(m.instituteFind).not.toHaveBeenCalled();
+  });
+
+  it('records no branch for an excused student, who was not there', async () => {
+    m.classSessionFind.mockResolvedValue(atA);
+    await markManualAttendance({ ...input, status: 'EXCUSED', instituteId: 'inst-a' }, OWNER, ctx);
+    expect(written().instituteId).toBeUndefined();
+    expect(written().fallbackInstituteId).toBeUndefined();
   });
 });

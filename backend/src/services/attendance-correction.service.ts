@@ -6,7 +6,7 @@ import { assertCourseAccess } from '@/services/class.service';
 import { createSettingsReader } from '@/services/settings.service';
 import { evaluateScan } from '@/services/scan-context.service';
 import { readScanPolicy } from '@/services/scan-window.service';
-import { assertSessionNotCancelled, ensureClassSessionExists } from '@/services/attendance-session.service';
+import { assertSessionAtBranch, assertSessionNotCancelled, ensureClassSessionExists } from '@/services/attendance-session.service';
 import { attendanceWithRelationsSelect, type AttendanceRecord } from '@/services/attendance.service';
 import { lastDeciderRole, recordAttendance, voidAttendanceRow, type ExistingDecision } from '@/services/attendance-writer.service';
 import { checkLateExcuse, checkMark, checkVoid, mayOverrideDecision, type CorrectionPolicy, type PolicyRefusal } from '@/utils/attendance-correction-policy';
@@ -20,7 +20,7 @@ import type { ManualAttendanceInput, VoidAttendanceInput } from '@/schemas/atten
  * Staff writes to attendance after the fact: marking a student present, late or excused, and voiding a wrong row (D-EXAMS-8,
  * D-ACCESS-5). The role, status and time rules live in `attendance-correction-policy.ts`; this file loads what they need, orders
  * the checks, and writes through the one attendance writer. Check order (a teacher of another class learns nothing at any step):
- * role, row or session exists, course access, the owner's teacher switch, the target student, the time window, the reason.
+ * role, row or session exists, course access, cancelled, branch, the owner's teacher switch, the target student, the time window, the reason.
  */
 const STAFF_ROLES: Role[] = [Role.SUPER_ADMIN, Role.ADMIN, Role.TEACHER];
 
@@ -66,6 +66,7 @@ export const markManualAttendance = async (input: ManualAttendanceInput, actor: 
   const session = await ensureClassSessionExists(input.classSessionId);
   if (actor.role === Role.TEACHER) await assertCourseAccess(session.courseId, actor);
   assertSessionNotCancelled(session);
+  if (input.instituteId) await assertSessionAtBranch(input.instituteId, session);
   const policy = await readPolicy(session.organizationId);
   assertTeacherMayWrite(actor, policy.teacherMayMark);
 
@@ -100,8 +101,12 @@ export const markManualAttendance = async (input: ManualAttendanceInput, actor: 
     if (late) refuse(late);
   };
 
+  // Where the student was: what the desk says, else (for a new row only) the class's own branch. Someone excused was not there.
+  const branch = status === AttendanceStatus.EXCUSED ? {} : { instituteId: input.instituteId, fallbackInstituteId: session.timetableSlot?.instituteId ?? undefined };
+
   return prisma.$transaction(async (tx) => {
     const { id } = await recordAttendance(tx, {
+      ...branch,
       userId: input.userId,
       classSessionId: input.classSessionId,
       organizationId: session.organizationId,
