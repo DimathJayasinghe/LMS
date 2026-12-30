@@ -180,6 +180,10 @@ the driver on (section 4). Same-origin only, like the video driver: use the comp
 
 ---
 
+### Database tests
+
+`npm run test:integration` (backend) checks tenant isolation on a real Postgres. It needs `TEST_DATABASE_URL` pointing at a **migrated, throwaway** database: it writes rows and does not remove them. CI runs it after the migrations.
+
 ## 3. What local drivers do not give you
 
 - **No DRM.** Bunny's MediaCage and token-authenticated playback cannot run locally. The local
