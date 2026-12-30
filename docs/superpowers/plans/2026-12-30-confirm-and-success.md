@@ -20,7 +20,7 @@
 
 ## Tasks (test first, one commit each)
 - [x] 1. Message store and outlet, mounted in `AppShell`
-- [ ] 2. `ConfirmDialog` and heading focus
+- [x] 2. `ConfirmDialog` and heading focus
 - [ ] 3. Module, material, banner, background and photo removal
 - [ ] 4. Reconcile, publish results, send reminders
 - [ ] 5. Drop class and exam submit
