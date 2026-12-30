@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { render, screen, waitFor, within, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AccountChangeDialog } from "./AccountChangeDialog";
+import { Notices } from "@/components/custom/Notices";
+import { dismissNotice } from "@/lib/notices";
 import type { User } from "@/lib/types";
 
 const { patch, get, refresh } = vi.hoisted(() => ({ patch: vi.fn(), get: vi.fn(), refresh: vi.fn() }));
@@ -152,3 +154,20 @@ describe("while the change is being saved", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("You cannot do this.");
   });
 });
+
+describe("messages", () => {
+  beforeEach(() => act(() => dismissNotice()));
+  afterEach(() => act(() => dismissNotice()));
+
+  it("says who was deactivated, and says nothing when it fails", async () => {
+    render(<Notices />);
+    patch.mockRejectedValueOnce(new ApiError(500, "Try later.", "INTERNAL"));
+    const ui = await open("deactivate", student);
+    await ui.click(screen.getByRole("button", { name: "Deactivate" }));
+    expect(screen.getByRole("status", { hidden: true })).toBeEmptyDOMElement();
+
+    await ui.click(screen.getByRole("button", { name: "Deactivate" }));
+    expect(await screen.findByText(`${student.name} deactivated.`)).toBeInTheDocument();
+  });
+});
+

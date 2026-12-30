@@ -24,5 +24,5 @@
 - [x] 3. Module, material, banner, background and photo removal
 - [x] 4. Reconcile, publish results, send reminders
 - [x] 5. Drop class and exam submit
-- [ ] 6. Messages for slot, institute, subject, activate, deactivate and role change; slot buttons say "Disable"
+- [x] 6. Messages for slot, institute, subject, activate, deactivate and role change; slot buttons say "Disable"
 - [ ] 7. UX principles doc, full checks, browser walk at 1280px and 390px with a forced failure

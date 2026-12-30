@@ -9,6 +9,8 @@ import { roleLabel } from "@/lib/roles";
 import type { Role, UserListRow } from "@/lib/types";
 import { UserCodeCell } from "./UserCodeCell";
 import { UserRowActions } from "./UserRowActions";
+import { focusPageHeading, useHeadingWhenRemoved } from "@/lib/focus";
+import { notify } from "@/lib/notices";
 
 const initials = (name: string): string => name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
 
@@ -20,6 +22,8 @@ export function UserRow({ user, viewer }: { user: UserListRow; viewer: { id: str
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const active = user.deletedAt == null;
+  // Deactivating, activating or changing a role can filter this row away with focus still in it.
+  const row = useHeadingWhenRemoved<HTMLTableRowElement>();
 
   const patch = async (path: string, body: object): Promise<boolean> => {
     setBusy(true);
@@ -36,8 +40,15 @@ export function UserRow({ user, viewer }: { user: UserListRow; viewer: { id: str
     }
   };
 
+  // The Activate button leaves the screen on success, whether or not the row does.
+  const activate = async () => {
+    if (!(await patch("status", { isActive: true }))) return;
+    notify(`${user.name} activated.`);
+    focusPageHeading();
+  };
+
   return (
-    <tr role="row" className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-card p-4 transition-colors hover:bg-muted/40 @4xl:table-row @4xl:p-0">
+    <tr ref={row} role="row" className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-card p-4 transition-colors hover:bg-muted/40 @4xl:table-row @4xl:p-0">
       <td role="cell" className={`order-1 min-w-0 basis-[calc(100%-6rem)] ${cell}`}>
         <div className="flex items-center gap-3">
           <Avatar size="lg" aria-hidden>
@@ -73,7 +84,7 @@ export function UserRow({ user, viewer }: { user: UserListRow; viewer: { id: str
         </Badge>
       </td>
       <td role="cell" className={`order-6 basis-full has-[>div:empty]:hidden @xl:ml-auto @xl:basis-auto ${cell} @4xl:has-[>div:empty]:table-cell`}>
-        <UserRowActions user={user} viewer={viewer} busy={busy} onActivate={() => void patch("status", { isActive: true })} />
+        <UserRowActions user={user} viewer={viewer} busy={busy} onActivate={() => void activate()} />
       </td>
     </tr>
   );

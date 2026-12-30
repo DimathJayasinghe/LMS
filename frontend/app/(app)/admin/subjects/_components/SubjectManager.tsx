@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { api, ApiError } from "@/lib/api";
 import type { Subject } from "@/lib/types";
+import { notify } from "@/lib/notices";
 
 interface Props {
   subjects: Subject[];
@@ -67,13 +68,14 @@ export function SubjectManager({ subjects, search }: Props) {
     setError(null);
   };
 
-  const mutate = async (scope: string, fn: () => Promise<unknown>): Promise<void> => {
+  const mutate = async (scope: string, fn: () => Promise<unknown>, success?: string): Promise<void> => {
     setBusy(true);
     setError(null);
     try {
       await fn();
       setCreating(false);
       setEditingId(null);
+      if (success) notify(success);
       router.refresh();
     } catch (e) {
       setError({ scope, msg: e instanceof ApiError ? e.message : "Something went wrong, try again." });
@@ -340,6 +342,7 @@ export function SubjectManager({ subjects, search }: Props) {
                               onClick={() =>
                                 mutate(s.id, () =>
                                   api.patch(`/subjects/${s.id}`, { isActive: !s.isActive }),
+                                  `${s.name} ${s.isActive ? "deactivated" : "activated"}.`,
                                 )
                               }
                             >

@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SubjectManager } from "./SubjectManager";
 import { ApiError } from "@/lib/api";
+import { Notices } from "@/components/custom/Notices";
 import type { Subject } from "@/lib/types";
 
 const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
@@ -122,13 +123,14 @@ describe("SubjectManager — edit / deactivate / mutual exclusivity", () => {
 
   it("deactivate PATCHes isActive:false for that row", async () => {
     const user = userEvent.setup();
-    render(<SubjectManager subjects={subjects} search="" />);
+    render(<><SubjectManager subjects={subjects} search="" /><Notices /></>);
 
     const row = screen.getByText("Physics").closest("tr")!;
     await user.click(within(row).getByRole("button", { name: "Deactivate" }));
 
     expect(patch).toHaveBeenCalledWith("/subjects/1", { isActive: false });
     expect(refresh).toHaveBeenCalled();
+    expect(await screen.findByText("Physics deactivated.")).toBeInTheDocument();
   });
 });
 
