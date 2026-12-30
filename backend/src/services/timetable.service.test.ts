@@ -341,3 +341,8 @@ describe('cancelled sessions in the timetable', () => {
 		expect(classSessionFindMany.mock.calls[0]![0].where).toMatchObject({ deletedAt: null, cancelledAt: null });
 	});
 });
+
+it('keeps classes that start together in one order, so cancelling one does not move it', async () => {
+	await listUpcomingSessions({ from: new Date('2026-08-01'), to: new Date('2026-08-31') }, { userId: 'teacher-1', role: Role.TEACHER });
+	expect(classSessionFindMany.mock.calls[0]![0].orderBy).toEqual([{ date: 'asc' }, { id: 'asc' }]);
+});

@@ -134,7 +134,7 @@ export const listClassSessions = async (
   const sessions = await prisma.classSession.findMany({
     where,
     select: classSessionSelect,
-    orderBy: { date: 'asc' },
+    orderBy: [{ date: 'asc' }, { id: 'asc' }],
   });
   return sessions.map((session) => presentSession(session, actor));
 };

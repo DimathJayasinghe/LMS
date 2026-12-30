@@ -261,7 +261,7 @@ export const listUpcomingSessions = async (query: ListUpcomingSessionsQuery, act
       cancelReason: true,
       course: { select: { name: true, year: true } },
     },
-    orderBy: { date: 'asc' },
+    orderBy: [{ date: 'asc' }, { id: 'asc' }],
   }).then((sessions) => sessions.map(({ zoomMeetingId, cancelReason, ...session }) => ({
     ...session,
     // Why a class was cancelled is written by staff for staff.
