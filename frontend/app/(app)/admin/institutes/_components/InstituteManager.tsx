@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Fragment } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Pencil, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { api, ApiError } from "@/lib/api";
 import type { Institute } from "@/lib/types";
 import { notify } from "@/lib/notices";
+import { RowError } from "@/components/custom/RowError";
 
 interface Props {
   institutes: Institute[];
@@ -260,121 +261,121 @@ export function InstituteManager({ institutes, search }: Props) {
               {visible.map((i) => {
                 const editing = editingId === i.id;
                 return (
-                  <tr key={i.id} className="bg-card align-top">
-                    <td className="px-4 py-3">
-                      {editing ? (
-                        <div className="space-y-2">
-                          <input
-                            autoFocus
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            placeholder="Name"
-                            aria-label="Institute name"
-                            className={`${inputClass} w-full`}
-                          />
-                          <input
-                            value={city}
-                            onChange={(e) => setCity(e.target.value)}
-                            placeholder="City (optional)"
-                            aria-label="Institute city"
-                            className={`${inputClass} w-full`}
-                          />
-                        </div>
-                      ) : (
-                        <>
-                          <p className="font-medium text-foreground">{i.name}</p>
-                          {i.city && <p className="text-xs text-muted-foreground">{i.city}</p>}
-                        </>
-                      )}
-                      {error?.scope === i.id && (
-                        <p className="mt-1 text-xs text-destructive">{error.msg}</p>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-3">
-                      {editing ? (
-                        <input
-                          value={code}
-                          onChange={(e) => setCode(e.target.value)}
-                          aria-label="Institute code"
-                          className={`${inputClass} w-24 font-mono`}
-                        />
-                      ) : (
-                        <span className="font-mono text-foreground">{i.code}</span>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-3">
-                      <Badge
-                        variant="outline"
-                        className={
-                          i.isActive
-                            ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
-                            : "border-border text-muted-foreground"
-                        }
-                      >
-                        {i.isActive ? "Active" : "Inactive"}
-                      </Badge>
-                    </td>
-
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1">
+                  <Fragment key={i.id}>
+                    <tr className={`bg-card align-top ${error?.scope === i.id ? "border-b-0!" : ""}`}>
+                      <td className="px-4 py-3">
                         {editing ? (
-                          <>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="size-8"
-                              disabled={busy || !formValid}
-                              onClick={() => void submitEdit(i.id)}
-                              aria-label="Save"
-                            >
-                              {busy ? (
-                                <Loader2 className="size-4 animate-spin" aria-hidden />
-                              ) : (
-                                <Check className="size-4" aria-hidden />
-                              )}
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="size-8"
-                              disabled={busy}
-                              onClick={closeForms}
-                              aria-label="Cancel"
-                            >
-                              <X className="size-4" aria-hidden />
-                            </Button>
-                          </>
+                          <div className="space-y-2">
+                            <input
+                              autoFocus
+                              value={name}
+                              onChange={(e) => setName(e.target.value)}
+                              placeholder="Name"
+                              aria-label="Institute name"
+                              className={`${inputClass} w-full`}
+                            />
+                            <input
+                              value={city}
+                              onChange={(e) => setCity(e.target.value)}
+                              placeholder="City (optional)"
+                              aria-label="Institute city"
+                              className={`${inputClass} w-full`}
+                            />
+                          </div>
                         ) : (
                           <>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="size-8"
-                              onClick={() => openEdit(i)}
-                              aria-label={`Edit ${i.name}`}
-                            >
-                              <Pencil className="size-4" aria-hidden />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={busy}
-                              onClick={() =>
-                                mutate(i.id, () =>
-                                  api.patch(`/institutes/${i.id}`, { isActive: !i.isActive }),
-                                  `${i.name} ${i.isActive ? "deactivated" : "activated"}.`,
-                                )
-                              }
-                            >
-                              {i.isActive ? "Deactivate" : "Activate"}
-                            </Button>
+                            <p className="font-medium text-foreground">{i.name}</p>
+                            {i.city && <p className="text-xs text-muted-foreground">{i.city}</p>}
                           </>
                         )}
-                      </div>
-                    </td>
-                  </tr>
+                      </td>
+
+                      <td className="px-4 py-3">
+                        {editing ? (
+                          <input
+                            value={code}
+                            onChange={(e) => setCode(e.target.value)}
+                            aria-label="Institute code"
+                            className={`${inputClass} w-24 font-mono`}
+                          />
+                        ) : (
+                          <span className="font-mono text-foreground">{i.code}</span>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <Badge
+                          variant="outline"
+                          className={
+                            i.isActive
+                              ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                              : "border-border text-muted-foreground"
+                          }
+                        >
+                          {i.isActive ? "Active" : "Inactive"}
+                        </Badge>
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          {editing ? (
+                            <>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="size-8"
+                                disabled={busy || !formValid}
+                                onClick={() => void submitEdit(i.id)}
+                                aria-label="Save"
+                              >
+                                {busy ? (
+                                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                                ) : (
+                                  <Check className="size-4" aria-hidden />
+                                )}
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="size-8"
+                                disabled={busy}
+                                onClick={closeForms}
+                                aria-label="Cancel"
+                              >
+                                <X className="size-4" aria-hidden />
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="size-8"
+                                onClick={() => openEdit(i)}
+                                aria-label={`Edit ${i.name}`}
+                              >
+                                <Pencil className="size-4" aria-hidden />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() =>
+                                  mutate(i.id, () =>
+                                    api.patch(`/institutes/${i.id}`, { isActive: !i.isActive }),
+                                    `${i.name} ${i.isActive ? "deactivated" : "activated"}.`,
+                                  )
+                                }
+                              >
+                                {i.isActive ? "Deactivate" : "Activate"}
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                    {error?.scope === i.id && <RowError columns={4} message={error.msg} />}
+                  </Fragment>
                 );
               })}
             </tbody>

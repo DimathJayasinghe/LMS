@@ -139,3 +139,12 @@ describe("InstituteManager — empty states", () => {
     expect(screen.getByText("No institutes match your search.")).toBeInTheDocument();
   });
 });
+
+describe("InstituteManager — a refused change", () => {
+  it("announces why", async () => {
+    patch.mockRejectedValue(new ApiError(409, "This branch is still used by 1 timetable slot. Move or remove them first."));
+    render(<InstituteManager institutes={institutes} search="" />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Deactivate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This branch is still used by 1 timetable slot.");
+  });
+});

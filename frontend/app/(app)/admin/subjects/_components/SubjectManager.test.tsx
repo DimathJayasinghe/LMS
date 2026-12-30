@@ -145,3 +145,12 @@ describe("SubjectManager — empty states", () => {
     expect(screen.getByText("No subjects match your search.")).toBeInTheDocument();
   });
 });
+
+describe("SubjectManager — a refused change", () => {
+  it("announces why, naming nothing else", async () => {
+    patch.mockRejectedValue(new ApiError(409, "This subject still has 1 active class. Archive or move them first."));
+    render(<SubjectManager subjects={subjects} search="" />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Deactivate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This subject still has 1 active class. Archive or move them first.");
+  });
+});
