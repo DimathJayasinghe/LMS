@@ -522,6 +522,11 @@ model ClassSession {
 
   deletedAt       DateTime?
 
+  cancelledAt     DateTime?                      // cancelled: shown, marked; no attendance or live class
+  cancelReason    String?
+  cancelledById   String?
+  cancelledBy     User?      @relation("SessionCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+
   attendance      Attendance[]
   videoRecordings VideoRecording[]
 
@@ -898,7 +903,7 @@ model TimetableSlot {
 ```
 
 - **The timetable = these weekly slots.** A BullMQ **weekly job** (and a manual `POST /api/timetable/generate`) materializes dated `ClassSession` rows from active slots. `ClassSession.timetableSlotId` links a generated session back to its slot, and `@@unique([timetableSlotId, date])` makes generation **idempotent** — re-running never duplicates or clobbers a hand-edited session.
-- Cancellations / one-offs are handled by editing the generated `ClassSession` (which admins, teachers-of-the-course, and the owner may do).
+- One-offs are handled by editing the generated `ClassSession` (the owner and the course's teacher). A cancellation is a reversible mark (`cancelledAt`, `cancelReason`, `cancelledById`), which the front desk may also set; generation never recreates the session.
 - Times are stored as `"HH:mm"` in **Asia/Colombo**; the generator converts to the correct UTC instant per occurrence.
 
 ---
@@ -996,7 +1001,7 @@ Controllers never import Prisma. Services scope every query by the authenticated
 | **Enrollment** | CRUD | Read (own courses) | Create + Read all | ❌ | Read own |
 | **Payment** | CRUD + override | Aggregates for own courses only | Read all, entrance collect | ❌ | Read own |
 | **PaymentSlip** (planned) | Read all, approve/reject | ❌ | Read all, approve/reject | ❌ | Create/read own |
-| **ClassSession** | CRUD | CRUD **own courses** | Read all | Read | Read enrolled (non-deleted) |
+| **ClassSession** | CRUD | CRUD **own courses** | Read all, cancel/restore | Read | Read enrolled (non-deleted) |
 | **CourseModule / CourseMaterial** | CRUD | CRUD **own courses** | ❌ | ❌ | Read released when enrolled; download when current fee paid |
 | **Attendance** | Read all | Read own courses | Read all, scan QR/barcode | Read own | Read own |
 | **VideoRecording** | CRUD | CRUD **own courses** | Read all | Read | Read enrolled + paid |

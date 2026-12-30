@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ unstable_rethrow: () => undefined, redirect:
 
 const session = (over: Partial<ConsoleAttendanceSession> = {}): ConsoleAttendanceSession => ({
   sessionId: "s1", title: "Revision", courseName: "Physics", startsAt: "2026-11-20T03:30:00Z", durationMinutes: 90,
-  classType: null, instituteName: "Kandy Branch", scanned: 12, enrolled: 40, ...over,
+  classType: null, instituteName: "Kandy Branch", scanned: 12, enrolled: 40, cancelled: false, ...over,
 });
 const none = { from: "2026-10-22", to: "2026-11-20", withoutEnrollment: 0, onlineOnly: 0, unpaid: 0 };
 const show = async (over: Partial<ConsoleAttendance> = {}) => {
@@ -70,5 +70,15 @@ describe("AttendancePanel", () => {
     render(await AttendancePanel({ cookie: "cookie" }));
     expect(screen.getByRole("alert")).toHaveTextContent("This panel could not be loaded");
     expect(screen.queryByText("Classes today")).not.toBeInTheDocument();
+  });
+});
+
+describe("AttendancePanel: a cancelled class", () => {
+  it("is shown as cancelled, without counts, and is not one of today's classes", async () => {
+    await show({ sessions: [session({ sessionId: "s2", title: "Lab", scanned: 2 }), session({ cancelled: true, scanned: 3 })] });
+    expect(screen.getByText(/Revision/).closest("li")).toHaveTextContent("Cancelled");
+    expect(screen.getByText(/Revision/).closest("li")).not.toHaveTextContent("scanned");
+    expect(screen.getByText("Classes today").nextSibling).toHaveTextContent("1");
+    expect(screen.getByText("Scanned in").nextSibling).toHaveTextContent("2");
   });
 });

@@ -153,7 +153,7 @@ describe('listRoster — attendance over the last sessions', () => {
     m.settings['roster.attendanceWindowSessions'] = 5;
     await listRoster('c1', teacher, 1);
     expect(m.sessionFindMany).toHaveBeenCalledWith({
-      where: { courseId: 'c1', deletedAt: null, date: { lte: new Date('2026-11-20T06:00:00Z') } },
+      where: { courseId: 'c1', deletedAt: null, cancelledAt: null, date: { lte: new Date('2026-11-20T06:00:00Z') } },
       orderBy: { date: 'desc' }, take: 5, select: { id: true },
     });
   });

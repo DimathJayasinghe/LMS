@@ -97,7 +97,7 @@ describe('getAttendancePanel', () => {
     const panel = await getAttendancePanel(owner as never);
     expect(panel.sessions[0]).toEqual({
       sessionId: 's1', title: 'Class s1', courseName: 'Course c1', startsAt: new Date('2026-11-20T03:30:00Z'),
-      durationMinutes: 90, classType: ClassType.ONLINE, instituteName: 'Kandy Branch', scanned: 0, enrolled: 0,
+      durationMinutes: 90, classType: ClassType.ONLINE, cancelled: false, instituteName: 'Kandy Branch', scanned: 0, enrolled: 0,
     });
   });
 
@@ -127,5 +127,13 @@ describe('getAttendancePanel', () => {
       expect(panel.sessions).toEqual([]);
       expect(panel.flagged.withoutEnrollment).toBe(1);
     });
+  });
+});
+
+describe('a cancelled class on the console', () => {
+  it('is shown and marked', async () => {
+    m.sessionFindMany.mockResolvedValue([session('s1', 'c1', { cancelledAt: new Date() }), session('s2', 'c1', { cancelledAt: null })]);
+    const panel = await getAttendancePanel(owner as never);
+    expect(panel.sessions.map((s) => s.cancelled)).toEqual([true, false]);
   });
 });

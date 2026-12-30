@@ -53,7 +53,7 @@ export const listHandoverDependencies = async (
   const [sessions, exams] = ids.length === 0
     ? [[], []]
     : await Promise.all([
-        db.classSession.groupBy({ by: ['courseId'], where: { courseId: { in: ids }, deletedAt: null, date: { gte: options.now, lt: horizon } }, _count: { _all: true } }),
+        db.classSession.groupBy({ by: ['courseId'], where: { courseId: { in: ids }, deletedAt: null, cancelledAt: null, date: { gte: options.now, lt: horizon } }, _count: { _all: true } }),
         db.exam.groupBy({ by: ['courseId'], where: { courseId: { in: ids }, deletedAt: null, isPublished: false }, _count: { _all: true } }),
       ]);
   const sessionCounts = countsByCourse(sessions);

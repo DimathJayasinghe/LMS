@@ -42,7 +42,7 @@ describe('listHandoverDependencies — teacher side', () => {
     await lookup();
 
     const sessionWhere = db.classSession.groupBy.mock.calls[0]![0].where;
-    expect(sessionWhere).toMatchObject({ courseId: { in: ['a'] }, deletedAt: null });
+    expect(sessionWhere).toMatchObject({ courseId: { in: ['a'] }, deletedAt: null, cancelledAt: null });
     expect(sessionWhere.date.gte).toEqual(NOW);
     expect(sessionWhere.date.lt).toEqual(new Date('2026-12-06T10:00:00.000Z'));
     expect(db.exam.groupBy.mock.calls[0]![0].where).toMatchObject({ courseId: { in: ['a'] }, deletedAt: null, isPublished: false });

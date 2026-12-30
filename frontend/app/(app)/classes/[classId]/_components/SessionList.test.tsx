@@ -22,3 +22,35 @@ describe("SessionList", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });
+
+describe("SessionList: cancelling", () => {
+  const soon = () => new Date(Date.now() + 3_600_000).toISOString();
+  const over = "2026-01-05T10:30:00.000Z";
+  const cancel = () => screen.queryByRole("button", { name: /^Cancel Waves/ });
+  const cancelled = { cancelledAt: "2026-12-01T00:00:00.000Z", cancelReason: "Teacher is ill" };
+
+  it("marks a cancelled class, gives staff the reason and takes the live class away", () => {
+    render(<SessionList classId="c1" sessions={[session({ ...cancelled, date: soon() })]} isStaff={false} cancelAs="staff" />);
+    expect(screen.getByText("Cancelled")).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveTextContent("Teacher is ill");
+    expect(screen.queryByRole("link", { name: "Join" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Restore Waves/ })).toBeInTheDocument();
+  });
+
+  it("offers a student nothing to cancel or restore", () => {
+    render(<SessionList classId="c1" sessions={[session({ cancelledAt: cancelled.cancelledAt, cancelReason: null, date: soon() })]} isStaff={false} />);
+    expect(screen.getByText("Cancelled")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("lets staff cancel until the class has ended, and the owner also afterwards", () => {
+    const { unmount } = render(<SessionList classId="c1" sessions={[session({ date: soon() })]} isStaff={false} cancelAs="staff" />);
+    expect(cancel()).toBeInTheDocument();
+    unmount();
+    const ended = render(<SessionList classId="c1" sessions={[session({ date: over })]} isStaff={false} cancelAs="staff" />);
+    expect(cancel()).not.toBeInTheDocument();
+    ended.unmount();
+    render(<SessionList classId="c1" sessions={[session({ date: over })]} isStaff cancelAs="owner" />);
+    expect(cancel()).toBeInTheDocument();
+  });
+});

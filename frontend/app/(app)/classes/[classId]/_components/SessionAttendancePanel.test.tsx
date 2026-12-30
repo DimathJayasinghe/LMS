@@ -142,3 +142,18 @@ describe("SessionAttendancePanel with a search", () => {
     expect(screen.queryByText("No students are enrolled in this class yet.")).not.toBeInTheDocument();
   });
 });
+
+describe("SessionAttendancePanel on a cancelled session", () => {
+  const withCancelled = [session("off", "2026-12-10T04:00:00.000Z", { cancelledAt: "2026-12-10T00:00:00.000Z" }), ...sessions];
+
+  it("labels it, keeps what was recorded and offers no marking", async () => {
+    vi.clearAllMocks();
+    get.mockResolvedValue(answer([record]));
+    render(<SessionAttendancePanel classId="c1" sessions={withCancelled} roster={roster} />);
+    await pick(userEvent, "Session", /off · Cancelled/);
+
+    expect(await screen.findByText(/Present ·/)).toBeInTheDocument();
+    expect(screen.getByText("This class was cancelled, so attendance cannot be marked.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Mark / })).not.toBeInTheDocument();
+  });
+});

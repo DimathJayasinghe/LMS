@@ -113,7 +113,7 @@ export function AttendanceReport({ classes, initialClassId = "", initialSessionI
           <label htmlFor="report-session" className="block text-xs font-medium text-muted-foreground">Session</label>
           <Picker id="report-session" label="Report session" value={sessionId} onValueChange={selectSession} disabled={!classId || sessions.length === 0}
             placeholder={loading ? "Loading…" : sessions.length === 0 ? "No sessions" : "Select a session…"}
-            options={sessions.map((item) => ({ value: item.id, label: `${dateFmt.format(new Date(item.date))} · ${item.title}` }))} className={`${inputClass} w-full`} />
+            options={sessions.map((item) => ({ value: item.id, label: `${dateFmt.format(new Date(item.date))} · ${item.title}${item.cancelledAt ? " · Cancelled" : ""}` }))} className={`${inputClass} w-full`} />
         </div>
       </div>
 
@@ -123,7 +123,7 @@ export function AttendanceReport({ classes, initialClassId = "", initialSessionI
       {session && !loading && (
         <div className="space-y-4">
           {/* Above the list: the action stays in reach however many checked in. */}
-          <ZoomReconciliationPanel key={session.id} session={session} onSynced={() => loadRoster(session.id)} />
+          {!session.cancelledAt && <ZoomReconciliationPanel key={session.id} session={session} onSynced={() => loadRoster(session.id)} />}
           {roster && <SessionRosterPreview records={roster} href={`/classes/${classId}/attendance?session=${session.id}`} />}
         </div>
       )}

@@ -4,7 +4,7 @@ import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import type { ScanSession } from '@/services/scan-session-resolver.service';
 
 /** A live class session with what every attendance write needs: its course, organization, start and length, and its branch (via the slot). */
-export type AttendanceSession = ScanSession & { deletedAt: Date | null; timetableSlot: { instituteId: string | null } | null };
+export type AttendanceSession = ScanSession & { deletedAt: Date | null; cancelledAt: Date | null; timetableSlot: { instituteId: string | null } | null };
 
 export const ensureClassSessionExists = async (sessionId: string): Promise<AttendanceSession> => {
   const found = await prisma.classSession.findUnique({
@@ -16,6 +16,7 @@ export const ensureClassSessionExists = async (sessionId: string): Promise<Atten
       date: true,
       durationMinutes: true,
       deletedAt: true,
+      cancelledAt: true,
       timetableSlot: { select: { instituteId: true } },
       course: { select: { name: true, organizationId: true } },
     },
@@ -27,4 +28,11 @@ export const ensureClassSessionExists = async (sessionId: string): Promise<Atten
 
   const { course, ...rest } = found;
   return { ...rest, courseName: course.name, organizationId: course.organizationId ?? DEFAULT_ORGANIZATION_ID };
+};
+
+/** For every write and live-class action. Reading what was already recorded stays possible. */
+export const assertSessionNotCancelled = (session: { cancelledAt: Date | null }): void => {
+  if (session.cancelledAt) {
+    throw new AppError('SESSION_CANCELLED', 409, 'This class was cancelled. Restore it first.');
+  }
 };

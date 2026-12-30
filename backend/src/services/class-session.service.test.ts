@@ -342,3 +342,9 @@ describe('lengthening a class that has started or has attendance', () => {
 		expect(logInTransaction.mock.calls[0]?.[1]).toMatchObject({ action: 'SESSION_RESCHEDULED', metadata: { durationFrom: '60', durationTo: '90' } });
 	});
 });
+
+it('lists classes that start together in one order', async () => {
+	classSessionFindMany.mockResolvedValue([]);
+	await listClassSessions('course-1', {}, superAdmin);
+	expect(classSessionFindMany.mock.calls[0]![0].orderBy).toEqual([{ date: 'asc' }, { id: 'asc' }]);
+});

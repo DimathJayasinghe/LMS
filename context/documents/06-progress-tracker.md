@@ -14,6 +14,11 @@
 | **Next Task** | **Audit Wave 1** (Wave 0 code is complete, base `d152247` on `dev` as of 2026-11-21; its release and staging checks are still pending; [Wave 0 plan](../../docs/superpowers/plans/2026-11-20-wave-0-stop-the-bleeding.md), doc 17 §7) per the Wave 1 ([plan](../../docs/superpowers/plans/2026-11-20-wave-1-working-day-per-role.md) and its second half, [Wave 1b](../../docs/superpowers/plans/2026-11-20-wave-1b-identity-attendance-structure-and-drivers.md): identity safety, attendance authority, course archive rule, local video, PayHere and clock drivers); then ADR 14 M2–M3 as one one-to-two-week stretch in which only hotfixes merge; then Wave 2 (2a one enrollment migration with HYBRID, 2b money core and the single content gate, 2c structure, 2d bank slip, 2e identity and communication, 2f teacher money authority; [plan and master order](../../docs/superpowers/plans/2026-11-20-wave-2-access-coherence-and-delivery-order.md)); ADR 14 M4–M7 wait until a second organization is contracted. The owner still supplies real values listed in doc 19 §5. |
 | **Blockers** | No blocker to local implementation; external provider readiness and production recovery evidence still require verification. |
 
+### 2026-12-30 — Wave 1b Task 13, part 1: scheduling limits and session cancellation
+
+- [x] The front desk can no longer create, edit, delete or generate timetable slots and sessions (D-STRUCTURE-2). It can cancel or restore one session with a reason, as can the owner and the owning teacher ([design](../../docs/superpowers/specs/2026-12-30-front-desk-scheduling-and-cancellation-design.md)).
+- [ ] Part 2: `User.homeInstituteId` as the desk's default branch, and the branch recorded on attendance marks (F-116).
+
 ### 2026-11-20 — Owner decisions and fix-wave plans (docs only)
 
 - [x] The product owner delegated the open decisions of doc 17 §9; they were decided against Sri Lankan tuition practice and recorded in [19-owner-decisions-2026-11-20.md](./19-owner-decisions-2026-11-20.md): 57 decisions, defaults configurable (settings registry, D-MONEY-10) and reversible, 28 conflicts between proposals resolved, delivery sequencing, and the values only the owner can supply.

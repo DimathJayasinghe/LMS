@@ -62,3 +62,18 @@ describe('markVideoAttendance — enrollment gate', () => {
     expect(enrollmentFindFirst).not.toHaveBeenCalled();
   });
 });
+
+describe('markVideoAttendance on a cancelled session', () => {
+  it('records nothing', async () => {
+    classSessionFindUnique.mockResolvedValue({ ...session, cancelledAt: new Date('2026-07-01T00:00:00Z') });
+    enrollmentFindFirst.mockResolvedValue({ id: 'enr-1' });
+    await expect(markVideoAttendance(STUDENT, 'sess-1')).rejects.toMatchObject({ code: 'SESSION_CANCELLED', statusCode: 409 });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('tells a student who is not in the class nothing about it', async () => {
+    classSessionFindUnique.mockResolvedValue({ ...session, cancelledAt: new Date('2026-07-01T00:00:00Z') });
+    enrollmentFindFirst.mockResolvedValue(null);
+    await expect(markVideoAttendance(STUDENT, 'sess-1')).rejects.toMatchObject({ code: 'NOT_ENROLLED' });
+  });
+});

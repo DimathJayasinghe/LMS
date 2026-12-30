@@ -32,7 +32,7 @@ timetableRoutes.get(
 timetableRoutes.post(
   '/slots',
   verifyToken,
-  requireRole(Role.SUPER_ADMIN, Role.TEACHER, Role.ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.TEACHER),
   validateBody(createTimetableSlotSchema),
   checkIdempotency,
   TimetableController.createSlot,
@@ -63,7 +63,7 @@ timetableRoutes.get(
 timetableRoutes.patch(
   '/slots/:id',
   verifyToken,
-  requireRole(Role.SUPER_ADMIN, Role.TEACHER, Role.ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.TEACHER),
   validateParams(timetableSlotIdParamSchema),
   validateBody(updateTimetableSlotSchema),
   checkIdempotency,
@@ -73,7 +73,7 @@ timetableRoutes.patch(
 timetableRoutes.delete(
   '/slots/:id',
   verifyToken,
-  requireRole(Role.SUPER_ADMIN, Role.TEACHER, Role.ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.TEACHER),
   validateParams(timetableSlotIdParamSchema),
   checkIdempotency,
   TimetableController.deleteSlot,
@@ -83,7 +83,7 @@ timetableRoutes.delete(
 timetableRoutes.post(
   '/generate/preview',
   verifyToken,
-  requireRole(Role.SUPER_ADMIN, Role.TEACHER, Role.ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.TEACHER),
   validateBody(generateSessionsSchema),
   TimetableController.previewGeneration,
 );
@@ -91,7 +91,7 @@ timetableRoutes.post(
 timetableRoutes.post(
   '/generate',
   verifyToken,
-  requireRole(Role.SUPER_ADMIN, Role.TEACHER, Role.ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.TEACHER),
   validateBody(generateSessionsSchema),
   checkIdempotency,
   TimetableController.generateSessions,

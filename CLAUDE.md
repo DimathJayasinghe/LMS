@@ -88,6 +88,8 @@ could view another teacher's exam content, recordings, submissions, and session 
 adding a new course-scoped read (not just a mutation), call `assertCourseAccess` too — reads are
 easy to forget since they don't "feel" as dangerous as a mutation, but they leak the same content.
 
+The front desk (`ADMIN`) reads the timetable but cannot create, edit, delete or generate slots or sessions; its one change is cancelling or restoring a session with a reason. A cancelled session (`ClassSession.cancelledAt`) takes no attendance and no live class, so filter it in any new query that counts, offers or joins sessions.
+
 Owner safeguards prohibit self role/status changes and removal of the last active owner; owner creation and password recovery are operator-only.
 
 Role enum: `SUPER_ADMIN, TEACHER, ADMIN, MARKER, STUDENT`. Several older `context/api_endpoints/*.md`

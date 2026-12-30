@@ -243,6 +243,7 @@ or payment" report is later work; the snapshot columns are what it will read.
 - 409 `CARD_REPORTED_LOST` (the code was retired because the card or phone was reported lost or the code was replaced; staff only, it names nobody: ask the student for ID)
 - 409 `LEGACY_CODE_NOT_ACCEPTED` (an older `LMS-<number>` card, refused once the owner sets `attendance.code.acceptLegacyFormat` to false)
 - 409 `SESSION_INSTITUTE_MISMATCH`
+- 409 `SESSION_CANCELLED` (chosen session is cancelled; automatic mode never picks one)
 - 409 `SCAN_WINDOW_CLOSED` (outside the scan window; `data` has the window and `canOverride`)
 - 409 `SESSION_CHOICE_REQUIRED` (auto mode, more than one open class; `data.candidates`)
 - 404 `NO_OPEN_SESSION_HERE` (auto mode, none open at this institute)
@@ -353,6 +354,7 @@ A `TEACHER` can only mark a live student enrolled in that course.
 - 400 validation error (including `status: "PARTIAL"`), `INVALID_ROLE_FOR_ATTENDANCE` (owner and front desk)
 - 403 `FORBIDDEN`, `FORBIDDEN_COURSE`, `TEACHER_MARKING_DISABLED`, `ATTENDANCE_WINDOW_CLOSED`, `ATTENDANCE_DECIDED_BY_HIGHER_ROLE`, `STUDENT_DEACTIVATED`
 - 404 `CLASS_SESSION_NOT_FOUND`, `USER_NOT_FOUND`, `STUDENT_NOT_IN_CLASS` (every bad target, for teachers)
+- 409 `SESSION_CANCELLED` (manual mark on a cancelled session; voiding what was recorded stays possible)
 - 409 `SESSION_NOT_OPEN_YET`
 
 ### POST `/:id/void`

@@ -329,3 +329,11 @@ describe('voidAttendance', () => {
     expect(m.getNow).toHaveBeenCalledWith('org-1');
   });
 });
+
+describe('markManualAttendance on a cancelled session', () => {
+  it.each([OWNER, DESK])('refuses $role and writes nothing', async (actor) => {
+    m.classSessionFind.mockResolvedValue({ ...session, cancelledAt: START });
+    await expect(markManualAttendance(input, actor, ctx)).rejects.toMatchObject({ code: 'SESSION_CANCELLED', statusCode: 409 });
+    expect(m.record).not.toHaveBeenCalled();
+  });
+});

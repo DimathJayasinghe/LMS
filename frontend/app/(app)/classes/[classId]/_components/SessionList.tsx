@@ -1,6 +1,8 @@
 import { Clock } from "lucide-react";
+import { SessionCancelButton } from "@/components/custom/SessionCancelButton";
 import { Badge } from "@/components/ui/badge";
 import { canGoLive, classModeLabel } from "@/lib/class-mode";
+import { hasEnded, type CancelAs } from "@/lib/sessions";
 import type { ClassSession } from "@/lib/types";
 import { LiveClassAction } from "./LiveClassAction";
 import { SessionEditDialog } from "./SessionEditDialog";
@@ -14,7 +16,17 @@ function formatSessionDate(iso: string): string {
 }
 
 /** Sessions of a class with what can be done on each. A removed one (only the owner is sent those) offers nothing. */
-export function SessionList({ classId, sessions, isStaff }: { classId: string; sessions: ClassSession[]; isStaff: boolean }) {
+export function SessionList({
+  classId,
+  sessions,
+  isStaff,
+  cancelAs,
+}: {
+  classId: string;
+  sessions: ClassSession[];
+  isStaff: boolean;
+  cancelAs?: CancelAs;
+}) {
   return (
     <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
       {sessions.map((session) => (
@@ -24,6 +36,8 @@ export function SessionList({ classId, sessions, isStaff }: { classId: string; s
               {session.title ?? "Class session"}
               {session.deletedAt ? (
                 <Badge variant="outline" className="border-destructive/40 text-destructive">Removed</Badge>
+              ) : session.cancelledAt ? (
+                <Badge variant="outline" className="border-destructive/40 text-destructive">Cancelled</Badge>
               ) : (
                 <Badge variant="outline" className="font-normal">{classModeLabel(session.classType)}</Badge>
               )}
@@ -32,11 +46,21 @@ export function SessionList({ classId, sessions, isStaff }: { classId: string; s
               <Clock className="size-3.5" aria-hidden />
               {formatSessionDate(session.date)} · {session.durationMinutes} min
             </p>
+            {session.cancelReason && <p className="mt-1 text-xs text-muted-foreground wrap-break-word">Reason: {session.cancelReason}</p>}
           </div>
           {!session.deletedAt && (
             <div className="flex flex-wrap items-center gap-2">
               {isStaff && <SessionEditDialog classId={classId} session={session} />}
-              {canGoLive(session.classType) && (
+              {(cancelAs === "owner" || (cancelAs === "staff" && !hasEnded(session))) && (
+                <SessionCancelButton
+                  classId={classId}
+                  sessionId={session.id}
+                  title={session.title ?? "Class session"}
+                  when={formatSessionDate(session.date)}
+                  cancelled={Boolean(session.cancelledAt)}
+                />
+              )}
+              {!session.cancelledAt && canGoLive(session.classType) && (
                 <LiveClassAction classId={classId} sessionId={session.id} scheduled={session.liveScheduled} isStaff={isStaff} />
               )}
             </div>

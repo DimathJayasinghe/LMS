@@ -382,6 +382,11 @@ No role other than `SUPER_ADMIN` reads guardian data beyond name and mobile.
 
 ## Task 13: Front-desk scheduling limits, home branch, and the branch recorded at the door
 
+> **Split in two pull requests (2026-12-30).** Part 1: scheduling limits and cancel/restore, including the
+> `class_session_cancelled` migration ([design](../specs/2026-12-30-front-desk-scheduling-and-cancellation-design.md)).
+> Part 2: `User.homeInstituteId`, the `user_home_institute` migration, and the branch recorded on attendance marks
+> (F-116, F-37 UI half). The teacher notice on cancellation waits for Wave 2 T15.
+
 **Closes:** F-105, F-116, F-37 (UI half). **Effort:** M. Security class (a role list narrowing and a branch check): defect class only.
 
 **Files:**

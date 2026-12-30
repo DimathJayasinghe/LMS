@@ -16,6 +16,10 @@ interface Props<T> {
   description: ReactNode;
   /** Verb and noun: "Remove module". */
   confirmLabel: string;
+  /** The way out. Name it when "Cancel" would read as the action itself. */
+  cancelLabel?: string;
+  /** While something the action needs has not been filled in. */
+  confirmDisabled?: boolean;
   /** Must reject when it fails, or the dialog closes and reports success. */
   onConfirm: () => Promise<T>;
   fallbackError: string;
@@ -28,7 +32,7 @@ interface Props<T> {
 
 /** Asks before something that cannot be taken back. A failure stays inside; success moves focus to the heading. */
 export function ConfirmDialog<T>({
-  trigger, title, description, confirmLabel, onConfirm, fallbackError, describeError, success, onDone, destructive = true,
+  trigger, title, description, confirmLabel, cancelLabel = "Cancel", confirmDisabled = false, onConfirm, fallbackError, describeError, success, onDone, destructive = true,
 }: Props<T>) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -86,9 +90,9 @@ export function ConfirmDialog<T>({
           {/* Stacked on phones with Cancel lowest, so the thumb rests on the safe choice. */}
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <AlertDialog.Cancel asChild>
-              <Button type="button" variant="outline" disabled={busy}>Cancel</Button>
+              <Button type="button" variant="outline" disabled={busy}>{cancelLabel}</Button>
             </AlertDialog.Cancel>
-            <Button type="button" variant={destructive ? "destructive" : "default"} disabled={busy} onClick={() => void confirm()}>
+            <Button type="button" variant={destructive ? "destructive" : "default"} disabled={busy || confirmDisabled} onClick={() => void confirm()}>
               {busy && <Loader2 className="animate-spin" aria-hidden />}
               {confirmLabel}
             </Button>

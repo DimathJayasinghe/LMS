@@ -2,6 +2,7 @@ import { AttendanceSource, Prisma, Role } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { assertCourseAccess } from '@/services/class.service';
 import { recordAttendance } from '@/services/attendance-writer.service';
+import { assertSessionNotCancelled } from '@/services/attendance-session.service';
 import { AppError } from '@/utils/app-error';
 import {
   buildReconciliationPreview,
@@ -42,12 +43,13 @@ const loadPreview = async (
 
   const session = await prisma.classSession.findUnique({
     where: { id: sessionId },
-    select: { id: true, courseId: true, zoomMeetingId: true, deletedAt: true, course: { select: { organizationId: true } } },
+    select: { id: true, courseId: true, zoomMeetingId: true, deletedAt: true, cancelledAt: true, course: { select: { organizationId: true } } },
   });
   if (!session || session.deletedAt) {
     throw new AppError('CLASS_SESSION_NOT_FOUND', 404, 'Class session not found or has been deleted.');
   }
   await assertCourseAccess(session.courseId, actor);
+  assertSessionNotCancelled(session);
   if (!session.zoomMeetingId) {
     throw new AppError('LIVE_CLASS_NOT_SCHEDULED', 409, 'This session has no Zoom meeting to reconcile.');
   }

@@ -8,7 +8,7 @@ import { Pager } from "@/components/custom/Pager";
 import { Button } from "@/components/ui/button";
 import { pageOf } from "@/lib/roster";
 import { requireUser } from "@/lib/session";
-import { splitSessions } from "@/lib/sessions";
+import { cancelRole, splitSessions } from "@/lib/sessions";
 import { SessionList } from "../_components/SessionList";
 import { loadCourse, loadSessions } from "../_lib/class-data";
 
@@ -70,7 +70,7 @@ export default async function ClassSessionsPage({
           {groups.map((group) => (
             <section key={group.title}>
               <h2 className={groupHeading}>{group.title}</h2>
-              <SessionList classId={classId} sessions={group.rows} isStaff={isStaff} />
+              <SessionList classId={classId} sessions={group.rows} isStaff={isStaff} cancelAs={cancelRole(user.role)} />
             </section>
           ))}
           {shown.length === 0 && (

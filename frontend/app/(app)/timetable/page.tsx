@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-server";
 import type { ApiList, Course, Institute, TimetableSlot, UpcomingTimetableSession } from "@/lib/types";
 import { TimetableManager } from "./_components/TimetableManager";
+import { SessionCancelButton } from "@/components/custom/SessionCancelButton";
+import { cancelRole, hasEnded } from "@/lib/sessions";
 import { LiveClassAction } from "../classes/[classId]/_components/LiveClassAction";
 import { canGoLive, classModeLabel } from "@/lib/class-mode";
 
@@ -44,22 +46,25 @@ export default async function TimetablePage() {
   const cookie = (await cookies()).toString();
 
   const now = new Date();
+  // A class that has started stays listed until it ends; ten hours is the longest one can be.
+  const from = new Date(now.getTime() - 600 * 60_000);
   const to = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
   const [slotList, classList, instituteList, upcomingList, me] = await Promise.all([
     guard401(api.get<ApiList<TimetableSlot>>("/timetable/slots", { cookie })),
     guard401(api.get<ApiList<Course>>("/classes", { cookie })),
     guard401(api.get<ApiList<Institute>>("/institutes", { cookie })),
-    guard401(api.get<ApiList<UpcomingTimetableSession>>(`/timetable/sessions?from=${encodeURIComponent(now.toISOString())}&to=${encodeURIComponent(to.toISOString())}`, { cookie })),
+    guard401(api.get<ApiList<UpcomingTimetableSession>>(`/timetable/sessions?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`, { cookie })),
     requireUser(cookie),
   ]);
   const slots = slotList.data;
   const courses = classList.data;
   const institutes = instituteList.data;
-  const upcoming = upcomingList.data;
+  const upcoming = upcomingList.data.filter((session) => !hasEnded(session, now.getTime()));
   const user = me;
 
   const courseName = new Map(courses.map((c) => [c.id, c.name]));
-  const canManage = ["SUPER_ADMIN", "TEACHER", "ADMIN"].includes(user.role);
+  const canManage = ["SUPER_ADMIN", "TEACHER"].includes(user.role);
+  const cancelAs = cancelRole(user.role);
 
   // Group slots by day, sorted by start time within each day.
   const byDay = new Map<number, TimetableSlot[]>();
@@ -137,22 +142,37 @@ export default async function TimetablePage() {
           <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">No sessions in the next 30 days.</p>
         ) : (
           <ul className="space-y-2">
-            {upcoming.map((session) => (
-              <li key={session.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
-                <div>
-                  <Link href={`/classes/${session.courseId}`} className="font-medium hover:underline">{session.title}</Link>
-                  <p className="text-xs text-muted-foreground">{new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Colombo" }).format(new Date(session.date))}</p>
-                </div>
-                {canGoLive(session.classType) && (
-                  <LiveClassAction
-                    classId={session.courseId}
-                    sessionId={session.id}
-                    scheduled={session.liveScheduled}
-                    isStaff={user.role === "SUPER_ADMIN" || user.role === "TEACHER"}
-                  />
-                )}
-              </li>
-            ))}
+            {upcoming.map((session) => {
+              const when = new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Colombo" }).format(new Date(session.date));
+              return (
+                <li key={session.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
+                  <div>
+                    <p className="flex flex-wrap items-center gap-2">
+                      <Link href={`/classes/${session.courseId}`} className="font-medium hover:underline">{session.title}</Link>
+                      {session.cancelledAt && <Badge variant="outline" className="border-destructive/40 text-destructive">Cancelled</Badge>}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {when}
+                      {!session.title.includes(session.course.name) && ` · ${session.course.name}`}
+                    </p>
+                    {session.cancelReason && <p className="mt-1 text-xs text-muted-foreground wrap-break-word">Reason: {session.cancelReason}</p>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {cancelAs && (
+                      <SessionCancelButton classId={session.courseId} sessionId={session.id} title={session.title} when={when} cancelled={Boolean(session.cancelledAt)} />
+                    )}
+                    {!session.cancelledAt && canGoLive(session.classType) && (
+                      <LiveClassAction
+                        classId={session.courseId}
+                        sessionId={session.id}
+                        scheduled={session.liveScheduled}
+                        isStaff={user.role === "SUPER_ADMIN" || user.role === "TEACHER"}
+                      />
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

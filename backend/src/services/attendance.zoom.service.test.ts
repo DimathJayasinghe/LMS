@@ -47,3 +47,8 @@ describe('handleZoomWebhook', () => {
     expect(m.userFind).toHaveBeenCalledWith(expect.objectContaining({ where: { email: 'kasun@example.test', deletedAt: null, role: Role.STUDENT } }));
   });
 });
+
+it('looks up only a session that is neither deleted nor cancelled for a join', async () => {
+  await handleZoomWebhook('987', 'kasun@example.test', JOIN);
+  expect(m.sessionFind).toHaveBeenCalledWith(expect.objectContaining({ where: { zoomMeetingId: '987', deletedAt: null, cancelledAt: null } }));
+});

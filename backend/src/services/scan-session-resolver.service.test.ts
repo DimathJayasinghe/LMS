@@ -79,3 +79,11 @@ describe('resolveOpenSessionForStudent', () => {
     await expect(resolveOpenSessionForStudent(input)).resolves.toMatchObject({ organizationId: 'org-1' });
   });
 });
+
+describe('a cancelled session', () => {
+  it('is never offered or chosen by the automatic scan', async () => {
+    findMany.mockResolvedValue([row()]);
+    await resolveOpenSessionForStudent(input);
+    expect(findMany.mock.calls[0]![0].where).toMatchObject({ deletedAt: null, cancelledAt: null });
+  });
+});

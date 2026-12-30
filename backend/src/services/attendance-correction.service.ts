@@ -6,7 +6,7 @@ import { assertCourseAccess } from '@/services/class.service';
 import { createSettingsReader } from '@/services/settings.service';
 import { evaluateScan } from '@/services/scan-context.service';
 import { readScanPolicy } from '@/services/scan-window.service';
-import { ensureClassSessionExists } from '@/services/attendance-session.service';
+import { assertSessionNotCancelled, ensureClassSessionExists } from '@/services/attendance-session.service';
 import { attendanceWithRelationsSelect, type AttendanceRecord } from '@/services/attendance.service';
 import { lastDeciderRole, recordAttendance, voidAttendanceRow, type ExistingDecision } from '@/services/attendance-writer.service';
 import { checkLateExcuse, checkMark, checkVoid, mayOverrideDecision, type CorrectionPolicy, type PolicyRefusal } from '@/utils/attendance-correction-policy';
@@ -65,6 +65,7 @@ export const markManualAttendance = async (input: ManualAttendanceInput, actor: 
   assertStaff(actor);
   const session = await ensureClassSessionExists(input.classSessionId);
   if (actor.role === Role.TEACHER) await assertCourseAccess(session.courseId, actor);
+  assertSessionNotCancelled(session);
   const policy = await readPolicy(session.organizationId);
   assertTeacherMayWrite(actor, policy.teacherMayMark);
 

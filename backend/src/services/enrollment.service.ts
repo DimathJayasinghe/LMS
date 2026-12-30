@@ -177,6 +177,7 @@ export const listMyLearningCourses = async (userId: string) => {
 			select: {
 				courseId: true,
 				date: true,
+				cancelledAt: true,
 				videoRecordings: {
 					where: { status: 'READY' },
 					select: { createdAt: true },
@@ -193,6 +194,7 @@ export const listMyLearningCourses = async (userId: string) => {
 		const courseSessions = sessions.filter((session) => session.courseId === enrollment.courseId);
 		const recordings = courseSessions.flatMap((session) => session.videoRecordings);
 		const upcoming = courseSessions
+			.filter((session) => !session.cancelledAt)
 			.map((session) => session.date)
 			.filter((date) => date >= now)
 			.sort((a, b) => a.getTime() - b.getTime());

@@ -13,6 +13,7 @@ import {
   createClassSessionSchema,
   listClassSessionsQuerySchema,
   updateClassSessionSchema,
+  sessionReasonSchema,
 } from '@/schemas/class-session.schema';
 
 export const classSessionRoutes = Router({ mergeParams: true });
@@ -20,7 +21,7 @@ export const classSessionRoutes = Router({ mergeParams: true });
 classSessionRoutes.post(
   '/',
   verifyToken,
-  requireRole(Role.SUPER_ADMIN, Role.TEACHER, Role.ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.TEACHER),
   validateParams(classIdParamSchema),
   validateBody(createClassSessionSchema),
   checkIdempotency,
@@ -45,7 +46,7 @@ classSessionRoutes.get(
 classSessionRoutes.patch(
   '/:sessionId',
   verifyToken,
-  requireRole(Role.SUPER_ADMIN, Role.TEACHER, Role.ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.TEACHER),
   validateParams(classSessionParamsSchema),
   validateBody(updateClassSessionSchema),
   checkIdempotency,
@@ -55,10 +56,31 @@ classSessionRoutes.patch(
 classSessionRoutes.delete(
   '/:sessionId',
   verifyToken,
-  requireRole(Role.SUPER_ADMIN, Role.TEACHER, Role.ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.TEACHER),
   validateParams(classSessionParamsSchema),
   checkIdempotency,
   ClassSessionController.deleteClassSession,
+);
+
+// The front desk may not edit the schedule; cancelling or restoring one session, with a reason, is its one change.
+classSessionRoutes.post(
+  '/:sessionId/cancel',
+  verifyToken,
+  requireRole(Role.SUPER_ADMIN, Role.TEACHER, Role.ADMIN),
+  validateParams(classSessionParamsSchema),
+  validateBody(sessionReasonSchema),
+  checkIdempotency,
+  ClassSessionController.cancelClassSession,
+);
+
+classSessionRoutes.post(
+  '/:sessionId/restore',
+  verifyToken,
+  requireRole(Role.SUPER_ADMIN, Role.TEACHER, Role.ADMIN),
+  validateParams(classSessionParamsSchema),
+  validateBody(sessionReasonSchema),
+  checkIdempotency,
+  ClassSessionController.restoreClassSession,
 );
 
 // ─── Live Classes (Zoom Meeting SDK) ────────────────────────

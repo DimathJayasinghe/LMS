@@ -150,11 +150,13 @@ Enum: `SUPER_ADMIN`, `TEACHER`, `ADMIN`, `MARKER`, `STUDENT`.
 | POST | `/:classId/assets/confirm` | Owning TEACHER, SUPER_ADMIN | Decode, verify, and attach uploaded artwork. |
 | PATCH | `/:classId/assets/:kind/alt` | Owning TEACHER, SUPER_ADMIN | Edit accessible description without re-uploading. |
 | DELETE | `/:classId/assets/:kind` | Owning TEACHER, SUPER_ADMIN | Remove `banner` or `backdrop` and tracked object. |
-| POST | `/:classId/sessions` | ADMIN, STAFF | Create a class session. |
+| POST | `/:classId/sessions` | SUPER_ADMIN, owning TEACHER | Create a class session. |
 | GET | `/:classId/sessions` | Any authenticated | List class sessions. |
 | GET | `/:classId/sessions/:sessionId` | Any authenticated | Get class session detail. |
-| PATCH | `/:classId/sessions/:sessionId` | ADMIN, STAFF | Update class session. |
-| DELETE | `/:classId/sessions/:sessionId` | ADMIN, STAFF | Soft delete class session. |
+| PATCH | `/:classId/sessions/:sessionId` | SUPER_ADMIN, owning TEACHER | Update class session. |
+| DELETE | `/:classId/sessions/:sessionId` | SUPER_ADMIN, owning TEACHER | Soft delete class session. |
+| POST | `/:classId/sessions/:sessionId/cancel` | SUPER_ADMIN, ADMIN (front desk), owning TEACHER | Cancel one session, with a reason. |
+| POST | `/:classId/sessions/:sessionId/restore` | SUPER_ADMIN, ADMIN (front desk), owning TEACHER | Restore a cancelled session, with a reason. |
 
 ## Endpoint Details
 
@@ -551,6 +553,24 @@ Attendance correction windows count from the date, so once a session has started
 - 404 `CLASS_SESSION_NOT_FOUND` (service error shape)
 - 409 `SESSION_HAS_LIVE_CLASS` when changing an existing live class to hall only (also when a live class was scheduled at the same moment; the change commits only while no meeting exists)
 - 409 `SESSION_DATE_TAKEN` when the lesson's timetable slot already has a session on the new date
+
+### POST `/:classId/sessions/:sessionId/cancel` and `/restore`
+
+Body `{ "reason": "..." }` (1 to 300 characters). `Idempotency-Key` header. The response is the session with
+`cancelledAt` and `cancelReason` (both `null` after a restore). Each change is written to the audit log
+(`SESSION_CANCELLED`, `SESSION_RESTORED`). Cancelling a cancelled session, or restoring one that is not cancelled,
+returns it unchanged and logs nothing.
+
+A cancelled session stays in every schedule, marked. It takes no scan, manual mark or live class, is left out of the
+public timetable, is not counted as held in roster attendance, and is not created again by generation. Attendance
+recorded before the cancellation is kept. Session responses carry `cancelledAt`; `cancelReason` is `null` for students.
+
+**Errors**
+
+- 400 validation error (reason missing or too long)
+- 403 `FORBIDDEN_ROLE`, `FORBIDDEN_COURSE` (another teacher's class)
+- 404 `CLASS_SESSION_NOT_FOUND` (unknown, deleted, or not of this class)
+- 409 `SESSION_ENDED` (the class has ended; only the owner can cancel or restore it)
 
 ### DELETE `/:classId/sessions/:sessionId`
 

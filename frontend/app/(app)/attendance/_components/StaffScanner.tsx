@@ -106,7 +106,7 @@ export function StaffScanner({ classes, institutes }: Props) {
       .get<ApiList<ClassSession>>(`/classes/${classId}/sessions`)
       .then((r) => {
         if (!active) return;
-        const sorted = [...r.data].sort((a, b) => +new Date(b.date) - +new Date(a.date));
+        const sorted = r.data.filter((s) => !s.cancelledAt).sort((a, b) => +new Date(b.date) - +new Date(a.date));
         setSessions(sorted);
       })
       .catch(() => active && setSessions([]));

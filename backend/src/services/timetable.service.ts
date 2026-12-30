@@ -257,11 +257,15 @@ export const listUpcomingSessions = async (query: ListUpcomingSessionsQuery, act
       classType: true,
       courseId: true,
       zoomMeetingId: true,
+      cancelledAt: true,
+      cancelReason: true,
       course: { select: { name: true, year: true } },
     },
-    orderBy: { date: 'asc' },
-  }).then((sessions) => sessions.map(({ zoomMeetingId, ...session }) => ({
+    orderBy: [{ date: 'asc' }, { id: 'asc' }],
+  }).then((sessions) => sessions.map(({ zoomMeetingId, cancelReason, ...session }) => ({
     ...session,
+    // Why a class was cancelled is written by staff for staff.
+    cancelReason: actor.role === Role.STUDENT ? null : cancelReason,
     liveScheduled: Boolean(zoomMeetingId),
   })));
 };
@@ -280,6 +284,7 @@ export const listPublicUpcoming = async (query: PublicUpcomingQuery) => {
     where: {
       date: { gte: now, lte: to },
       deletedAt: null,
+      cancelledAt: null,
       course: { isActive: true },
     },
     select: {

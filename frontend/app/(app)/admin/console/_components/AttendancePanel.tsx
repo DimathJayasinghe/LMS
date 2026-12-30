@@ -14,7 +14,11 @@ function SessionLine({ session }: { session: ConsoleAttendanceSession }) {
         {session.title}
         <span className="text-muted-foreground"> · {session.courseName}{where ? ` · ${where}` : ""}</span>
       </span>
-      <span className="tabular-nums text-foreground">{session.scanned}<span className="text-xs text-muted-foreground"> of {session.enrolled} scanned</span></span>
+      {session.cancelled ? (
+        <span className="text-xs font-medium text-destructive">Cancelled</span>
+      ) : (
+        <span className="tabular-nums text-foreground">{session.scanned}<span className="text-xs text-muted-foreground"> of {session.enrolled} scanned</span></span>
+      )}
     </li>
   );
 }
@@ -23,7 +27,8 @@ export async function AttendancePanel({ cookie }: { cookie: string }) {
   const result = await loadPanel<ConsoleAttendance>("/console/attendance-today", cookie);
   if (!result.ok) return <PanelShell title="Attendance today" failed />;
   const { date, sessions, flagged } = result.data;
-  const scanned = sessions.reduce((sum, session) => sum + session.scanned, 0);
+  const on = sessions.filter((session) => !session.cancelled);
+  const scanned = on.reduce((sum, session) => sum + session.scanned, 0);
   const warnings = [
     { label: "without an enrollment", count: flagged.withoutEnrollment },
     { label: "enrolled online only", count: flagged.onlineOnly },
@@ -34,7 +39,7 @@ export async function AttendancePanel({ cookie }: { cookie: string }) {
     <PanelShell title="Attendance today" href="/attendance" linkLabel="Open attendance">
       <p className="mb-3 text-xs text-muted-foreground">{date}</p>
       <StatRow>
-        <Stat label="Classes today" value={String(sessions.length)} />
+        <Stat label="Classes today" value={String(on.length)} />
         <Stat label="Scanned in" value={String(scanned)} />
       </StatRow>
       {sessions.length === 0 ? (
