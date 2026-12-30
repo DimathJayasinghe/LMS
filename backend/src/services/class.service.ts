@@ -383,7 +383,7 @@ const studentsStillEnrolled = async (tx: Prisma.TransactionClient, courseId: str
 	const count = await tx.enrollment.count({ where: { courseId, isActive: true, user: { deletedAt: null } } });
 	if (count === 0) return null;
 	const students = count === 1 ? '1 enrolled student' : `${count} enrolled students`;
-	return new AppError('COURSE_HAS_ACTIVE_ENROLLMENTS', 409, `This class still has ${students}. Remove them on the student list first (owner or front desk).`);
+	return new AppError('COURSE_HAS_ACTIVE_ENROLLMENTS', 409, `This class still has ${students}. Remove them on the student list first.`);
 };
 
 const assertCourseAssetManager = async (

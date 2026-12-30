@@ -87,7 +87,7 @@ describe("CourseForm archiving", () => {
 
   it("says what turning a class off does", () => {
     edit();
-    expect(screen.getByRole("checkbox", { name: /class is active/i })).toHaveAccessibleDescription(/students no longer see it.*removed from the student list.*owner or front desk/i);
+    expect(screen.getByRole("checkbox", { name: /class is active/i })).toHaveAccessibleDescription(/students no longer see it.*removed from the student list/i);
   });
 
   it("offers to take an archive back", async () => {

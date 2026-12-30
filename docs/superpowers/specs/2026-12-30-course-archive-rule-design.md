@@ -12,7 +12,7 @@ with enrollments and payments untouched so that un-archiving shows everything ag
 
 1. **Archiving** (`isActive` true to false) by the owner or the owning teacher is refused while the course has an active
    enrollment: `409 COURSE_HAS_ACTIVE_ENROLLMENTS` with the count (deactivated students are not counted). There is no
-   "ended" batch until Wave 2 T16, so today the way through is for the owner or front desk to remove the students from the
+   "ended" batch until Wave 2 T16, so today the way through is for the class teacher, owner or front desk to remove the students from the
    class's student list. Guards fire on a change only: editing an already archived course
    never answers 409.
 2. **Un-archiving** is allowed to the owner and the owning teacher.
@@ -50,7 +50,7 @@ with enrollments and payments untouched so that un-archiving shows everything ag
 
 - Class list: archived courses carry an "Archived" badge; owner and teacher get a "Show archived" switch.
 - Class edit: the "Active" checkbox keeps its place and says what turning it off does; a refusal shows the server's count.
-- Student list: the owner and front desk get a "Remove" action per student, with a confirmation. A refused archive links
+- Student list: the class teacher, owner and front desk get a "Remove" action per student, with a confirmation. A refused archive links
   to the list ("Open student list").
 - After a teacher or owner archives, a notice offers Undo. The shared `notify()` gains an optional action for this.
 - Subjects and institutes: a refused deactivation shows the server's message with its counts.

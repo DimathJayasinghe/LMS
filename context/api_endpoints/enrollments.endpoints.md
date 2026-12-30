@@ -24,7 +24,7 @@ All endpoints require the `access_token` cookie.
 - **Learning summary/seen marker** (`GET /learning`, `POST /learning/:courseId/seen`) — `STUDENT`.
 - **List all** (`GET /`) — `SUPER_ADMIN`, `ADMIN` (oversight; paginated).
 - **Get one** (`GET /:id`) — the owning `STUDENT`, or `ADMIN`/`SUPER_ADMIN`.
-- **Cancel** (`DELETE /:id`) — the owning `STUDENT`, or `ADMIN`/`SUPER_ADMIN`.
+- **Cancel** (`DELETE /:id`) — the owning `STUDENT`, the `TEACHER` of the class, or `ADMIN`/`SUPER_ADMIN`.
 
 ## Data Shape
 
@@ -73,7 +73,7 @@ All endpoints require the `access_token` cookie.
 | POST | `/learning/:courseId/seen` | STUDENT | Advance the caller's course-content seen marker. |
 | GET | `/` | ADMIN, SUPER_ADMIN | List all enrollments (paginated). |
 | GET | `/:id` | Owner, ADMIN, SUPER_ADMIN | Get one enrollment. |
-| DELETE | `/:id` | Owner, ADMIN, SUPER_ADMIN | Soft-cancel (set `isActive: false`). |
+| DELETE | `/:id` | Owner, class TEACHER, ADMIN, SUPER_ADMIN | Soft-cancel (set `isActive: false`). |
 
 ## Endpoint Details
 
@@ -184,7 +184,7 @@ Get one enrollment. A `STUDENT` may only fetch their own (others return `404`), 
 Soft-cancel: sets `isActive: false`. Content access and new payments stop; the
 row and its payment history are retained (payments are `onDelete: Restrict`).
 A `STUDENT` may only cancel their own.
-The owner and the front desk do it from the class's student list ("Remove"), which is also how a class is emptied before
+The class teacher, the owner and the front desk do it from the class's student list ("Remove"), which is also how a class is emptied before
 it can be archived. Audited as `ENROLLMENT_CANCELLED`.
 
 **Success (200)**
@@ -197,7 +197,8 @@ it can be archived. Audited as `ENROLLMENT_CANCELLED`.
 }
 ```
 
-**Errors**: 404 `ENROLLMENT_NOT_FOUND`.
+**Errors**: 404 `ENROLLMENT_NOT_FOUND` (also another student's enrollment); 403 `FORBIDDEN_COURSE` for a teacher of a
+different class.
 
 ## Related
 

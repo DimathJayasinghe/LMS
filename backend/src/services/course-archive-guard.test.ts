@@ -66,7 +66,7 @@ describe('archiving a course', () => {
 
   it('is refused while students are enrolled, naming how many', async () => {
     db.answers.set('enrollment.count', 2);
-    await expect(archive()).rejects.toMatchObject({ code: 'COURSE_HAS_ACTIVE_ENROLLMENTS', statusCode: 409, message: expect.stringMatching(/2 enrolled students.*student list.*owner or front desk/) });
+    await expect(archive()).rejects.toMatchObject({ code: 'COURSE_HAS_ACTIVE_ENROLLMENTS', statusCode: 409, message: expect.stringMatching(/2 enrolled students.*student list/) });
     expect(written()).toEqual([]);
     expect(db.wheres.get('enrollment.count')).toEqual({ courseId: 'c1', isActive: true, user: { deletedAt: null } });
   });
