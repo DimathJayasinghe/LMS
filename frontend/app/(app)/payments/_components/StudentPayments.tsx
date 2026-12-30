@@ -149,7 +149,7 @@ export function StudentPayments({ enrollments, payments, currentMonth }: Props) 
             {payments.length === 0 ? "No payments yet." : "No payments match this filter."}
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-border">
+          <div className="relative overflow-x-auto rounded-2xl border border-border">
             <table className="w-full min-w-[36rem] text-sm">
               <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>

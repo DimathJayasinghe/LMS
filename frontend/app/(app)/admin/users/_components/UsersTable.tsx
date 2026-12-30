@@ -23,7 +23,7 @@ export function UsersTable({ users, viewerId, viewerRole }: Props) {
 
   return (
     <div className="@container">
-      <div className="overflow-hidden rounded-2xl border border-border @4xl:overflow-x-auto">
+      <div className="relative overflow-hidden rounded-2xl border border-border @4xl:overflow-x-auto">
         <table role="table" className="block w-full text-sm @4xl:table">
           <thead role="rowgroup" className="hidden bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground @4xl:table-header-group">
             <tr role="row">

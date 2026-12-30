@@ -19,7 +19,7 @@ const cell = "@3xl:table-cell @3xl:px-4 @3xl:py-3 @3xl:align-middle";
 export function PaymentsTable({ payments, canOverride, onOpen }: Props) {
   return (
     <div className="@container">
-      <div className="overflow-hidden rounded-2xl border border-border @3xl:overflow-x-auto">
+      <div className="relative overflow-hidden rounded-2xl border border-border @3xl:overflow-x-auto">
         <table role="table" className="block w-full text-sm @3xl:table">
           <thead role="rowgroup" className="hidden bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground @3xl:table-header-group">
             <tr role="row">

@@ -20,7 +20,7 @@ export const methodRows = (rows: FinancialReport["byMethod"]): EarningsRow[] =>
 /** Name, number of payments and money collected. `caption` names the table for screen readers. */
 export function EarningsTable({ caption, heading, rows, empty }: { caption: string; heading: string; rows: EarningsRow[]; empty: string }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>

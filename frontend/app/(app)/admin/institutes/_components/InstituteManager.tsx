@@ -246,7 +246,7 @@ export function InstituteManager({ institutes, search }: Props) {
             : `No ${statusFilter} institutes.`}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border">
+        <div className="relative overflow-x-auto rounded-2xl border border-border">
           <table className="w-full min-w-[44rem] text-sm">
             <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>

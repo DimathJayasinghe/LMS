@@ -75,7 +75,7 @@ export function CashTally({ rows, from, to, tallyEnabled, viewerId, isOwner, ins
             {formatCurrency(summary.amount)} from {summary.payments} payment{summary.payments === 1 ? "" : "s"}
             {tallyEnabled && summary.needCount > 0 && <> · <span className="text-foreground">{summary.needCount} day{summary.needCount === 1 ? "" : "s"} need{summary.needCount === 1 ? "s" : ""} a count</span></>}
           </p>
-          <div className="overflow-x-auto rounded-2xl border border-border">
+          <div className="relative overflow-x-auto rounded-2xl border border-border">
             <table className="w-full min-w-[56rem] text-sm">
               <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
