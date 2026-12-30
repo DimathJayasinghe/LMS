@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { api, ApiError } from "@/lib/api";
 import type { Institute } from "@/lib/types";
+import { notify } from "@/lib/notices";
 
 interface Props {
   institutes: Institute[];
@@ -70,13 +71,14 @@ export function InstituteManager({ institutes, search }: Props) {
     setError(null);
   };
 
-  const mutate = async (scope: string, fn: () => Promise<unknown>): Promise<void> => {
+  const mutate = async (scope: string, fn: () => Promise<unknown>, success?: string): Promise<void> => {
     setBusy(true);
     setError(null);
     try {
       await fn();
       setCreating(false);
       setEditingId(null);
+      if (success) notify(success);
       router.refresh();
     } catch (e) {
       setError({ scope, msg: e instanceof ApiError ? e.message : "Something went wrong, try again." });
@@ -244,7 +246,7 @@ export function InstituteManager({ institutes, search }: Props) {
             : `No ${statusFilter} institutes.`}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border">
+        <div className="relative overflow-x-auto rounded-2xl border border-border">
           <table className="w-full min-w-[44rem] text-sm">
             <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
@@ -362,6 +364,7 @@ export function InstituteManager({ institutes, search }: Props) {
                               onClick={() =>
                                 mutate(i.id, () =>
                                   api.patch(`/institutes/${i.id}`, { isActive: !i.isActive }),
+                                  `${i.name} ${i.isActive ? "deactivated" : "activated"}.`,
                                 )
                               }
                             >

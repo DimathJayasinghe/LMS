@@ -36,6 +36,11 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
 });
 
+async function sendExam(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /submit exam/i }));
+  await user.click(screen.getByRole("button", { name: "Submit answers" }));
+}
+
 describe("ExamSit, first attempt", () => {
   it("shows no resume notice", () => {
     render(<ExamSit userId="u1" exam={exam()} />);
@@ -47,7 +52,7 @@ describe("ExamSit, first attempt", () => {
     const user = userEvent.setup();
     render(<ExamSit userId="u1" exam={exam()} />);
     await choosePdf(user);
-    await user.click(screen.getByRole("button", { name: /submit exam/i }));
+    await sendExam(user);
     expect(m.post).toHaveBeenCalledWith("/submissions", {
       examId: "e1", fileName: "My_answers.pdf", contentType: "application/pdf", fileSizeBytes: 8,
     });
@@ -61,11 +66,12 @@ describe("ExamSit, first attempt", () => {
     const user = userEvent.setup();
     render(<ExamSit userId="u1" exam={exam()} />);
     await choosePdf(user);
-    await user.click(screen.getByRole("button", { name: /submit exam/i }));
+    await sendExam(user);
     expect(await screen.findByRole("alert")).toHaveTextContent("Upload failed");
     expect(m.refresh).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: /submit exam/i }));
+    // The dialog stays open with the reason, so the retry is one press.
+    await user.click(screen.getByRole("button", { name: "Submit answers" }));
     expect(m.post).toHaveBeenCalledTimes(2);
     expect(m.patch).toHaveBeenCalledTimes(1);
     expect(m.refresh).toHaveBeenCalledTimes(1);
@@ -84,7 +90,7 @@ describe("ExamSit, resuming an unfinished upload", () => {
     const user = userEvent.setup();
     render(<ExamSit userId="u1" exam={exam()} resume={unfinished()} />);
     await choosePdf(user);
-    await user.click(screen.getByRole("button", { name: /submit exam/i }));
+    await sendExam(user);
     expect(m.post).toHaveBeenCalledWith("/submissions", expect.not.objectContaining({ audienceId: expect.anything() }));
     expect(m.patch).toHaveBeenCalledWith("/submissions/s1/complete", { key: "answers/e1/u/a.pdf" });
   });
@@ -95,7 +101,7 @@ describe("ExamSit, resuming an unfinished upload", () => {
     render(<ExamSit userId="u1" exam={exam()} resume={unfinished()} />);
     await user.click(screen.getByRole("tab", { name: "Type answers" }));
     await user.type(screen.getByLabelText("Answer 1"), "Because of the lever");
-    await user.click(screen.getByRole("button", { name: /submit exam/i }));
+    await sendExam(user);
     expect(m.post).toHaveBeenCalledWith("/submissions", { examId: "e1", writtenAnswers: { "part-1": "Because of the lever" } });
     expect(m.patch).not.toHaveBeenCalled();
   });

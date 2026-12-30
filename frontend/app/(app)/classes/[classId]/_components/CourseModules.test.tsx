@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Notices } from "@/components/custom/Notices";
+import { ApiError } from "@/lib/api";
+import { dismissNotice } from "@/lib/notices";
 import { CourseModules } from "./CourseModules";
 import type { CourseMaterial, CourseModule } from "@/lib/types";
 
@@ -91,5 +94,60 @@ describe("CourseModules", () => {
     ));
     expect(click).toHaveBeenCalled();
     click.mockRestore();
+  });
+});
+
+describe("CourseModules removal", () => {
+  const withFile = { ...courseModule, materials: [material] };
+  const page = () => render(
+    <main>
+      <h1>Physics</h1>
+      <CourseModules classId={classId} initialModules={[withFile]} canManage />
+      <Notices />
+    </main>,
+  );
+  const cases = [
+    { what: "module", opener: "Remove module Mechanics", question: "Remove module Mechanics?",
+      says: "The module and its 1 file are deleted and cannot be brought back.", confirm: "Remove module",
+      path: `/classes/${classId}/modules/${courseModule.id}`, gone: "Mechanics", success: "Module removed." },
+    { what: "material", opener: "Remove Lesson notes", question: "Remove Lesson notes?",
+      says: "lesson-notes.pdf is deleted and cannot be brought back.", confirm: "Remove material",
+      path: `/classes/${classId}/modules/${courseModule.id}/materials/${material.id}`, gone: "Lesson notes", success: "Material removed." },
+  ];
+  const open = async (opener: string) => userEvent.click(screen.getByRole("button", { name: opener }));
+  const press = async (name: string) => userEvent.click(screen.getByRole("button", { name }));
+
+  afterEach(() => act(() => dismissNotice()));
+
+  it.each(cases)("asks before removing a $what and sends nothing on Cancel", async ({ opener, question, says }) => {
+    page();
+    await open(opener);
+    expect(screen.getByRole("alertdialog", { name: question })).toHaveAccessibleDescription(says);
+    await press("Cancel");
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it.each(cases)("removes the $what after confirming and says so", async ({ opener, confirm, path, gone, success }) => {
+    del.mockResolvedValueOnce({});
+    page();
+    await open(opener);
+    await press(confirm);
+
+    expect(del).toHaveBeenCalledWith(path, { headers: { "Idempotency-Key": expect.any(String) } });
+    expect(screen.queryByText(gone)).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(success);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Physics" })).toHaveFocus());
+  });
+
+  it.each(cases)("keeps the $what and says why when removing fails", async ({ opener, confirm, gone }) => {
+    del.mockRejectedValueOnce(new ApiError(500, "Could not delete the files.", "STORAGE_FAILED"));
+    page();
+    await open(opener);
+    await press(confirm);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not delete the files.");
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByRole("status", { hidden: true })).toBeEmptyDOMElement();
+    expect(screen.getAllByText(gone, { exact: true }).length).toBeGreaterThan(0);
   });
 });

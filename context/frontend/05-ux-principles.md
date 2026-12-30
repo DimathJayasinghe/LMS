@@ -40,7 +40,9 @@ Unprefixed classes are the mobile design; prefixed utilities are progressive enh
 - Dashboard shell: sidebar collapses to a hamburger/**drawer** under `lg` (the drawer **slides** in/out —
   `transition-transform`, `motion-reduce:transition-none` — never pops). Consider a bottom nav on mobile.
 - Use fluid layout (flex/grid, `max-w-*`, `gap-*`), relative units, and `object-cover` images. **No horizontal
-  page scroll** at any width — wide tables scroll inside their own `overflow-x-auto` container.
+  page scroll** at any width — wide tables scroll inside their own `overflow-x-auto` container. Give that
+  container `relative` too: an `sr-only` label is absolutely positioned, so without it the label escapes the
+  scroll box and widens the whole page on phones.
 - Tap targets ≥ 44×44px on touch. Don't rely on hover for essential info on mobile.
   `app/globals.css` enforces the height for every button, select and text input under `pointer: coarse`, so do not
   add per-screen padding for it. Links styled as buttons still need their own height.
@@ -124,6 +126,14 @@ For any data-driven view, implement all four — not just the happy path:
     tokens + `<Link>` when you next touch each file.
 - One primary action per view; one `RainbowButton` per view at most (Doc 01 §5).
 - Same status → same badge everywhere (Doc 01 §7). Same spacing rhythm and radii across similar components.
+- **Ask first only when it cannot be taken back** from the same screen (deleted files, reconciled cash, a
+  submitted exam, a sent message, access that stops). Use `ConfirmDialog` (`components/custom/ConfirmDialog.tsx`):
+  a question naming the thing, what happens, a verb-and-noun button. Its `onConfirm` must reject on failure, so
+  never pass it a function that catches its own error. When the reverse control is on the same screen, do not ask.
+  Dialogs that collect a reason or password keep their own form.
+- **Success:** `notify()` (`lib/notices.ts`) when the row, button or dialog leaves the screen. Keep the message
+  inline when the form stays, and for results that are read or copied. A row that a refresh can remove uses
+  `useHeadingWhenRemoved` (`lib/focus.ts`) so focus is not dropped on the page.
 
 ## 8. Content & locale
 

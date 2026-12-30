@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { InstituteManager } from "./InstituteManager";
 import { ApiError } from "@/lib/api";
+import { Notices } from "@/components/custom/Notices";
 import type { Institute } from "@/lib/types";
 
 const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
@@ -116,13 +117,14 @@ describe("InstituteManager — edit / deactivate / mutual exclusivity", () => {
 
   it("deactivate PATCHes isActive:false for that row", async () => {
     const user = userEvent.setup();
-    render(<InstituteManager institutes={institutes} search="" />);
+    render(<><InstituteManager institutes={institutes} search="" /><Notices /></>);
 
     const row = screen.getByText("Kandy Center").closest("tr")!;
     await user.click(within(row).getByRole("button", { name: "Deactivate" }));
 
     expect(patch).toHaveBeenCalledWith("/institutes/1", { isActive: false });
     expect(refresh).toHaveBeenCalled();
+    expect(await screen.findByText("Kandy Center deactivated.")).toBeInTheDocument();
   });
 });
 

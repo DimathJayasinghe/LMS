@@ -25,6 +25,10 @@ const serverAhead = (ms: number) => m.get.mockResolvedValue({ data: { timestamp:
 const advance = (seconds: number) => act(async () => { await vi.advanceTimersByTimeAsync(seconds * 1000); });
 const type = (text: string, label = "Answer 1") => fireEvent.change(screen.getByLabelText(label), { target: { value: text } });
 const submitButton = () => screen.getByRole("button", { name: /submit exam/i });
+const sendExam = () => {
+  fireEvent.click(submitButton());
+  fireEvent.click(screen.getByRole("button", { name: "Submit answers" }));
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -110,7 +114,7 @@ describe("typed answers are kept on the device", () => {
     render(<ExamSit userId="u1" exam={exam()} />);
     await advance(0);
     type("Final");
-    fireEvent.click(submitButton());
+    sendExam();
     await advance(0);
     expect(localStorage.getItem(WRITTEN)).toBeNull();
     expect(localStorage.getItem(MCQ)).toBeNull();
@@ -186,7 +190,7 @@ describe("a second tab on the same exam", () => {
     render(<ExamSit userId="u1" exam={exam()} />);
     await advance(0);
     type("By hand");
-    fireEvent.click(submitButton());
+    sendExam();
     await advance(0);
     expect(screen.getByRole("alert")).toHaveTextContent("already submitted");
     expect(screen.queryByText("Submitted automatically")).not.toBeInTheDocument();
@@ -217,7 +221,7 @@ describe("leaving the page with unsent work", () => {
     render(<ExamSit userId="u1" exam={exam()} />);
     await advance(0);
     type("Sent");
-    fireEvent.click(submitButton());
+    sendExam();
     await advance(0);
     expect(leave()).toBe(false);
   });
@@ -310,13 +314,35 @@ describe("submitting before time is up", () => {
     expect(m.patch).toHaveBeenCalledWith("/submissions/s1/complete", { key: "k" });
   });
 
+  it("asks before sending and says how many questions have no answer", async () => {
+    const mcqPayload = { questions: ["1", "2", "3"].map((id) => ({ id, text: `Q${id}`, options: [{ id: `o${id}`, text: id }] })) };
+    render(<ExamSit userId="u1" exam={exam({ type: "MCQ", mcqPayload: mcqPayload as ExamDetail["mcqPayload"] })} />);
+    await advance(0);
+    fireEvent.click(screen.getByRole("checkbox", { name: "1" }));
+    fireEvent.click(submitButton());
+    expect(screen.getByRole("alertdialog", { name: "Submit your exam?" })).toHaveAccessibleDescription(/2 of 3 questions have no answer/);
+    expect(m.post).not.toHaveBeenCalled();
+  });
+
+  it("sends once and closes the question when time runs out while it is open", async () => {
+    m.post.mockResolvedValue({ data: { id: "s1" } });
+    render(<ExamSit userId="u1" exam={exam()} />);
+    await advance(0);
+    type("Still here");
+    fireEvent.click(submitButton());
+    await advance(46);
+    expect(m.post).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Submitted automatically")).toBeInTheDocument();
+  });
+
   it("does not send twice when the student presses Submit just before it fires", async () => {
     m.post.mockReturnValue(new Promise(() => {}));
     render(<ExamSit userId="u1" exam={exam()} />);
     await advance(0);
     type("Both");
     await advance(44);
-    fireEvent.click(submitButton());
+    sendExam();
     await advance(5);
     expect(m.post).toHaveBeenCalledTimes(1);
   });
@@ -347,7 +373,7 @@ describe("submitting before time is up", () => {
     render(<ExamSit userId="u1" exam={exam()} />);
     await advance(0);
     type("By hand");
-    fireEvent.click(submitButton());
+    sendExam();
     await advance(0);
     expect(m.post).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Submitted automatically")).not.toBeInTheDocument();

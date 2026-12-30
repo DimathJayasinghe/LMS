@@ -10,6 +10,7 @@ import { readHandoverBlock, type HandoverBlock, type HandoverCourse } from "@/li
 import { roleLabel } from "@/lib/roles";
 import type { AcademicStaff, AccountTarget, ApiList, Role, MountedDialogProps } from "@/lib/types";
 import { HandoverSection } from "./HandoverSection";
+import { notify } from "@/lib/notices";
 
 const field = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
@@ -61,6 +62,7 @@ export function AccountChangeDialog({ kind, user, onClose, onCloseAutoFocus }: P
         },
         { headers: { "Idempotency-Key": crypto.randomUUID() } },
       );
+      notify(isRole ? `${user.name} is now ${roleLabel(nextRole as Role)}.` : `${user.name} deactivated.`);
       onClose();
       router.refresh();
     } catch (cause) {

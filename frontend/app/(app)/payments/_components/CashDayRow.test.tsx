@@ -165,6 +165,9 @@ describe("reconciling", () => {
     const user = userEvent.setup();
     setup(row({ tally: tally() }), "someone", true);
     await user.click(screen.getByRole("button", { name: "Reconcile" }));
+    expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(/cannot be undone/);
+    expect(patch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Reconcile day" }));
     expect(patch).toHaveBeenCalledWith("/payments/cash-tally/t1/reconcile", {});
     expect(refresh).toHaveBeenCalledTimes(1);
   });
@@ -183,7 +186,9 @@ describe("reconciling", () => {
     const user = userEvent.setup();
     setup(row({ tally: tally() }), "someone", true);
     await user.click(screen.getByRole("button", { name: "Reconcile" }));
+    await user.click(screen.getByRole("button", { name: "Reconcile day" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Cash count not found.");
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(refresh).not.toHaveBeenCalled();
   });
 });

@@ -2,10 +2,11 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle2, Info, Loader2, Send } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CountdownTimer } from "./CountdownTimer";
 import { McqQuestionList } from "./McqQuestionList";
+import { SubmitExam } from "./SubmitExam";
 import { WrittenAnswerPanel } from "./WrittenAnswerPanel";
 import { errorMessage, sendAnswers } from "./sendAnswers";
 import { useAutoSubmit } from "./useAutoSubmit";
@@ -60,9 +61,11 @@ export function ExamSit({ exam, resume, userId }: { exam: ExamDetail; resume?: M
         setSent("auto");
         return;
       }
-      setError(errorMessage(e));
       setSubmitting(false);
       inFlight.current = false;
+      // The dialog that asked shows a refusal; an automatic submit has no dialog, so it goes on the page.
+      if (!automatic) throw e;
+      setError(errorMessage(e));
     }
   };
 
@@ -85,6 +88,7 @@ export function ExamSit({ exam, resume, userId }: { exam: ExamDetail; resume?: M
   const countdownTarget = new Date(new Date(exam.endTime).getTime() - offsetMs).toISOString();
 
   const disabled = submitting || timeUp;
+  const questions = (requiresMcq && exam.mcqPayload?.questions) || [];
 
   return (
     <div className="space-y-6">
@@ -167,10 +171,14 @@ export function ExamSit({ exam, resume, userId }: { exam: ExamDetail; resume?: M
         </p>
       )}
 
-      <Button onClick={() => submit(false)} disabled={disabled} size="lg" className="w-full sm:w-auto">
-        {submitting && !sent ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
-        Submit exam
-      </Button>
+      <SubmitExam
+        disabled={disabled}
+        busy={submitting && !sent}
+        closed={sent === "auto" || timeUp}
+        questions={questions.length}
+        unanswered={questions.filter((question) => !mcq[question.id]?.length).length}
+        onSubmit={() => submit(false)}
+      />
       <p className="text-xs text-muted-foreground">
         You can submit once. Review your answers before submitting.
       </p>

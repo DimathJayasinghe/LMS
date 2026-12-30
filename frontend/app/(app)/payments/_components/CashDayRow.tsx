@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/custom/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { api, ApiError } from "@/lib/api";
@@ -33,7 +34,7 @@ export function CashDayRow({ row, viewerId, isOwner, counting = true }: Props) {
   const amount = Number(counted);
   const valid = counted.trim() !== "" && Number.isFinite(amount) && amount >= 0;
 
-  // Counting and reconciling share one flow: ask the server, show its reason on a refusal, otherwise reload the day.
+  // Ask the server, show its reason on a refusal, otherwise reload the day.
   const run = async (request: () => Promise<unknown>, failure: string): Promise<boolean> => {
     setBusy(true);
     setError(null);
@@ -58,9 +59,8 @@ export function CashDayRow({ row, viewerId, isOwner, counting = true }: Props) {
   const count = async (): Promise<void> => {
     if (await save()) setEditing(false);
   };
-  const reconcile = async (): Promise<void> => {
-    await run(() => api.patch(`/payments/cash-tally/${tally!.id}/reconcile`, {}), "Could not reconcile. Try again.");
-  };
+  // Not through `run`: the confirm dialog needs the failure, to show it and stay open.
+  const reconcile = () => api.patch(`/payments/cash-tally/${tally!.id}/reconcile`, {});
 
   return (
     <tr className="bg-card align-top">
@@ -102,7 +102,21 @@ export function CashDayRow({ row, viewerId, isOwner, counting = true }: Props) {
           <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>Recount</Button>
         )}
         {counting && isOwner && tally && !tally.reconciledAt && (
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={reconcile}>Reconcile</Button>
+          <ConfirmDialog
+            trigger={<Button type="button" size="sm" variant="outline" disabled={busy}>Reconcile</Button>}
+            title={`Reconcile ${row.collectorName}'s cash for ${row.day}?`}
+            description={[
+              `Counted ${formatCurrency(tally.countedAmount)}, recorded ${formatCurrency(row.amount)}: ${varianceLabel(tally.variance, formatCurrency)}.`,
+              tally.staleSinceClose ? "The cash changed after this count." : "",
+              "The day can then no longer be recounted, and this cannot be undone.",
+            ].filter(Boolean).join(" ")}
+            confirmLabel="Reconcile day"
+            destructive={false}
+            onConfirm={reconcile}
+            onDone={() => router.refresh()}
+            fallbackError="Could not reconcile. Try again."
+            success="Day reconciled."
+          />
         )}
         {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       </td>

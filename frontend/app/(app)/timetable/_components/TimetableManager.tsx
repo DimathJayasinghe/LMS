@@ -2,12 +2,14 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarPlus, Loader2, RotateCcw, Trash2 } from "lucide-react";
+import { Ban, CalendarPlus, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import type { ApiSuccess, Course, Institute, TimetableSlot } from "@/lib/types";
 import { Picker } from "@/components/custom/Picker";
 import { classChoices } from "@/lib/picker";
+import { focusPageHeading } from "@/lib/focus";
+import { notify } from "@/lib/notices";
 
 interface PreviewRow {
   timetableSlotId: string;
@@ -48,11 +50,16 @@ export function TimetableManager({
     return date.toISOString().slice(0, 10);
   }, []);
 
-  const perform = async (name: string, action: () => Promise<unknown>): Promise<boolean> => {
+  /** `success` is for actions whose button leaves the screen: it is announced and focus moves to the heading. */
+  const perform = async (name: string, action: () => Promise<unknown>, success?: string): Promise<boolean> => {
     setBusy(name);
     setError(null);
     try {
       await action();
+      if (success) {
+        notify(success);
+        focusPageHeading();
+      }
       router.refresh();
       return true;
     } catch (cause) {
@@ -223,7 +230,7 @@ export function TimetableManager({
                 `/timetable/slots/${slot.id}`,
                 { isActive: true },
                 { headers: idempotencyHeaders() },
-              ))}>
+              ), "Slot restored.")}>
                 <RotateCcw aria-hidden /> Restore {slot.title ?? slot.course?.name ?? "slot"}
               </Button>
             ))}
@@ -240,8 +247,8 @@ export function TimetableManager({
               <Button key={slot.id} size="sm" variant="outline" disabled={busy !== null} onClick={() => perform(slot.id, () => api.del(
                 `/timetable/slots/${slot.id}`,
                 { headers: idempotencyHeaders() },
-              ))}>
-                <Trash2 aria-hidden /> {slot.title ?? slot.course?.name ?? "Slot"}
+              ), "Slot disabled.")}>
+                <Ban aria-hidden /> Disable {slot.title ?? slot.course?.name ?? "slot"}
               </Button>
             ))}
           </div>

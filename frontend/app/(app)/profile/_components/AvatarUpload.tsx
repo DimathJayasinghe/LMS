@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Loader2, Trash2, Upload } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ConfirmDialog } from "@/components/custom/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import type { ApiSuccess, AvatarUploadUrlResult, User } from "@/lib/types";
@@ -32,7 +33,7 @@ function initials(name: string): string {
 export function AvatarUpload({ user }: { user: User }) {
   const router = useRouter();
   const [preview, setPreview] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
+  const [busy, setBusy] = useState<"upload" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Revoke the local object-URL preview on unmount / replace.
@@ -90,21 +91,14 @@ export function AvatarUpload({ user }: { user: User }) {
     }
   };
 
-  const remove = async (): Promise<void> => {
-    setBusy("remove");
-    setError(null);
-    try {
-      await api.del("/users/me/avatar");
-      setPreview((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return null;
-      });
-      router.refresh();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Could not remove the photo.");
-    } finally {
-      setBusy(null);
-    }
+  const remove = () => api.del("/users/me/avatar");
+
+  const removed = () => {
+    setPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    router.refresh();
   };
 
   const src = preview ?? user.profileImage ?? undefined;
@@ -153,19 +147,21 @@ export function AvatarUpload({ user }: { user: User }) {
           </label>
 
           {hasImage && (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => void remove()}
-              disabled={busy !== null}
-            >
-              {busy === "remove" ? (
-                <Loader2 className="animate-spin" aria-hidden />
-              ) : (
-                <Trash2 aria-hidden />
-              )}
-              Remove
-            </Button>
+            <ConfirmDialog
+              trigger={
+                <Button type="button" variant="ghost" disabled={busy !== null}>
+                  <Trash2 aria-hidden />
+                  Remove
+                </Button>
+              }
+              title="Remove your profile photo?"
+              description="The photo is deleted. You can upload another one at any time."
+              confirmLabel="Remove photo"
+              onConfirm={remove}
+              onDone={removed}
+              fallbackError="Could not remove the photo."
+              success="Profile photo removed."
+            />
           )}
         </div>
       </div>

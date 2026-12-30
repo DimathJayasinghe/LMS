@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ApiError } from "@/lib/api";
 import { CourseAssets } from "./CourseAssets";
 import type { Course } from "@/lib/types";
 
@@ -100,12 +101,24 @@ describe("CourseAssets", () => {
     const existing = { ...course, bannerUrl: "https://cdn.example/banner.png", bannerAlt: "Physics class" };
     del.mockResolvedValueOnce({ data: { ...existing, bannerUrl: null, bannerAlt: null } });
     render(<CourseAssets initialCourse={existing} />);
-    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove banner" }));
+    expect(del).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Remove banner" }));
     await waitFor(() => expect(del).toHaveBeenCalledWith(
       `/classes/${course.id}/assets/banner`,
       { headers: { "Idempotency-Key": expect.any(String) } },
     ));
-    expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove banner" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the banner and says why when removing it fails", async () => {
+    del.mockRejectedValueOnce(new ApiError(409, "This class image changed. Refresh and try again.", "COURSE_ASSET_CHANGED"));
+    render(<CourseAssets initialCourse={{ ...course, bannerUrl: "https://cdn.example/b.png", bannerAlt: "Lab" }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Remove banner" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove banner" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("This class image changed.");
+    expect(screen.getByRole("img", { name: "Lab", hidden: true })).toBeInTheDocument();
   });
 
   it("saves an edited description without replacing the image", async () => {

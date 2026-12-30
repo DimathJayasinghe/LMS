@@ -49,7 +49,7 @@ export function ClassRoster({ classId, roster, search = "" }: { classId: string;
         </div>
       ) : (
         <div className="@container">
-          <div className="overflow-hidden rounded-2xl border border-border @lg:overflow-x-auto">
+          <div className="relative overflow-hidden rounded-2xl border border-border @lg:overflow-x-auto">
             <table role="table" className="block w-full text-sm @lg:table">
               <thead role="rowgroup" className="hidden bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground @lg:table-header-group">
                 <tr role="row">

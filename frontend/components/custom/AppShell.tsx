@@ -7,6 +7,7 @@ import TopBar from "./TopBar";
 import { ProfileIncompleteBanner } from "./ProfileIncompleteBanner";
 import { cn } from "@/lib/utils";
 import type { User } from "@/lib/types";
+import { Notices } from "./Notices";
 
 interface AppShellProps {
   user: User;
@@ -81,6 +82,7 @@ export default function AppShell({ user, children }: AppShellProps) {
         <ProfileIncompleteBanner user={user} />
         <main className="flex-1 px-4 py-6 lg:px-8 lg:py-8">{children}</main>
       </div>
+      <Notices />
     </div>
   );
 }

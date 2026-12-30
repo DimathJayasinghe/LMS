@@ -1,7 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { ApiError } from "@/lib/api";
+import { Notices } from "@/components/custom/Notices";
+import { dismissNotice } from "@/lib/notices";
+import type { TimetableSlot } from "@/lib/types";
 import type { Course, Institute } from "@/lib/types";
 import { TimetableManager } from "./TimetableManager";
 import { pick } from "@/test-utils/pick";
@@ -121,3 +124,34 @@ describe("TimetableManager", () => {
     });
   });
 });
+
+describe("TimetableManager: disabling a slot", () => {
+  const slot = { id: "s1", courseId: "c1", title: "Monday theory", dayOfWeek: 1, startTime: "10:00", durationMinutes: 60,
+    classType: null, instituteId: null, isActive: true } as unknown as TimetableSlot;
+  const page = () => render(
+    <main>
+      <h1>Timetable</h1>
+      <TimetableManager courses={courses} institutes={institutes} slots={[slot]} />
+      <Notices />
+    </main>,
+  );
+  const disable = () => userEvent.click(screen.getByRole("button", { name: "Disable Monday theory" }));
+  afterEach(() => act(() => dismissNotice()));
+
+  it("says it worked and moves focus to the heading, since the button leaves", async () => {
+    mocks.del.mockResolvedValueOnce({});
+    page();
+    await disable();
+    expect(await screen.findByText("Slot disabled.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Timetable" })).toHaveFocus();
+  });
+
+  it("announces nothing when it fails", async () => {
+    mocks.del.mockRejectedValueOnce(new Error("offline"));
+    page();
+    await disable();
+    expect(await screen.findByText("The timetable could not be updated.")).toBeInTheDocument();
+    expect(screen.queryByText("Slot disabled.")).toBeNull();
+  });
+});
+
