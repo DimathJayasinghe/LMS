@@ -124,6 +124,14 @@ For any data-driven view, implement all four — not just the happy path:
     tokens + `<Link>` when you next touch each file.
 - One primary action per view; one `RainbowButton` per view at most (Doc 01 §5).
 - Same status → same badge everywhere (Doc 01 §7). Same spacing rhythm and radii across similar components.
+- **Ask first only when it cannot be taken back** from the same screen (deleted files, reconciled cash, a
+  submitted exam, a sent message, access that stops). Use `ConfirmDialog` (`components/custom/ConfirmDialog.tsx`):
+  a question naming the thing, what happens, a verb-and-noun button. Its `onConfirm` must reject on failure, so
+  never pass it a function that catches its own error. When the reverse control is on the same screen, do not ask.
+  Dialogs that collect a reason or password keep their own form.
+- **Success:** `notify()` (`lib/notices.ts`) when the row, button or dialog leaves the screen. Keep the message
+  inline when the form stays, and for results that are read or copied. A row that a refresh can remove uses
+  `useHeadingWhenRemoved` (`lib/focus.ts`) so focus is not dropped on the page.
 
 ## 8. Content & locale
 
