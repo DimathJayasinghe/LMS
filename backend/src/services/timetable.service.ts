@@ -1,6 +1,7 @@
 import { ClassType, Prisma, Role } from '@prisma/client';
 import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
+import { writeUnder } from '@/services/archive-guard.service';
 import { AppError } from '@/utils/app-error';
 import { COLOMBO_UTC_OFFSET_MIN } from '@/utils/constants';
 import { minutesFromMidnight, timeRangesOverlap } from '@/utils/time-range';
@@ -135,7 +136,7 @@ export const createSlot = async (input: CreateTimetableSlotInput, actor: Authent
     isActive: input.isActive ?? true,
   });
 
-  return prisma.timetableSlot.create({
+  return writeUnder('institute', input.instituteId ?? null, (db) => db.timetableSlot.create({
     data: {
       courseId: input.courseId,
       instituteId: input.instituteId ?? null,
@@ -147,7 +148,7 @@ export const createSlot = async (input: CreateTimetableSlotInput, actor: Authent
       isActive: input.isActive ?? true,
     },
     select: slotSelect,
-  });
+  }));
 };
 
 export const listSlots = async (query: ListTimetableQuery, actor: AuthenticatedUser) => {
@@ -195,7 +196,9 @@ export const updateSlot = async (id: string, input: UpdateTimetableSlotInput, ac
   assertFitsWithinDay(next.startTime, next.durationMinutes);
   await assertNoConflict(next);
 
-  return prisma.timetableSlot.update({
+  // A slot already at a branch that was later switched off can still be edited or switched off where it is.
+  const arriving = next.instituteId !== existing.instituteId || (next.isActive && !existing.isActive);
+  return writeUnder('institute', arriving ? next.instituteId : null, (db) => db.timetableSlot.update({
     where: { id },
     data: {
       title: input.title === undefined ? undefined : input.title,
@@ -207,7 +210,7 @@ export const updateSlot = async (id: string, input: UpdateTimetableSlotInput, ac
       instituteId: input.instituteId === undefined ? undefined : input.instituteId,
     },
     select: slotSelect,
-  });
+  }));
 };
 
 export const deleteSlot = async (id: string, actor: AuthenticatedUser): Promise<void> => {

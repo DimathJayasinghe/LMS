@@ -11,6 +11,7 @@ vi.mock('@/config/database', () => ({
     user: { findFirst: m.userFindFirst },
     course: { findFirst: m.courseFindFirst },
     $transaction: async (run: (tx: unknown) => Promise<unknown>) => run({
+      $queryRaw: async () => [{ isActive: true }],
       enrollment: {
         findUnique: (a: unknown) => { m.calls.push('read-same-mode'); return m.unique(a); },
         findFirst: (a: unknown) => { m.calls.push('read-other-mode'); return m.other(a); },

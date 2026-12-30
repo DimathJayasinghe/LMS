@@ -1,6 +1,7 @@
 import { Prisma, Role } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/config/database';
+import { assertParentOpen, retire, writeUnder } from '@/services/archive-guard.service';
 import { logger } from '@/config/logger';
 import { AppError } from '@/utils/app-error';
 import { readImageMetadata } from '@/utils/image-metadata';
@@ -194,7 +195,7 @@ export const createClass = async (
 		);
 	}
 
-	return prisma.course.create({
+	return writeUnder('subject', input.subjectId, (db) => db.course.create({
 		data: {
 			name: input.name,
 			year: input.year,
@@ -205,7 +206,7 @@ export const createClass = async (
 			teacherId,
 		},
 		select: classSelect,
-	});
+	}));
 };
 
 interface PublicClassSummary {
@@ -264,8 +265,8 @@ export const listClasses = async (
 	const where: Prisma.CourseWhereInput = {
 		...(query.search ? buildSearchFilter(query.search) : {}),
 		...(query.year ? { year: query.year } : {}),
-		// Only the owner sees inactive courses; everyone else sees active only.
-		...(actor.role === Role.SUPER_ADMIN ? {} : { isActive: true }),
+		// Archived courses are left out unless the owner, or the teacher for their own, asks for them.
+		...(query.includeInactive && (actor.role === Role.SUPER_ADMIN || actor.role === Role.TEACHER) ? {} : { isActive: true }),
 		...(actor.role === Role.TEACHER ? { teacherId: actor.userId } : {}),
 	};
 
@@ -280,17 +281,14 @@ export const getClassById = async (
 	classId: string,
 	actor: AuthenticatedUser,
 ): Promise<ClassSummary> => {
-	const where: Prisma.CourseWhereInput = {
-		id: classId,
-		...(actor.role === Role.SUPER_ADMIN ? {} : { isActive: true }),
-	};
-
 	const course = await prisma.course.findFirst({
-		where,
+		where: { id: classId },
 		select: classSelect,
 	});
 
-	if (!course) {
+	// An archived course stays open to the people who can bring it back; to everyone else it does not exist.
+	const managesArchived = actor.role === Role.SUPER_ADMIN || (actor.role === Role.TEACHER && course?.teacherId === actor.userId);
+	if (!course || (!course.isActive && !managesArchived)) {
 		throw new AppError('CLASS_NOT_FOUND', 404, 'Class not found.');
 	}
 	if (actor.role === Role.TEACHER && course.teacherId !== actor.userId) {
@@ -355,7 +353,7 @@ export const updateClass = async (
 		);
 	}
 
-	return prisma.course.update({
+	const write = (db: Prisma.TransactionClient) => db.course.update({
 		where: { id: classId },
 		data: {
 			name: input.name,
@@ -368,6 +366,24 @@ export const updateClass = async (
 		},
 		select: classSelect,
 	});
+
+	const moving = nextSubjectId !== existing.subjectId;
+	if (input.isActive === false) {
+		return retire('course', classId, (tx) => studentsStillEnrolled(tx, classId), async (tx) => {
+			if (moving) await assertParentOpen(tx, 'subject', nextSubjectId);
+			return write(tx);
+		});
+	}
+	const restoring = input.isActive === true && !existing.isActive;
+	return writeUnder('subject', moving || restoring ? nextSubjectId : null, write);
+};
+
+/** Deactivated students are not counted: the roster does not show them, so nobody could remove them to get past this. */
+const studentsStillEnrolled = async (tx: Prisma.TransactionClient, courseId: string): Promise<AppError | null> => {
+	const count = await tx.enrollment.count({ where: { courseId, isActive: true, user: { deletedAt: null } } });
+	if (count === 0) return null;
+	const students = count === 1 ? '1 enrolled student' : `${count} enrolled students`;
+	return new AppError('COURSE_HAS_ACTIVE_ENROLLMENTS', 409, `This class still has ${students}. Cancel their enrollments before archiving it.`);
 };
 
 const assertCourseAssetManager = async (

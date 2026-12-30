@@ -1,5 +1,7 @@
 import { Prisma, Role } from '@prisma/client';
 import { prisma } from '@/config/database';
+import { retire } from '@/services/archive-guard.service';
+import { getNow } from '@/services/clock.service';
 import { AppError } from '@/utils/app-error';
 import type { AuthenticatedUser } from '@/types/auth.types';
 import type {
@@ -115,7 +117,7 @@ export const updateInstitute = async (
     id,
   );
 
-  return prisma.institute.update({
+  const write = (db: Prisma.TransactionClient) => db.institute.update({
     where: { id },
     data: {
       name: input.name,
@@ -125,4 +127,19 @@ export const updateInstitute = async (
     },
     select: instituteSelect,
   });
+  if (input.isActive !== false) return write(prisma);
+  const now = await getNow();
+  return retire('institute', id, (tx) => branchStillInUse(tx, id, now), write);
+};
+
+const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
+
+const branchStillInUse = async (tx: Prisma.TransactionClient, instituteId: string, now: Date): Promise<AppError | null> => {
+  const [slots, sittings] = await Promise.all([
+    tx.timetableSlot.count({ where: { instituteId, isActive: true } }),
+    tx.examAudience.count({ where: { instituteId, exam: { deletedAt: null, endTime: { gt: now }, course: { isActive: true } } } }),
+  ]);
+  if (slots === 0 && sittings === 0) return null;
+  const uses = [slots && counted(slots, 'timetable slot'), sittings && counted(sittings, 'upcoming exam sitting')].filter(Boolean);
+  return new AppError('INSTITUTE_IN_USE', 409, `This branch is still used by ${uses.join(' and ')}. Move or remove them first.`);
 };

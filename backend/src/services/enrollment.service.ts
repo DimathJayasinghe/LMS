@@ -12,6 +12,7 @@ import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
+import { lockActiveFlag } from '@/utils/row-lock';
 import type { AuthenticatedUser } from '@/types/auth.types';
 import type {
 	CreateEnrollmentInput,
@@ -90,6 +91,10 @@ export const createEnrollment = async (
 
 	return prisma.$transaction(async (tx) => {
 		await withAdvisoryLock(tx, 'enrollment', course.organizationId ?? DEFAULT_ORGANIZATION_ID, `${userId}:${course.id}`);
+		// Archiving locks this row to count enrollments, so one cannot be added behind that count.
+		if (!(await lockActiveFlag(tx, 'course', course.id, 'SHARE'))) {
+			throw new AppError('CLASS_NOT_FOUND', 404, 'Class not found.');
+		}
 
 		const existing = await tx.enrollment.findUnique({
 			where: {

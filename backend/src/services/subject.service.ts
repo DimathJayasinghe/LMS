@@ -1,5 +1,6 @@
 import { Prisma, Role } from '@prisma/client';
 import { prisma } from '@/config/database';
+import { retire } from '@/services/archive-guard.service';
 import { AppError } from '@/utils/app-error';
 import type { AuthenticatedUser } from '@/types/auth.types';
 import type {
@@ -91,7 +92,7 @@ export const updateSubject = async (
     }
   }
 
-  return prisma.subject.update({
+  const write = (db: Prisma.TransactionClient) => db.subject.update({
     where: { id },
     data: {
       name: input.name,
@@ -100,6 +101,13 @@ export const updateSubject = async (
     },
     select: subjectSelect,
   });
+  if (input.isActive !== false) return write(prisma);
+  return retire('subject', id, async (tx) => {
+    const count = await tx.course.count({ where: { subjectId: id, isActive: true } });
+    if (count === 0) return null;
+    const classes = count === 1 ? '1 active class' : `${count} active classes`;
+    return new AppError('SUBJECT_HAS_ACTIVE_COURSES', 409, `This subject still has ${classes}. Archive or move them first.`);
+  }, write);
 };
 
 const subjectTeacherSelect = {

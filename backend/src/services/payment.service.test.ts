@@ -186,7 +186,7 @@ describe('collectEntrancePayment', () => {
 		isActive: true,
 		organization: { timezone: 'Asia/Colombo' },
 		userId: 'u1',
-		course: { name: 'Physics', monthlyFee: new Prisma.Decimal('2500') },
+		course: { isActive: true, name: 'Physics', monthlyFee: new Prisma.Decimal('2500') },
 	};
 	const created = {
 		id: 'pay-new',
@@ -196,6 +196,12 @@ describe('collectEntrancePayment', () => {
 		paymentMonth: '2026-07',
 		enrollment: { userId: 'u1', course: { name: 'Physics' } },
 	};
+
+	it('takes no cash for an archived course', async () => {
+		enrollmentFindUnique.mockResolvedValueOnce({ ...activeEnrollment, course: { ...activeEnrollment.course, isActive: false } });
+		await expect(collectEntrancePayment('admin-1', { enrollmentId: 'e1', paymentMonth: '2026-07' })).rejects.toMatchObject({ code: 'COURSE_ARCHIVED', statusCode: 409 });
+		expect(paymentCreate).not.toHaveBeenCalled();
+	});
 
 	it('uses the enrollment organization timezone for the current month', async () => {
 		enrollmentFindUnique.mockResolvedValueOnce(activeEnrollment);

@@ -54,6 +54,8 @@ export const courseAssetParamsSchema = classIdParamSchema.extend({
 export const listClassesQuerySchema = z.object({
   search: z.string().trim().min(1).optional(),
   year: z.coerce.number().int().positive().optional(),
+  // Archived courses too; honoured for the owner and, for their own courses, the teacher.
+  includeInactive: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
 });
 
 export type ListClassesQuery = z.infer<typeof listClassesQuerySchema>;
