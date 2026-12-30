@@ -151,7 +151,10 @@ export default async function TimetablePage() {
                       <Link href={`/classes/${session.courseId}`} className="font-medium hover:underline">{session.title}</Link>
                       {session.cancelledAt && <Badge variant="outline" className="border-destructive/40 text-destructive">Cancelled</Badge>}
                     </p>
-                    <p className="text-xs text-muted-foreground">{when}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {when}
+                      {!session.title.includes(session.course.name) && ` · ${session.course.name}`}
+                    </p>
                     {session.cancelReason && <p className="mt-1 text-xs text-muted-foreground wrap-break-word">Reason: {session.cancelReason}</p>}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

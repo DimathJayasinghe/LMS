@@ -51,6 +51,12 @@ describe("TimetablePage", () => {
     expect(screen.queryByRole("link", { name: "Join" })).not.toBeInTheDocument();
   });
 
+  it("names the class on a row whose title does not", async () => {
+    await show("ADMIN", [row("Revision", "2026-12-31T09:00:00.000Z"), row("Physics 2026", "2026-12-31T11:00:00.000Z")]);
+    expect(screen.getByText("Revision").closest("li")).toHaveTextContent(/· Physics/);
+    expect(screen.getByText("Physics 2026").closest("li")).not.toHaveTextContent(/· Physics/);
+  });
+
   it("offers a student neither", async () => {
     await show("STUDENT", [row("On", "2026-12-31T09:00:00.000Z")]);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
