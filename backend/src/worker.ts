@@ -3,6 +3,7 @@ import { redis } from '@/config/redis';
 import { logger } from '@/config/logger';
 import { initSentry, captureException } from '@/config/sentry';
 import { processSmsJob } from '@/jobs/sms.job';
+import { runForEveryOrganization, runForJobOrganization } from '@/jobs/tenant-jobs';
 import { scheduleWeeklyTimetableGeneration } from '@/jobs/notification.queue';
 import { generateSessions } from '@/services/timetable.service';
 import { getNow } from '@/services/clock.service';
@@ -12,13 +13,12 @@ import {
 	JOB_QUEUE_SMS,
 	JOB_QUEUE_TIMETABLE,
 	JOB_SMS_CONCURRENCY,
-	DEFAULT_ORGANIZATION_ID,
 } from '@/utils/constants';
 
 const smsWorker = new Worker<SmsJobData>(
 	JOB_QUEUE_SMS,
 	async (job) => {
-		await processSmsJob(job.data);
+		await runForJobOrganization(job.data.organizationId, () => processSmsJob(job.data));
 	},
 	{
 		connection: redis.duplicate(),
@@ -29,13 +29,14 @@ const smsWorker = new Worker<SmsJobData>(
 // Weekly timetable → dated sessions. Generates the next window every run.
 const timetableWorker = new Worker(
 	JOB_QUEUE_TIMETABLE,
-	async () => {
-		const from = await getNow();
-		const days = await createSettingsReader(DEFAULT_ORGANIZATION_ID)('timetable.generateAheadDays');
-		const to = new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
-		const result = await generateSessions(from, to);
-		logger.info(result, 'Timetable sessions generated');
-	},
+	() =>
+		runForEveryOrganization(async (organizationId) => {
+			const from = await getNow(organizationId);
+			const days = await createSettingsReader(organizationId)('timetable.generateAheadDays');
+			const to = new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
+			const result = await generateSessions(from, to);
+			logger.info({ ...result, organizationId }, 'Timetable sessions generated');
+		}),
 	{
 		connection: redis.duplicate(),
 		concurrency: 1,

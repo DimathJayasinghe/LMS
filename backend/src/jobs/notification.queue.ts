@@ -2,6 +2,7 @@ import { Queue } from 'bullmq';
 import { redis } from '@/config/redis';
 import { getNotifyConfig } from '@/jobs/sms.job';
 import type { SmsJobData } from '@/types/job.types';
+import { currentOrganizationId } from '@/utils/tenant-context';
 import {
 	JOB_CRON_WEEKLY_TIMETABLE,
 	JOB_DEFAULT_ATTEMPTS,
@@ -30,7 +31,7 @@ export const smsQueue = new Queue<SmsJobData>(JOB_QUEUE_SMS, {
 
 export const enqueueSmsJob = async (data: SmsJobData): Promise<void> => {
 	getNotifyConfig();
-	await smsQueue.add(JOB_NAME_SEND_SMS, data);
+	await smsQueue.add(JOB_NAME_SEND_SMS, { ...data, organizationId: currentOrganizationId() });
 };
 
 // ─── Timetable generation ──────────────────────────────────

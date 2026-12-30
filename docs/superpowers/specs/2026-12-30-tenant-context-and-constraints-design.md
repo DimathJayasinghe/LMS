@@ -36,7 +36,7 @@ C stays possible later on top of A.
 
 - `tenant-context.ts`: `runAsOrganization(organizationId, fn)` and `currentOrganizationId()` (throws `TENANT_CONTEXT_MISSING`). `runAsOrganization` awaits `fn()` **inside** the context, because a Prisma query only starts when awaited.
 - A middleware after the body and cookie parsers, before rate limiters and routes, resolves the **default organization** and runs the rest of the request inside it. The resolver is injected (`createTenantMiddleware(resolve)`), so tests can serve organization B and M7 replaces only that function.
-- `DEFAULT_ORGANIZATION_ID` is hard-coded today in about 20 services, the rate limiter and the worker. In M2 they use `currentOrganizationId()`, `getNow()` defaults to it, and the `?? DEFAULT_ORGANIZATION_ID` fallbacks go. Lint allows the constant only in the resolver, the job fallback and scripts.
+- `DEFAULT_ORGANIZATION_ID` is hard-coded today in about 20 services, the rate limiter and the worker. In M2 they use `currentOrganizationId()`, `getNow()` defaults to it, and `row.organizationId ?? DEFAULT_ORGANIZATION_ID` keeps the parent's value (doc 14 §3.2) and falls back to the context, so a parent from elsewhere is refused by the client. Lint allows the constant only in the resolver, the job fallback and scripts.
 - Access tokens gain `organizationId`. `verifyToken` answers `403 TENANT_MISMATCH` when it differs from the request's. A token without it (issued before the deploy) is read as the default organization, like `tokenVersion` today; refresh issues tokens with it, so the fallback is dead after 7 days and M7 removes it. A client-supplied `organizationId` is ignored.
 
 ### 4.2 Scoped client rules (top-level operations)
@@ -69,7 +69,7 @@ C stays possible later on top of A.
 | PayHere, Zoom, Bunny webhooks | Same: default until M4 resolves it from the integration |
 | SMS jobs | Payload carries `organizationId`. A job queued before the deploy lacks it: use the default only while exactly one organization exists, otherwise fail |
 | Weekly session generation | Loop over active organizations, one context each |
-| Scripts and seeds | Seven build their own `PrismaClient`: they use the shared scoped factory inside `runAsOrganization(default)`. Lint bans `new PrismaClient` elsewhere and covers both import paths of `config/database` |
+| Scripts and seeds | Operator tooling that builds its own client and calls no service: unchanged in M2, and M3 makes their creates name the organization. Lint bans `new PrismaClient` outside them and `config/database` |
 | Work started inside a request and not awaited (result SMS, bulk payment SMS) | Keeps the request's context |
 | Startup, Redis message and `res.on('close')` callbacks | No database access today; a new one fails loudly |
 | Health check | No tenant query |
