@@ -2,7 +2,7 @@ import { Role } from '@prisma/client';
 import type { NextFunction, Request, Response } from 'express';
 import { expect, it, vi } from 'vitest';
 
-vi.mock('@/controllers/class-session.controller', () => ({ createClassSession: vi.fn(), listClassSessions: vi.fn(), getClassSessionById: vi.fn(), updateClassSession: vi.fn(), deleteClassSession: vi.fn() }));
+vi.mock('@/controllers/class-session.controller', () => ({ createClassSession: vi.fn(), listClassSessions: vi.fn(), getClassSessionById: vi.fn(), updateClassSession: vi.fn(), deleteClassSession: vi.fn(), cancelClassSession: vi.fn(), restoreClassSession: vi.fn() }));
 vi.mock('@/controllers/live-class.controller', () => ({ scheduleLiveClass: vi.fn(), issueLiveClassToken: vi.fn() }));
 vi.mock('@/middleware/auth.middleware', () => ({ verifyToken: vi.fn() }));
 vi.mock('@/middleware/idempotency.middleware', () => ({ checkIdempotency: vi.fn() }));

@@ -16,6 +16,7 @@ export interface AttendanceSession {
   durationMinutes: number;
   /** Null when the class is for every mode. */
   classType: ClassType | null;
+  cancelled: boolean;
   /** The branch of the timetable slot that made the class; null for one set up by hand. */
   instituteName: string | null;
   /** Students who attended (present or late), as the class roster counts them; voided scans left out. */
@@ -54,7 +55,7 @@ export const getAttendancePanel = async (actor: AuthenticatedUser): Promise<Atte
     where: { organizationId, deletedAt: null, date: { gte: today.start, lt: today.end } },
     orderBy: { date: 'asc' },
     select: {
-      id: true, title: true, date: true, durationMinutes: true, classType: true, courseId: true,
+      id: true, title: true, date: true, durationMinutes: true, classType: true, courseId: true, cancelledAt: true,
       course: { select: { name: true } },
       timetableSlot: { select: { institute: { select: { name: true } } } },
     },
@@ -78,7 +79,7 @@ export const getAttendancePanel = async (actor: AuthenticatedUser): Promise<Atte
   return {
     date,
     sessions: sessions.map((s) => ({
-      sessionId: s.id, title: s.title, courseName: s.course.name, startsAt: s.date, durationMinutes: s.durationMinutes, classType: s.classType,
+      sessionId: s.id, title: s.title, courseName: s.course.name, startsAt: s.date, durationMinutes: s.durationMinutes, classType: s.classType, cancelled: Boolean(s.cancelledAt),
       instituteName: s.timetableSlot?.institute?.name ?? null, scanned: scannedBySession.get(s.id) ?? 0, enrolled: enrolledFor(s.courseId, s.classType),
     })),
     flagged: { from, to: date, withoutEnrollment, onlineOnly, unpaid },

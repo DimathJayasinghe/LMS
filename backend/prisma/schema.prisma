@@ -234,8 +234,9 @@ model User {
   studentBarcodes                   StudentBarcode[] // per-institute barcodes
   retiredBarcodes                   RetiredBarcode[] // scan codes taken out of use (lost card, reassigned)
   attendance                        Attendance[]
-  attendanceMarked                  Attendance[]  @relation("AttendanceMarkedBy")
-  attendanceVoided                  Attendance[]  @relation("AttendanceVoidedBy")
+  attendanceMarked                  Attendance[]                 @relation("AttendanceMarkedBy")
+  attendanceVoided                  Attendance[]                 @relation("AttendanceVoidedBy")
+  cancelledSessions                 ClassSession[]               @relation("SessionCancelledBy")
   submissions                       Submission[]
   gradedSubmissions                 Submission[]                 @relation("SubmissionGrader")
   actorAuditLogs                    AuditLog[]                   @relation("AuditActor")
@@ -291,12 +292,12 @@ model Permission {
 }
 
 model RefreshToken {
-  id        String   @id @default(uuid())
-  token     String   @unique // SHA-256 hash of the refresh token
+  id        String    @id @default(uuid())
+  token     String    @unique // SHA-256 hash of the refresh token
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
   expiresAt DateTime
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   // Set when the token is exchanged for a new pair; a duplicate presentation within the grace window is tolerated.
   rotatedAt DateTime?
 
@@ -622,6 +623,12 @@ model ClassSession {
 
   deletedAt DateTime?
 
+  // A cancelled session stays in the schedule, marked. It takes no attendance and no live class until it is restored.
+  cancelledAt   DateTime?
+  cancelReason  String?
+  cancelledById String?
+  cancelledBy   User?     @relation("SessionCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+
   attendance      Attendance[]
   videoRecordings VideoRecording[]
 
@@ -637,6 +644,7 @@ model ClassSession {
   @@index([courseId, classType])
   @@index([date])
   @@index([deletedAt])
+  @@index([cancelledById])
   @@index([organizationId])
 }
 
@@ -1272,14 +1280,14 @@ model RetiredBarcode {
 }
 
 model OrganizationSetting {
-  id String @id @default(uuid())
+  id             String       @id @default(uuid())
   organizationId String
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  key String
-  value Json
-  updatedById String
-  updatedBy User @relation(fields: [updatedById], references: [id], onDelete: Restrict)
-  updatedAt DateTime @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  key            String
+  value          Json
+  updatedById    String
+  updatedBy      User         @relation(fields: [updatedById], references: [id], onDelete: Restrict)
+  updatedAt      DateTime     @updatedAt
 
   @@unique([organizationId, key])
   @@index([organizationId])

@@ -190,3 +190,11 @@ describe('reconcileZoomAttendance', () => {
     expect(result).not.toHaveProperty('organizationId');
   });
 });
+
+describe('a cancelled session', () => {
+  it('is not reconciled, and Zoom is not asked', async () => {
+    classSessionFindUnique.mockResolvedValue({ ...session, cancelledAt: new Date('2026-08-17T09:00:00Z') });
+    await expect(previewZoomAttendance('session-1', actor)).rejects.toMatchObject({ code: 'SESSION_CANCELLED', statusCode: 409 });
+    expect(listPastMeetingParticipants).not.toHaveBeenCalled();
+  });
+});

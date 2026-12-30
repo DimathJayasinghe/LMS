@@ -1,6 +1,7 @@
 import { ClassType, Role } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { redis } from '@/config/redis';
+import { assertSessionNotCancelled } from '@/services/attendance-session.service';
 import { AppError } from '@/utils/app-error';
 import { hasPrismaCode } from '@/utils/prisma-error';
 import {
@@ -26,6 +27,7 @@ interface LiveSessionRow {
   zoomLink: string | null;
   zoomPassword: string | null;
   deletedAt: Date | null;
+  cancelledAt: Date | null;
 }
 
 export interface ScheduleResult {
@@ -61,6 +63,7 @@ const getSessionOrThrow = async (sessionId: string): Promise<LiveSessionRow> => 
       zoomLink: true,
       zoomPassword: true,
       deletedAt: true,
+      cancelledAt: true,
     },
   });
 
@@ -81,6 +84,7 @@ export const scheduleLiveClass = async (
 ): Promise<ScheduleResult> => {
   const session = await getSessionOrThrow(sessionId);
   await assertCourseAccess(session.courseId, actor);
+  assertSessionNotCancelled(session);
 
   if (session.classType === ClassType.PHYSICAL) {
     throw new AppError('SESSION_NOT_ONLINE', 400, 'Hall-only sessions cannot be scheduled as a live class.');
@@ -99,7 +103,7 @@ export const scheduleLiveClass = async (
   // or a second scheduling request cannot leave a hall-only session holding a meeting.
   try {
     await prisma.classSession.update({
-      where: { id: sessionId, zoomMeetingId: null, OR: [{ classType: null }, { classType: ClassType.ONLINE }] },
+      where: { id: sessionId, zoomMeetingId: null, cancelledAt: null, OR: [{ classType: null }, { classType: ClassType.ONLINE }] },
       data: {
         zoomMeetingId: meeting.meetingId,
         zoomLink: meeting.joinUrl,
@@ -108,7 +112,7 @@ export const scheduleLiveClass = async (
     });
   } catch (error) {
     if (hasPrismaCode(error, 'P2025')) {
-      throw new AppError('SESSION_CHANGED', 409, 'The session changed while the live class was being created. Check its mode and try again.');
+      throw new AppError('SESSION_CHANGED', 409, 'The session changed while the live class was being created. Reload and try again.');
     }
     throw error;
   }
@@ -134,6 +138,7 @@ export const issueLiveClassToken = async (
   ) {
     throw new AppError('FORBIDDEN', 403, 'This role cannot join live classes.');
   }
+  assertSessionNotCancelled(session);
 
   if (!session.zoomMeetingId) {
     throw new AppError('LIVE_CLASS_NOT_SCHEDULED', 404, 'This session has no live class scheduled yet.');

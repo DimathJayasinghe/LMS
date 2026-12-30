@@ -7,7 +7,7 @@ import { assertCourseAccess } from '@/services/class.service';
 import { assertStudentContentAccess } from '@/services/access.service';
 import { resolveStudentByCode } from '@/services/scan-code.service';
 import { recordAttendance } from '@/services/attendance-writer.service';
-import { ensureClassSessionExists } from '@/services/attendance-session.service';
+import { assertSessionNotCancelled, ensureClassSessionExists } from '@/services/attendance-session.service';
 import { assertScanAllowed, evaluateScan, type ScanContext } from '@/services/scan-context.service';
 import { assertMayOverrideWindow, gateScanWindow, readScanPolicy } from '@/services/scan-window.service';
 import { resolveOpenSessionForStudent, type ScanSession } from '@/services/scan-session-resolver.service';
@@ -94,6 +94,7 @@ export type ScanResult = {
 export const scanBarcode = async (input: ScanBarcodeInput, actor: AuthenticatedUser, auditContext: AuditContext): Promise<ScanResult> => {
   assertMayOverrideWindow(actor, input.overrideReason);
   const chosen = input.classSessionId ? await ensureClassSessionExists(input.classSessionId) : null;
+  if (chosen) assertSessionNotCancelled(chosen);
 
   const institute = await prisma.institute.findUnique({
     where: { id: input.instituteId },
@@ -188,13 +189,13 @@ export const handleZoomWebhook = async (
 ): Promise<AttendanceRecord | null> => {
   // Match the Zoom meeting ID to a class session
   const classSession = await prisma.classSession.findFirst({
-    where: { zoomMeetingId: meetingId, deletedAt: null },
+    where: { zoomMeetingId: meetingId, deletedAt: null, cancelledAt: null },
     select: { id: true, course: { select: { organizationId: true } } },
   });
 
   if (!classSession) {
     // Not an error — Zoom may fire webhooks for meetings we don't track
-    logger.warn({ meetingId }, 'Zoom webhook received for unknown meeting ID — ignoring.');
+    logger.warn({ meetingId }, 'Zoom webhook for an unknown or cancelled meeting — ignoring.');
     return null;
   }
 
@@ -246,6 +247,7 @@ export const markVideoAttendance = async (
   // (Payment is already enforced when the stream token is issued, so enrollment
   // is the right gate here.) Non-students fall through the assertion.
   await assertStudentContentAccess(actor, session.courseId, { requirePaid: false });
+  assertSessionNotCancelled(session);
 
   const now = new Date();
   return prisma.$transaction(async (tx) => {

@@ -16,7 +16,7 @@ import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import type { AuditContext } from '@/types/audit.types';
 import * as StreamService from '@/services/stream.service';
 
-interface ClassSessionSummary {
+export interface ClassSessionSummary {
   id: string;
   title: string;
   description: string | null;
@@ -28,11 +28,13 @@ interface ClassSessionSummary {
   hasRecording: boolean;
   courseId: string;
   deletedAt: Date | null;
+  cancelledAt: Date | null;
+  cancelReason: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
-const classSessionSelect = {
+export const classSessionSelect = {
   id: true,
   title: true,
   description: true,
@@ -42,6 +44,8 @@ const classSessionSelect = {
   zoomMeetingId: true,
   courseId: true,
   deletedAt: true,
+  cancelledAt: true,
+  cancelReason: true,
   createdAt: true,
   updatedAt: true,
   // Only a boolean leaves the service: staff who cannot open recordings still see
@@ -51,7 +55,7 @@ const classSessionSelect = {
 
 type ClassSessionRow = Prisma.ClassSessionGetPayload<{ select: typeof classSessionSelect }>;
 
-const presentSession = (
+export const presentSession = (
   { _count, ...session }: ClassSessionRow,
   actor: AuthenticatedUser,
 ): ClassSessionSummary => ({
@@ -62,6 +66,8 @@ const presentSession = (
   // Students only need the boolean state; the token endpoint supplies credentials after
   // its enrolled + paid check. Markers are denied session reads below.
   zoomMeetingId: actor.role === Role.STUDENT ? null : session.zoomMeetingId,
+  // Why a class was cancelled is written by staff for staff.
+  cancelReason: actor.role === Role.STUDENT ? null : session.cancelReason,
 });
 
 const assertSessionViewer = (actor: AuthenticatedUser): void => {

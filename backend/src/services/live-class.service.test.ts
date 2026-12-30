@@ -103,7 +103,7 @@ describe('scheduleLiveClass concurrent mode change', () => {
 		mocks.createMeeting.mockResolvedValueOnce({ meetingId: '1', joinUrl: 'url', password: 'pass' });
 		await scheduleLiveClass('session-1', actor);
 		expect(mocks.updateSession.mock.calls[0]?.[0].where).toEqual({
-			id: 'session-1', zoomMeetingId: null, OR: [{ classType: null }, { classType: ClassType.ONLINE }],
+			id: 'session-1', zoomMeetingId: null, cancelledAt: null, OR: [{ classType: null }, { classType: ClassType.ONLINE }],
 		});
 	});
 	it('answers 409 when the session was switched to hall only while the meeting was being created', async () => {
@@ -117,5 +117,29 @@ describe('scheduleLiveClass concurrent mode change', () => {
 		mocks.createMeeting.mockResolvedValueOnce({ meetingId: '1', joinUrl: 'url', password: 'pass' });
 		mocks.updateSession.mockRejectedValueOnce(new Error('connection lost'));
 		await expect(scheduleLiveClass('session-1', actor)).rejects.toThrow('connection lost');
+	});
+});
+
+describe('a cancelled session has no live class', () => {
+	const cancelled = { id: 'session-1', courseId: 'course-1', classType: ClassType.ONLINE, date: new Date(), durationMinutes: 60, zoomPassword: 'p', deletedAt: null, cancelledAt: new Date() };
+
+	it.each([Role.SUPER_ADMIN, Role.TEACHER, Role.STUDENT])('is not joined by a %s, and no token is made', async (role) => {
+		mocks.findSession.mockResolvedValueOnce({ ...cancelled, zoomMeetingId: 'm-1' });
+		await expect(issueLiveClassToken('session-1', { userId: 'u-1', role })).rejects.toMatchObject({ code: 'SESSION_CANCELLED', statusCode: 409 });
+		expect(mocks.redisSet).not.toHaveBeenCalled();
+		expect(mocks.generateSignature).not.toHaveBeenCalled();
+	});
+
+	it('is not scheduled, and no meeting is created', async () => {
+		mocks.findSession.mockResolvedValueOnce({ ...cancelled, zoomMeetingId: null });
+		await expect(scheduleLiveClass('session-1', { userId: 'teacher-1', role: Role.TEACHER })).rejects.toMatchObject({ code: 'SESSION_CANCELLED' });
+		expect(mocks.createMeeting).not.toHaveBeenCalled();
+	});
+
+	it('cannot get a meeting stored by a request that raced the cancellation', async () => {
+		mocks.findSession.mockResolvedValueOnce({ ...cancelled, cancelledAt: null, zoomMeetingId: null });
+		mocks.createMeeting.mockResolvedValueOnce({ meetingId: '1', joinUrl: 'url', password: 'pass' });
+		await scheduleLiveClass('session-1', { userId: 'teacher-1', role: Role.TEACHER });
+		expect(mocks.updateSession.mock.calls[0]![0].where).toMatchObject({ zoomMeetingId: null, cancelledAt: null });
 	});
 });

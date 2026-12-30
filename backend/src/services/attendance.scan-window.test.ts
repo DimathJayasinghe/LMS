@@ -237,3 +237,11 @@ describe('what the scan answer says happened', () => {
     expect(result.attendance).not.toHaveProperty('voidedAt');
   });
 });
+
+describe('a cancelled session takes no scan', () => {
+  it.each([DESK, { userId: 'owner-1', role: Role.SUPER_ADMIN }])('refuses the chosen session for $role, also with a window override', async (actor) => {
+    m.classSessionFindUnique.mockResolvedValue({ ...session, cancelledAt: START });
+    await expect(scanBarcode({ ...manual, overrideReason: actor.role === Role.SUPER_ADMIN ? 'late arrival' : undefined }, actor, ctx)).rejects.toMatchObject({ code: 'SESSION_CANCELLED', statusCode: 409 });
+    expect(m.record).not.toHaveBeenCalled();
+  });
+});

@@ -2,12 +2,14 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '@/utils/async-handler';
 import { extractAuditContext } from '@/utils/audit-context';
 import * as ClassSessionService from '@/services/class-session.service';
+import * as CancellationService from '@/services/class-session-cancel.service';
 import * as AuditService from '@/services/audit.service';
 import { AUDIT_ACTION } from '@/utils/constants';
 import {
   classSessionParamsSchema,
   createClassSessionSchema,
   listClassSessionsQuerySchema,
+  sessionReasonSchema,
   updateClassSessionSchema,
 } from '@/schemas/class-session.schema';
 import { classIdParamSchema } from '@/schemas/class.schema';
@@ -106,3 +108,22 @@ export const deleteClassSession = asyncHandler(
   },
 );
 
+export const cancelClassSession = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const { classId, sessionId } = classSessionParamsSchema.parse(req.params);
+    const { reason } = sessionReasonSchema.parse(req.body);
+    const session = await CancellationService.cancelClassSession(classId, sessionId, reason, req.user!, extractAuditContext(req));
+
+    res.status(200).json({ status: 'success', data: session, message: 'Class session cancelled.' });
+  },
+);
+
+export const restoreClassSession = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const { classId, sessionId } = classSessionParamsSchema.parse(req.params);
+    const { reason } = sessionReasonSchema.parse(req.body);
+    const session = await CancellationService.restoreClassSession(classId, sessionId, reason, req.user!, extractAuditContext(req));
+
+    res.status(200).json({ status: 'success', data: session, message: 'Class session restored.' });
+  },
+);

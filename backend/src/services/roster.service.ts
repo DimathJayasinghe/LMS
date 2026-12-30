@@ -38,7 +38,7 @@ const ROSTER_ROLES: Role[] = [Role.SUPER_ADMIN, Role.ADMIN, Role.TEACHER];
 /** The last `window` sessions this class has already held, and how many of them each listed student attended. */
 const attendanceByStudent = async (courseId: string, studentIds: string[], window: number, now: Date) => {
   const sessions = await prisma.classSession.findMany({
-    where: { courseId, deletedAt: null, date: { lte: now } },
+    where: { courseId, deletedAt: null, cancelledAt: null, date: { lte: now } },
     orderBy: { date: 'desc' }, take: window, select: { id: true },
   });
   if (sessions.length === 0) return { held: 0, attended: new Map<string, number>() };

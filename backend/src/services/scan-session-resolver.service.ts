@@ -40,6 +40,7 @@ export const resolveOpenSessionForStudent = async ({ studentId, instituteId, org
   const rows = await prisma.classSession.findMany({
     where: {
       deletedAt: null,
+      cancelledAt: null,
       date: {
         gte: new Date(now.getTime() - LOOKBACK_HOURS * HOUR_MS),
         lte: new Date(now.getTime() + policy.opensBeforeStartMinutes * 60_000),

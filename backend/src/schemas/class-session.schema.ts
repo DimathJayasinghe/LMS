@@ -16,6 +16,10 @@ export const updateClassSessionSchema = createClassSessionSchema.partial();
 
 export type UpdateClassSessionInput = z.infer<typeof updateClassSessionSchema>;
 
+export const sessionReasonSchema = z.object({
+  reason: z.string().trim().min(1, 'Give a reason.').max(300),
+});
+
 export const classSessionParamsSchema = z.object({
   classId: z.string().uuid(),
   sessionId: z.string().uuid(),

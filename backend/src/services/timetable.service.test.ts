@@ -316,3 +316,28 @@ describe('listPublicUpcoming — public marketing-page timetable', () => {
 		expect(call.orderBy).toEqual({ date: 'asc' });
 	});
 });
+
+describe('cancelled sessions in the timetable', () => {
+	const rows = [{ id: 's1', zoomMeetingId: null, title: 'Class', cancelledAt: new Date('2026-08-02'), cancelReason: 'Teacher is ill' }];
+	const range = { from: new Date('2026-08-01'), to: new Date('2026-08-31') };
+
+	it('stay in the upcoming list, marked, with the reason for staff', async () => {
+		classSessionFindMany.mockResolvedValue(rows);
+		const [session] = await listUpcomingSessions(range, { userId: 'teacher-1', role: Role.TEACHER });
+		expect(session).toMatchObject({ cancelledAt: rows[0]!.cancelledAt, cancelReason: 'Teacher is ill' });
+		expect(classSessionFindMany.mock.calls[0]![0].select).toMatchObject({ cancelledAt: true, cancelReason: true });
+		expect(classSessionFindMany.mock.calls[0]![0].where).not.toHaveProperty('cancelledAt');
+	});
+
+	it('do not tell a student why', async () => {
+		classSessionFindMany.mockResolvedValue(rows);
+		const [session] = await listUpcomingSessions(range, { userId: 'student-1', role: Role.STUDENT });
+		expect(session!.cancelReason).toBeNull();
+		expect(session!.cancelledAt).toEqual(rows[0]!.cancelledAt);
+	});
+
+	it('are left out of the public list', async () => {
+		await listPublicUpcoming({});
+		expect(classSessionFindMany.mock.calls[0]![0].where).toMatchObject({ deletedAt: null, cancelledAt: null });
+	});
+});
