@@ -37,10 +37,11 @@ export const assertSessionNotCancelled = (session: { cancelledAt: Date | null })
   }
 };
 
-/** A branch is checked the same way at the door and for a mark by hand: it must be open, and a session with a slot must be at it. */
+/** A branch is checked the same way at the door and for a mark by hand: open, of the session's organization, and the slot's own if it names one. */
 export const assertSessionAtBranch = async (instituteId: string, session: AttendanceSession | null): Promise<{ organizationId: string | null }> => {
   const institute = await prisma.institute.findUnique({ where: { id: instituteId }, select: { id: true, isActive: true, organizationId: true } });
-  if (!institute || !institute.isActive) {
+  const otherOrganization = Boolean(session && institute?.organizationId && institute.organizationId !== session.organizationId);
+  if (!institute || !institute.isActive || otherOrganization) {
     throw new AppError('INSTITUTE_NOT_FOUND', 404, 'Institute not found or inactive.');
   }
   if (session?.timetableSlot?.instituteId && session.timetableSlot.instituteId !== instituteId) {

@@ -51,7 +51,7 @@ interface Props {
 
 export function CollectPayment({ userId, homeInstituteId, timezone, institutes = [], initial }: Props) {
   const router = useRouter();
-  const [branchId, setBranchId] = useDeskBranch(userId, homeInstituteId, institutes, true);
+  const [branchId, setBranchId, choseNoBranch] = useDeskBranch(userId, homeInstituteId, institutes, true);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [cameraOn, setCameraOn] = useState(false);
@@ -164,8 +164,9 @@ export function CollectPayment({ userId, homeInstituteId, timezone, institutes =
           enrollmentId: selectedEnrollment.id,
           paymentMonth: month,
           amount: Number(amount),
-          // The branch this desk chose is where the cash is taken; the student's home branch only fills in when none is chosen.
-          ...(branchId || instituteId ? { collectedAtInstituteId: branchId || instituteId } : {}),
+          // The branch this desk chose is where the cash is taken. The card's branch only fills in when the clerk has
+          // neither a home branch nor a pick; "No branch" means none.
+          ...(!choseNoBranch && (branchId || instituteId) ? { collectedAtInstituteId: branchId || instituteId } : {}),
           ...(matchedBarcode ? { collectedViaBarcode: matchedBarcode } : {}),
         },
         { headers: { "Idempotency-Key": crypto.randomUUID() } },

@@ -353,6 +353,13 @@ describe('markManualAttendance: the branch', () => {
     expect(m.record).not.toHaveBeenCalled();
   });
 
+  it("answers not found for another organization's branch, and writes nothing", async () => {
+    m.instituteFind.mockResolvedValue({ id: 'inst-b', isActive: true, organizationId: 'org-2' });
+
+    await expect(markManualAttendance({ userId: USER_ID, classSessionId: SESSION_ID, instituteId: 'inst-b' }, DESK, ctx)).rejects.toMatchObject({ code: 'INSTITUTE_NOT_FOUND', statusCode: 404 });
+    expect(m.record).not.toHaveBeenCalled();
+  });
+
   it('refuses a session whose slot is at another branch, as the scan does', async () => {
     m.classSessionFind.mockResolvedValue(atA);
     await expect(markManualAttendance({ ...input, instituteId: 'inst-b' }, DESK, ctx)).rejects.toMatchObject({ code: 'SESSION_INSTITUTE_MISMATCH', statusCode: 409 });

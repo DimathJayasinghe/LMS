@@ -244,6 +244,19 @@ describe("CollectPayment — the branch the desk collects at", () => {
     expect(post).toHaveBeenCalledWith("/payments/collect-entrance", expect.objectContaining({ collectedAtInstituteId: "inst-2", collectedViaBarcode: "NUG-001" }), expect.anything());
   });
 
+  it("sends no branch when the clerk picked No branch, even for a scanned institute card", async () => {
+    post.mockResolvedValueOnce({ data: paymentFixture() });
+    const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+    render(<CollectPayment userId="desk-1" homeInstituteId="inst-2" timezone="Asia/Colombo" institutes={institutes} />);
+    await user.selectOptions(screen.getByLabelText("Collecting at"), "");
+    await user.click(screen.getByLabelText("Turn camera on"));
+    await screen.findByText("Nimal Perera");
+    await user.selectOptions(await screen.findByLabelText("Select enrollment"), "e1");
+    await user.click(screen.getByRole("button", { name: /Collect/ }));
+    expect(post.mock.calls[0]![1]).not.toHaveProperty("collectedAtInstituteId");
+    expect(post.mock.calls[0]![1]).toHaveProperty("collectedViaBarcode", "NUG-001");
+  });
+
   it("sends no branch when none is chosen and the student was found by search", async () => {
     post.mockResolvedValueOnce({ data: paymentFixture() });
     const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });

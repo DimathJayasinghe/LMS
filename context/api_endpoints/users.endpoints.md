@@ -563,7 +563,7 @@ In one transaction, serialized per student, the number is saved and one `CONTACT
 
 **Success (200):** `{ "status": "success", "data": { "id": "uuid", "homeInstituteId": "uuid" }, "message": "Home branch saved." }`. A change writes one `HOME_BRANCH_CHANGED` audit row with the old and new branch ids; saving the same value writes nothing.
 
-**Errors:** 400 validation error, or `HOME_BRANCH_NOT_APPLICABLE` (setting a branch on another role or a deactivated account; clearing works on any account), 403 `FORBIDDEN`, 404 `USER_NOT_FOUND`, `INSTITUTE_NOT_FOUND` (unknown, inactive or another organization's).
+**Errors:** 400 validation error, or `HOME_BRANCH_NOT_APPLICABLE` (setting a branch on another role or a deactivated account; clearing works on any account), 403 `FORBIDDEN_ROLE`, 404 `USER_NOT_FOUND`, `INSTITUTE_NOT_FOUND` (unknown, inactive or another organization's).
 
 ### GET `/:id/institute-cards`
 

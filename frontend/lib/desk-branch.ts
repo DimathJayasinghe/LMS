@@ -42,7 +42,7 @@ export function useDeskBranch(
   homeId: string | null | undefined,
   branches: { id: string }[],
   allowNone: boolean,
-): [string, (id: string) => void] {
+): [branchId: string, choose: (id: string) => void, choseNone: boolean] {
   const stored = useSyncExternalStore(noSubscription, () => readDeskBranch(userId), () => null);
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -51,5 +51,6 @@ export function useDeskBranch(
     rememberDeskBranch(userId, id);
     setPicked(id);
   };
-  return [resolveDeskBranch(picked ?? stored, homeId, branches, allowNone), choose];
+  const pick = picked ?? stored;
+  return [resolveDeskBranch(pick, homeId, branches, allowNone), choose, allowNone && pick === ""];
 }
