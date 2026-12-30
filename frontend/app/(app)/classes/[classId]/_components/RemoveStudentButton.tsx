@@ -16,7 +16,7 @@ export function RemoveStudentButton({ enrollmentId, name }: { enrollmentId: stri
         </Button>
       }
       title={`Remove ${name} from this class?`}
-      description="They lose access to this class straight away. Payments are not refunded, attendance is kept, and they can be enrolled again."
+      description="They lose access to this class straight away. Payments are not refunded and attendance is kept. They can join again, or the front desk can enroll them."
       confirmLabel="Remove student"
       onConfirm={() => api.del(`/enrollments/${enrollmentId}`)}
       onDone={() => router.refresh()}
