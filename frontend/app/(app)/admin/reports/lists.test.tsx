@@ -111,6 +111,8 @@ describe("full lists", () => {
 
     expect(asked()).toContain(`/payments/reports?month=2026-08&teacherId=${unlisted}`);
     expect(filterSent("teacherId")).toBe(unlisted);
+    // The button names that teacher; it must not fall back to "All teachers" over their figures.
+    expect(screen.getByRole("combobox", { name: "Teacher" })).not.toHaveTextContent("All teachers");
     expect(hrefOf(/view all teachers/i)).toBe(`/admin/reports/teachers?month=2026-08&teacherId=${unlisted}`);
   });
 
