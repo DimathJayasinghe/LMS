@@ -16,7 +16,7 @@
 
 ### 2026-12-30 — M2a: every database call runs for one organization
 
-- [x] Requests, tokens, the worker and SMS jobs carry an organization; the exported Prisma client limits every model operation to it, refuses writes through a relation and fails with none set. Hard-coded default organization removed from services. Proven with two organizations on a real database in CI; on one organization all read routes and the live walks answer as before.
+- [x] Requests, tokens, the worker and SMS jobs carry an organization; the exported Prisma client limits every model operation to it, refuses writes through a relation and fails with none set. Hard-coded default organization removed from services. Proven with two organizations on a real database in CI; On one organization the read routes a five-role sweep could reach answer as on `dev`; write routes run with no tenant refusal or server error, except six not exercised (the four local mock upload and payment routes, `/payments/initiate`, Zoom reconciliation).
 - [ ] M2b: organization filter in raw SQL, route-level isolation tests (needs Redis in CI).
 - [ ] M3: `NOT NULL`, per-organization uniques. **Irreversible**: backup and owner's yes before it runs on real data.
 - [ ] **Before release:** run `check-tenant-integrity` on the real database first.
