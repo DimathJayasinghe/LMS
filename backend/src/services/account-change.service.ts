@@ -3,7 +3,7 @@ import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
 import { AppError } from '@/utils/app-error';
-import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION } from '@/utils/constants';
 import { verifyActorPassword } from '@/services/auth.service';
 import { logInTransaction } from '@/services/audit.service';
 import { createSettingsReader } from '@/services/settings.service';
@@ -12,6 +12,7 @@ import { applyHandover, type HandoverMove, type HandoverRequest } from '@/servic
 import { userSelect, type SafeUser } from '@/services/user-select';
 import type { UpdateRoleInput, UpdateStatusInput } from '@/schemas/user.schema';
 import type { AuditContext } from '@/types/audit.types';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 type Actor = { userId: string; role: Role };
 type Setting = ReturnType<typeof createSettingsReader>;
@@ -58,7 +59,7 @@ const changeAccount = async (id: string, change: AccountChange, input: AccountCh
   if (!first) throw notFound();
   assertMayChange(id, actor, first.role, change);
 
-  const organizationId = first.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const organizationId = first.organizationId ?? currentOrganizationId();
   const setting = createSettingsReader(organizationId);
   await confirmActor(setting, actor, first.role, change, input);
   const [lookaheadDays, required, defaultMonth] = await Promise.all([

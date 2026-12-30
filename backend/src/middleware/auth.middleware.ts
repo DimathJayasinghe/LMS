@@ -1,7 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
-import { COOKIE_ACCESS_TOKEN, MUST_CHANGE_PASSWORD_ALLOWED_ROUTES } from '../utils/constants';
+import { COOKIE_ACCESS_TOKEN, DEFAULT_ORGANIZATION_ID, MUST_CHANGE_PASSWORD_ALLOWED_ROUTES } from '../utils/constants';
+import { currentOrganizationId } from '@/utils/tenant-context';
 import { getSessionState } from '../services/auth.service';
 import type { JwtPayload } from '../types/auth.types';
 
@@ -44,6 +45,16 @@ export const verifyToken = async (req: Request, res: Response, next: NextFunctio
   }
 
   try {
+    const organizationId = currentOrganizationId();
+    if ((decoded.organizationId ?? DEFAULT_ORGANIZATION_ID) !== organizationId) {
+      res.status(403).json({
+        status: 'error',
+        code: 'TENANT_MISMATCH',
+        message: 'This sign-in belongs to another organization.',
+      });
+      return;
+    }
+
     const state = await getSessionState(decoded.userId);
 
     if (!state || state.deletedAt || state.tokenVersion !== (decoded.tokenVersion ?? 0)) {
@@ -65,7 +76,7 @@ export const verifyToken = async (req: Request, res: Response, next: NextFunctio
       return;
     }
 
-    req.user = { userId: decoded.userId, role: state.role, setupCompleted: state.setupCompleted };
+    req.user = { userId: decoded.userId, role: state.role, setupCompleted: state.setupCompleted, organizationId };
     next();
   } catch (error) {
     next(error);

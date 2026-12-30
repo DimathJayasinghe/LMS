@@ -1,11 +1,12 @@
 import { Role } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
-import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION } from '@/utils/constants';
 import { logInTransaction } from '@/services/audit.service';
 import type { HomeBranchInput } from '@/schemas/user.schema';
 import type { AuditContext } from '@/types/audit.types';
 import type { AuthenticatedUser } from '@/types/auth.types';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 /** The accounts that work the desk, so the only ones a default branch means anything for. */
 const DESK_ROLES: Role[] = [Role.ADMIN, Role.SUPER_ADMIN];
@@ -27,7 +28,7 @@ export const setHomeBranch = async (
   return prisma.$transaction(async (tx) => {
     const target = await tx.user.findUnique({ where: { id: targetId }, select: { id: true, role: true, deletedAt: true, homeInstituteId: true, organizationId: true } });
     if (!target) throw new AppError('USER_NOT_FOUND', 404, 'User not found.');
-    const organizationId = target.organizationId ?? DEFAULT_ORGANIZATION_ID;
+    const organizationId = target.organizationId ?? currentOrganizationId();
 
     if (instituteId !== null) {
       if (!DESK_ROLES.includes(target.role) || target.deletedAt) {

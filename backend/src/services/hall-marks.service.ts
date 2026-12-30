@@ -3,7 +3,7 @@ import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
 import { hasPrismaCode } from '@/utils/prisma-error';
-import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION } from '@/utils/constants';
 import type { AuthenticatedUser } from '@/types/auth.types';
 import type { AuditContext } from '@/types/audit.types';
 import type { HallMarksInput } from '@/schemas/hall-marks.schema';
@@ -11,6 +11,7 @@ import { assertCourseAccess } from '@/services/class.service';
 import { assertMarkerAssignedToExam, getMarkerGrantedAudienceIds } from '@/services/access.service';
 import { logInTransaction } from '@/services/audit.service';
 import { createSettingsReader } from '@/services/settings.service';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 // ─── Types ────────────────────────────────────────────────
 
@@ -230,7 +231,7 @@ export const enterHallMarks = async (
     );
   }
 
-  const organizationId = exam.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const organizationId = exam.organizationId ?? currentOrganizationId();
   const maxRows = await createSettingsReader(organizationId)('exams.hallMarks.maxRowsPerBatch');
   if (input.rows.length > maxRows) {
     throw new AppError('TOO_MANY_ROWS', 400, `A batch can have at most ${maxRows} rows.`);

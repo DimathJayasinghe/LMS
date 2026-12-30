@@ -13,10 +13,10 @@ import {
   RATE_LIMIT_GLOBAL_WINDOW_MS,
   RATE_LIMIT_AUTH_WINDOW_MS,
   RATE_LIMIT_REGISTER_WINDOW_MS,
-  DEFAULT_ORGANIZATION_ID,
   RATE_LIMIT_STREAM_MAX,
   RATE_LIMIT_STREAM_WINDOW_MS,
 } from '../utils/constants';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 export const addressKey = (req: Request): string => `ip:${ipKeyGenerator(req.ip ?? '0.0.0.0')}`;
 
@@ -62,7 +62,7 @@ interface LimiterOptions {
  */
 /** The public registration cap per address is the owner's `identity.register.perIpPerHour`; a settings outage must not close registration. */
 export const registerIpLimit = (): Promise<number> =>
-  createSettingsReader(DEFAULT_ORGANIZATION_ID)('identity.register.perIpPerHour')
+  createSettingsReader(currentOrganizationId())('identity.register.perIpPerHour')
     .catch(() => settingsRegistry['identity.register.perIpPerHour'].default);
 
 const createLimiter = (

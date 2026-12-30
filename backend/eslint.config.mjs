@@ -20,4 +20,31 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
+  {
+    // Tenancy: services take the organization from the request context, never from a constant, and never see
+    // the unscoped client.
+    files: ['src/**/*.ts'],
+    ignores: [
+      'src/**/*.test.ts',
+      'src/**/*.itest.ts',
+      'src/scripts/**',
+      'src/config/database.ts',
+      'src/middleware/auth.middleware.ts',
+      'src/middleware/tenant.middleware.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "ImportSpecifier[imported.name='DEFAULT_ORGANIZATION_ID']",
+          message: 'Use currentOrganizationId(). Only the request resolver, the token fallback, job fallbacks and scripts name the default organization.',
+        },
+        {
+          selector: "ImportSpecifier[imported.name='unscopedPrisma']",
+          message: 'Services use the scoped `prisma`. The unscoped client is for platform tooling.',
+        },
+        { selector: "NewExpression[callee.name='PrismaClient']", message: 'Use the scoped client from config/database.' },
+      ],
+    },
+  },
 );

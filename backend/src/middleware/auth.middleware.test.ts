@@ -48,7 +48,7 @@ describe('verifyToken session state', () => {
     mocks.getSessionState.mockResolvedValue(session({ role: 'TEACHER' }));
     const { req, next } = await run(sign({ role: 'SUPER_ADMIN' }));
     expect(next).toHaveBeenCalledWith();
-    expect(req.user).toEqual({ userId: 'user-1', role: 'TEACHER', setupCompleted: true });
+    expect(req.user).toEqual({ userId: 'user-1', role: 'TEACHER', setupCompleted: true, organizationId: '00000000-0000-4000-8000-000000000001' });
   });
 
   it('carries the profile-complete flag read in the same lookup, so the setup guard costs no query', async () => {

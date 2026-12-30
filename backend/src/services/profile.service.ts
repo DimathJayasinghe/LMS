@@ -14,7 +14,7 @@ import {
 import { issueTokenPair, revokeAllRefreshTokens } from '@/services/auth.service';
 import { refreshSetupCompleted } from '@/services/profile-completeness.service';
 import { createSettingsReader } from '@/services/settings.service';
-import { BCRYPT_SALT_ROUNDS, CREDENTIAL_CHANGE_COOLDOWN_MS, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { BCRYPT_SALT_ROUNDS, CREDENTIAL_CHANGE_COOLDOWN_MS } from '@/utils/constants';
 import type {
 	UpdateProfileInput,
 	AvatarUploadUrlInput,
@@ -22,6 +22,7 @@ import type {
 	ChangeEmailInput,
 	ChangePasswordInput,
 } from '@/schemas/profile.schema';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 const AVATAR_PRESIGN_TTL = 15 * 60; // 15 min
 
@@ -68,9 +69,9 @@ export const updateProfile = async (userId: string, input: UpdateProfileInput) =
 
 	if (data.phone === undefined) return prisma.user.update({ where: { id: userId }, data, select: selfSelect });
 
-	const restricted = await createSettingsReader(DEFAULT_ORGANIZATION_ID)('identity.contactChange.byStaffOnly');
+	const restricted = await createSettingsReader(currentOrganizationId())('identity.contactChange.byStaffOnly');
 	const updated = await prisma.$transaction(async (tx) => {
-		await withAdvisoryLock(tx, 'contact-change', DEFAULT_ORGANIZATION_ID, userId);
+		await withAdvisoryLock(tx, 'contact-change', currentOrganizationId(), userId);
 		await assertMayEditOwnPhone(tx, userId, data.phone ?? null, restricted);
 		return tx.user.update({ where: { id: userId }, data, select: selfSelect });
 	});

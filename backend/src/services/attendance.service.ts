@@ -12,10 +12,11 @@ import { assertScanAllowed, evaluateScan, type ScanContext } from '@/services/sc
 import { assertMayOverrideWindow, gateScanWindow, readScanPolicy } from '@/services/scan-window.service';
 import { resolveOpenSessionForStudent, type ScanSession } from '@/services/scan-session-resolver.service';
 import { logInTransaction } from '@/services/audit.service';
-import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION } from '@/utils/constants';
 import type { AuthenticatedUser } from '@/types/auth.types';
 import type { AuditContext } from '@/types/audit.types';
 import type { ScanBarcodeInput, AttendanceQuery } from '@/schemas/attendance.schema';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 // ─── Return type for attendance records ──────────────────────
 export interface AttendanceRecord {
@@ -109,7 +110,7 @@ export const scanBarcode = async (input: ScanBarcodeInput, actor: AuthenticatedU
     throw new AppError('INVALID_ROLE_FOR_ATTENDANCE', 400, 'Attendance can only be marked for students.');
   }
 
-  const organizationId = chosen?.organizationId ?? institute.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const organizationId = chosen?.organizationId ?? institute.organizationId ?? currentOrganizationId();
   const now = await getNow(organizationId);
   const policy = await readScanPolicy(organizationId);
   const session: ScanSession = chosen ?? (await resolveOpenSessionForStudent({ studentId: student.id, instituteId: input.instituteId, organizationId, now, policy }));

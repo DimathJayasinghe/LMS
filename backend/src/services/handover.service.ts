@@ -2,7 +2,7 @@ import { Role, type Prisma } from '@prisma/client';
 import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
-import { AUDIT_ACTION, DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
+import { AUDIT_ACTION } from '@/utils/constants';
 import { reassignCourseTeacher } from '@/services/class.service';
 import { listHandoverDependencies, listOrphanedClasses, type OrphanedGroup } from '@/services/handover-dependencies.service';
 import { findSlotConflicts, type SlotRow } from '@/services/handover-conflicts';
@@ -11,6 +11,7 @@ import { createSettingsReader, organizationForUser } from '@/services/settings.s
 import type { HandoverOrphanedInput } from '@/schemas/user.schema';
 import type { AuthenticatedUser } from '@/types/auth.types';
 import type { AuditContext } from '@/types/audit.types';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 export interface HandoverRequest {
   /** One new teacher per class. */
@@ -139,7 +140,7 @@ export const handOverOrphaned = async (
     throw new AppError('TEACHER_STILL_ACTIVE', 409, 'This teacher is still working. Hand the classes over when you deactivate the account or change its role.');
   }
 
-  const organizationId = leaver.organizationId ?? DEFAULT_ORGANIZATION_ID;
+  const organizationId = leaver.organizationId ?? currentOrganizationId();
   const setting = createSettingsReader(organizationId);
   const [lookaheadDays, defaultMonth] = await Promise.all([setting('identity.handoverLookaheadDays'), setting('handover.defaultEffectiveMonth')]);
 

@@ -10,7 +10,6 @@ import { Prisma, Role } from '@prisma/client';
 import { getNow } from '@/services/clock.service';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
-import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
 import { lockActiveFlag } from '@/utils/row-lock';
 import { assertCourseAccess } from '@/services/class.service';
@@ -20,6 +19,7 @@ import type {
 	ListEnrollmentsQuery,
 	ListMyEnrollmentsQuery,
 } from '@/schemas/enrollment.schema';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 const enrollmentSelect = {
 	id: true,
@@ -91,7 +91,7 @@ export const createEnrollment = async (
 	}
 
 	return prisma.$transaction(async (tx) => {
-		await withAdvisoryLock(tx, 'enrollment', course.organizationId ?? DEFAULT_ORGANIZATION_ID, `${userId}:${course.id}`);
+		await withAdvisoryLock(tx, 'enrollment', course.organizationId ?? currentOrganizationId(), `${userId}:${course.id}`);
 		// Archiving locks this row to count enrollments, so one cannot be added behind that count.
 		if (!(await lockActiveFlag(tx, 'course', course.id, 'SHARE'))) {
 			throw new AppError('CLASS_NOT_FOUND', 404, 'Class not found.');

@@ -2,7 +2,6 @@ import { Prisma, Role } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { withAdvisoryLock } from '@/utils/advisory-lock';
-import { DEFAULT_ORGANIZATION_ID } from '@/utils/constants';
 import { assertScanCodeFree, resolveStudentByCode } from '@/services/scan-code.service';
 import { retireScanCode } from '@/services/card-reissue.service';
 import { assertCanManagePrivilegedTarget } from '@/services/account-change-policy';
@@ -13,6 +12,7 @@ import type {
 	AcademicStaffQuery,
 	CreateStudentBarcodeInput,
 } from '@/schemas/user.schema';
+import { currentOrganizationId } from '@/utils/tenant-context';
 
 /** The list feeds searchable dropdowns, so it must be complete: a missing name reads as "no such teacher". */
 const MAX_STAFF_CHOICES = 1000;
@@ -45,7 +45,7 @@ export const assignBarcode = async (
 ): Promise<{ user: UserView; previousBarcode: string | null }> => {
 	return prisma.$transaction(async (tx) => {
 		// The same lock a reissue takes: a hand-assigned code and a reported loss for one student must not overwrite each other.
-		await withAdvisoryLock(tx, 'card-reissue', DEFAULT_ORGANIZATION_ID, id);
+		await withAdvisoryLock(tx, 'card-reissue', currentOrganizationId(), id);
 		const user = await tx.user.findUnique({ where: { id } });
 
 		if (!user) {
@@ -113,7 +113,7 @@ export const createMyInstituteBarcode = async (
 	return prisma.$transaction(async (tx) => {
 		// The lock a reissue and a hand-assigned code take (always before the per-code locks): an institute card cannot slip in
 		// with the student's own card code while that code is being retired.
-		await withAdvisoryLock(tx, 'card-reissue', DEFAULT_ORGANIZATION_ID, userId);
+		await withAdvisoryLock(tx, 'card-reissue', currentOrganizationId(), userId);
 		const institute = await tx.institute.findUnique({ where: { id: input.instituteId } });
 
 		if (!institute || !institute.isActive) {
