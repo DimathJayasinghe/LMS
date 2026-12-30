@@ -144,6 +144,8 @@ export const listMyEnrollments = async (
 ) => {
 	const where: Prisma.EnrollmentWhereInput = {
 		userId: actor.userId,
+		// Payment history is served by the payments API, so leaving an archived course out here hides nothing paid.
+		course: { isActive: true },
 		...(query.courseId ? { courseId: query.courseId } : {}),
 		...(query.classType ? { classType: query.classType } : {}),
 		...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
@@ -266,8 +268,8 @@ export const getEnrollmentById = async (id: string, actor: AuthenticatedUser) =>
 		throw new AppError('ENROLLMENT_NOT_FOUND', 404, 'Enrollment not found.');
 	}
 
-	// A student may only see their own enrollments.
-	if (actor.role === Role.STUDENT && enrollment.userId !== actor.userId) {
+	// A student may only see their own enrollments, and nothing of an archived course.
+	if (actor.role === Role.STUDENT && (enrollment.userId !== actor.userId || !enrollment.course.isActive)) {
 		throw new AppError('ENROLLMENT_NOT_FOUND', 404, 'Enrollment not found.');
 	}
 

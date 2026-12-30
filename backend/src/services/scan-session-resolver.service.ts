@@ -46,7 +46,7 @@ export const resolveOpenSessionForStudent = async ({ studentId, instituteId, org
         lte: new Date(now.getTime() + policy.opensBeforeStartMinutes * 60_000),
       },
       timetableSlot: { instituteId },
-      course: { enrollments: { some: { userId: studentId, isActive: true } } },
+      course: { isActive: true, enrollments: { some: { userId: studentId, isActive: true } } },
     },
     select: { id: true, title: true, date: true, durationMinutes: true, courseId: true, course: { select: { name: true, organizationId: true } } },
     orderBy: { date: 'asc' },

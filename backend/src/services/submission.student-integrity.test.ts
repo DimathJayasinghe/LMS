@@ -57,7 +57,7 @@ describe('student attempt authorization and input integrity', () => {
   it('checks active enrollment in the exact exam course, irrespective of attendance channel', async () => {
     await startSubmission('student-1', { examId: exam.id, writtenAnswers: { q1: 'Answer' } });
     expect(db.enrollment.findFirst).toHaveBeenCalledWith({
-      where: { userId: 'student-1', courseId: 'course-1', isActive: true }, select: { id: true },
+      where: { userId: 'student-1', courseId: 'course-1', isActive: true, course: { isActive: true } }, select: { id: true },
     });
   });
 

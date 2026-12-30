@@ -43,6 +43,8 @@ const slotScope = (actor: AuthenticatedUser): Prisma.TimetableSlotWhereInput => 
   if (actor.role === Role.TEACHER) return { course: { teacherId: actor.userId } };
   return {
     isActive: true,
+    // An archived course is gone from the student world.
+    AND: [{ course: { isActive: true } }],
     OR: [
       {
         classType: null,
@@ -344,7 +346,7 @@ export const generateSessions = async (
   const slots = await prisma.timetableSlot.findMany({
     where: {
       isActive: true,
-      ...(actor?.role === Role.TEACHER ? { course: { teacherId: actor.userId } } : { course: ACTIVE_TEACHER }),
+      course: { isActive: true, ...(actor?.role === Role.TEACHER ? { teacherId: actor.userId } : ACTIVE_TEACHER) },
     },
     select: {
       id: true,
@@ -393,7 +395,7 @@ export const previewGeneration = async (from: Date, to: Date, actor: Authenticat
   const slots = await prisma.timetableSlot.findMany({
     where: {
       isActive: true,
-      ...(actor.role === Role.TEACHER ? { course: { teacherId: actor.userId } } : { course: ACTIVE_TEACHER }),
+      course: { isActive: true, ...(actor.role === Role.TEACHER ? { teacherId: actor.userId } : ACTIVE_TEACHER) },
     },
     select: {
       id: true, title: true, dayOfWeek: true, startTime: true, courseId: true,

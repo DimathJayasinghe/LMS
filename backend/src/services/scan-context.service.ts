@@ -38,7 +38,7 @@ export interface ScanEvaluationInput {
  */
 export const evaluateScan = async ({ studentId, courseId, organizationId, now }: ScanEvaluationInput): Promise<{ context: ScanContext; block: ScanBlock | null }> => {
   const enrollments = await prisma.enrollment.findMany({
-    where: { userId: studentId, courseId, isActive: true },
+    where: { userId: studentId, courseId, isActive: true, course: { isActive: true } },
     select: { id: true, classType: true },
   });
   const physical = enrollments.find((e) => e.classType === ClassType.PHYSICAL);

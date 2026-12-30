@@ -25,7 +25,7 @@ const findActiveEnrollment = async (
   courseId: string,
 ): Promise<{ id: string } | null> =>
   prisma.enrollment.findFirst({
-    where: { userId, courseId, isActive: true },
+    where: { userId, courseId, isActive: true, course: { isActive: true } },
     select: { id: true },
   });
 
@@ -69,7 +69,7 @@ export const isStudentCovered = async ({ userId, courseId, enrollmentId, now }: 
   const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
   const graceUntil = graceDays ? `${month}-${String(Math.min(graceDays, lastDay)).padStart(2, '0')}` : null;
   const scope = { userId, courseId, ...(enrollmentId ? { id: enrollmentId } : {}) };
-  const active = await prisma.enrollment.findFirst({ where: { ...scope, isActive: true }, select: { id: true } });
+  const active = await prisma.enrollment.findFirst({ where: { ...scope, isActive: true, course: { isActive: true } }, select: { id: true } });
   if (!active) return { covered: false, reason: 'UNPAID', month, graceUntil };
   // Payments count on any enrollment of the course (as before), so a cancelled enrollment does not void a paid month.
   const hasPayment = (paymentMonth: string, status: PaymentStatus) => prisma.payment.findFirst({ where: { status, paymentMonth, enrollment: scope }, select: { id: true } });

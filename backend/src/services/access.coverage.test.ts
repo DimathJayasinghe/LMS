@@ -16,7 +16,7 @@ describe('student coverage', () => {
   it('finds a course payment that belongs to a cancelled enrollment', async () => {
     payments([{ status: 'SUCCESS', month: '2026-02' }]);
     await isStudentCovered(input);
-    expect(m.enrollment.mock.calls[0]?.[0].where).toEqual({ userId: 'student', courseId: 'course', isActive: true });
+    expect(m.enrollment.mock.calls[0]?.[0].where).toEqual({ userId: 'student', courseId: 'course', isActive: true, course: { isActive: true } });
     expect(m.payment.mock.calls[0]?.[0].where.enrollment).toEqual({ userId: 'student', courseId: 'course' });
   });
   it('does not grant grace after the current month payment was refunded', async () => {

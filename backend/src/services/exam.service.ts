@@ -281,7 +281,7 @@ export const listExams = async (
 		// Students only see exams for courses they are actively enrolled in.
 		...(role === Role.STUDENT
 			? {
-				course: { enrollments: { some: { userId: actor.userId, isActive: true } } },
+				course: { isActive: true, enrollments: { some: { userId: actor.userId, isActive: true } } },
 				// A scoped exam exists for a student only if the roster lists them.
 				OR: [{ paperRevisionId: null }, { participants: { some: { userId: actor.userId } } }],
 			}
