@@ -64,7 +64,7 @@
 | F-23 | medium | domain-mismatch | Exams are not payment-gated (only enrollment); only video/live use the current-month fee gate | S | yes | code | EXM-09, UXS-08(student) | Open |
 | F-24 | medium | data-integrity | Recorded-video attendance is a client-asserted flag, not tied to enrollment mode, payment or session timing, and it is labelled 'Online' | M | yes | code | ATT-06, DEL-09 | Open |
 | F-25 | medium | domain-mismatch | No parent/guardian phone anywhere; every SMS goes to the student's own phone | M | yes | code | OVR-03, ATT-09 | Open |
-| F-27 | medium | doc-drift | Per-user Permission overrides are documented as enforced but the model is never read or written in code | S | yes | code | ACC-10 | Open |
+| F-27 | medium | doc-drift | Per-user Permission overrides are documented as enforced but the model is never read or written in code | S | yes | code | ACC-10 | Fixed (D-IDENTITY-4, unreleased): the model is dropped and the docs say role plus guards |
 | F-28 | medium | data-integrity | Owner seed script runs on every backend start and silently resets the owner's password, role and active flag | S | - | code | ACC-09 | Fixed (#102, unreleased) |
 | F-29 | medium | access-gap | setupCompleted is enforced only by the Next.js layout redirect; every backend endpoint ignores it | S | yes | live | ACC-12, OVR-19 | Fixed (#136, unreleased: `requireSetupCompleted` guards enrol, live, recording and exam sitting; the API never gates payment) |
 | F-30 | medium | flow-gap | NIC photos are write-only: no staff view, no verification, no delete; the 'identity check' is an unreviewed upload | M | yes | code | ACC-13, OVR-19 | Fixed (#136, unreleased: NIC photos no longer collected; purge script is report-only by default, enforce is an owner decision) |

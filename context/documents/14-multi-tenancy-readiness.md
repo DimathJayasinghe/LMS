@@ -77,7 +77,7 @@ already does. This keeps the scoped client uniform (no join-dependent filtering)
 security be added later without schema change. Child tables copy the value from their parent at create
 time.
 
-All of these are tenant-owned: `User`, `Permission` (removed in Wave 1b Task 7), `RefreshToken`, `IdempotencyRecord`, `Subject`,
+All of these are tenant-owned: `User`, `RefreshToken`, `IdempotencyRecord`, `Subject`,
 `SubjectTeacher`, `Course`, `CourseContentProgress`, `CourseModule`, `CourseMaterial`, `Enrollment`,
 `Payment`, `PaymentAdjustment`, `PaymentSlip` (planned), `ClassSession`, `Attendance`,
 `VideoRecording`, `Exam`, `ExamPaper`, `ExamPaperRevision`, `ExamAudience`, `ExamParticipant`,

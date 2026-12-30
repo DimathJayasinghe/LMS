@@ -302,7 +302,7 @@ model User {
 
 ### 4.2 Permission — removed (D-IDENTITY-4)
 
-Never read or written by code; the `Permission` model is dropped in Wave 1b Task 7 (the migration refuses to run if any row exists). Authorization is the role plus resource and target guards.
+Never read or written by code; the `Permission` model was dropped in Wave 1b Task 7 (migration `20261230300000_drop_permission`, which refuses to run if any row exists). Authorization is the role plus resource and target guards.
 
 ### 4.3 RefreshToken
 
